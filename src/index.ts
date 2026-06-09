@@ -15,12 +15,18 @@
  */
 
 export * from "./modules/common/index";
+export * from "./modules/api/index";
+export * from "./modules/builder/index";
+export * from "./modules/editor/index";
+export * from "./modules/project/index";
 export * from "./controllers/html/index";
 export * from "./controllers/component/index";
 export * from "./controllers/layout/index";
 export * from "./controllers/page/index";
 export * from "./controllers/route/index";
 export * from "./controllers/asset/index";
+export * from "./controllers/api/index";
+export * from "./controllers/builder/index";
 export * from "./controllers/dragdrop/index";
 export * from "./controllers/event/index";
 export * from "./controllers/factory/index";
