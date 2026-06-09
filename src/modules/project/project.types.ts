@@ -11,6 +11,7 @@ import type { Layout } from "../layout/index";
 import type { Page } from "../page/index";
 import type { Route } from "../route/index";
 import type { Navigation } from "../navigation/index";
+import type { ProjectAPI } from "../api/index";
 
 export interface ProjectMetadata {
   readonly name: string;
@@ -49,5 +50,6 @@ export interface ProjectSchema {
   readonly pages?: readonly Page[];
   readonly routes?: readonly Route[];
   readonly navigations?: readonly Navigation[];
+  readonly api?: ProjectAPI;
   readonly config?: ProjectConfig;
 }
