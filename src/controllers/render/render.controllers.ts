@@ -1,8 +1,14 @@
 /**
- * @fileoverview Render utility functions
+ * @fileoverview HTML serileştirme ve render motoru
  * @module render/utils
+ *
+ * Ne iş yapar?
+ * `RenderControllers` ile `HTMLElementTypes` ağacı HTML string'e dönüştürülür; element ve sayfa render desteklenir.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor
+ * - controllers/render/index.ts
  */
-
 import type { ID } from "../../modules/common/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { Page } from "../../modules/page/index";

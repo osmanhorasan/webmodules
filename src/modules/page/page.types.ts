@@ -1,8 +1,17 @@
 /**
- * @fileoverview Page type definitions
+ * @fileoverview Sayfa tip tanımları
  * @module page
+ *
+ * Ne iş yapar?
+ * `Page`, `PageMeta` ve `SEOConfig` ile sayfa içeriği, meta ve SEO bilgilerini modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - controllers/page
+ * - controllers/editor
+ * - controllers/render
+ * - controllers/builder
  */
-
 import type { ID, Timestamp, Path } from "../common/index";
 import type { HTMLElementTypes } from "../html/index";
 

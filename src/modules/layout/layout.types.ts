@@ -1,8 +1,16 @@
 /**
- * @fileoverview Layout type definitions
+ * @fileoverview Sayfa düzeni (layout) tip tanımları
  * @module layout
+ *
+ * Ne iş yapar?
+ * `Layout`, `LayoutSlot` ve `Breakpoints` ile sayfa iskelet yapısını modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - controllers/layout
+ * - controllers/editor
+ * - controllers/builder
  */
-
 import type { ID, Timestamp } from "../common/index";
 import type { HTMLElementTypes } from "../html/index";
 

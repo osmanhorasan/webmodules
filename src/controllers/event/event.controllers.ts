@@ -1,137 +1,45 @@
 /**
- * @fileoverview Event utility functions
- * @module event/utils
+ * @fileoverview Tip güvenli EventEmitter sınıfı
+ * @module event/controllers
+ *
+ * Ne iş yapar?
+ * `on`, `off`, `emit` ve `clear` ile `EventType` tabanlı pub/sub sistemi sağlar.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor/editor.controllers.ts
+ * - controllers/event/index.ts
  */
+import { Timestamp } from "../../modules/common/core.types";
+import { EventHandler, EventPayload, EventType } from "../../modules/event/event.types";
 
-import type { Timestamp } from "../../modules/common/index";
-import {
-  EventEmitter,
-  type EventType,
-  type EventPayload,
-} from "../../modules/event/index";
-import type {
-  ValidationResult,
-  ValidationError,
-} from "../../modules/validation/index";
+export class EventEmitter {
+  private handlers = new Map<EventType, Set<EventHandler>>();
 
-const EVENT_TYPES: readonly EventType[] = [
-  "element:created",
-  "element:updated",
-  "element:deleted",
-  "element:dragged",
-  "element:dropped",
-  "page:created",
-  "page:updated",
-  "page:published",
-  "page:deleted",
-  "page:rendered",
-  "component:created",
-  "component:updated",
-  "component:deleted",
-  "layout:created",
-  "layout:updated",
-  "layout:deleted",
-  "layout:applied",
-  "theme:created",
-  "theme:updated",
-  "theme:deleted",
-  "theme:changed",
-  "theme:applied",
-  "route:created",
-  "route:updated",
-  "route:deleted",
-  "route:changed",
-  "route:navigated",
-  "navigation:created",
-  "navigation:updated",
-  "navigation:deleted",
-  "navigation:rendered",
-  "asset:created",
-  "asset:updated",
-  "asset:deleted",
-  "asset:uploaded",
-  "dragdrop:started",
-  "dragdrop:ended",
-  "dragdrop:cancelled",
-  "validation:started",
-  "validation:completed",
-  "validation:failed",
-  "render:started",
-  "render:completed",
-  "render:failed",
-  "project:updated",
-  "project:metadata:updated",
-  "project:imported",
-  "project:saved",
-  "project:autosaved",
-  "project:validated",
-  "editor:initialized",
-  "editor:destroyed",
-  "history:undo",
-  "history:redo",
-  "history:cleared",
-  "factory:registered",
-  "factory:created",
-];
-
-export namespace EventControllers {
-  export function createEmitter(): EventEmitter {
-    return new EventEmitter();
+  on<T = any>(type: EventType, handler: EventHandler<T>): () => void {
+    if (!this.handlers.has(type)) this.handlers.set(type, new Set());
+    this.handlers.get(type)!.add(handler);
+    return () => this.handlers.get(type)?.delete(handler);
   }
 
-  export function createPayload<T>(
-    type: EventType,
-    data: T,
-    source?: string,
-  ): EventPayload<T> {
-    return {
-      type,
-      data,
-      timestamp: new Date().toISOString() as Timestamp,
-      source,
-    };
+  off<T = any>(type: EventType, handler: EventHandler<T>): void {
+    this.handlers.get(type)?.delete(handler);
   }
 
-  export function validatePayload(payload: EventPayload): ValidationResult {
-    const errors: ValidationError[] = [];
-
-    if (!payload.type)
-      errors.push({
-        field: "type",
-        message: "Event type is required",
-        code: "REQUIRED",
+  emit<T = any>(type: EventType, data: T, source?: string): void {
+    const handlers = this.handlers.get(type);
+    if (handlers) {
+      const payload: EventPayload<T> = { type, data, timestamp: new Date().toISOString() as Timestamp, source };
+      handlers.forEach(handler => {
+        try {
+          handler(payload);
+        } catch (error) {
+          console.error(`Error in event handler for ${type}:`, error);
+        }
       });
-    else if (!EVENT_TYPES.includes(payload.type))
-      errors.push({
-        field: "type",
-        message: "Event type is invalid",
-        code: "INVALID",
-      });
-    if (payload.data === undefined)
-      errors.push({
-        field: "data",
-        message: "Event data is required",
-        code: "REQUIRED",
-      });
-    if (!payload.timestamp)
-      errors.push({
-        field: "timestamp",
-        message: "Event timestamp is required",
-        code: "REQUIRED",
-      });
-
-    return { valid: errors.length === 0, errors, warnings: [] };
+    }
   }
-}
 
-export function createEventEmitter(): EventEmitter {
-  return EventControllers.createEmitter();
-}
-
-export function createEventPayload<T>(
-  type: EventType,
-  data: T,
-  source?: string,
-): EventPayload<T> {
-  return EventControllers.createPayload(type, data, source);
+  clear(): void {
+    this.handlers.clear();
+  }
 }

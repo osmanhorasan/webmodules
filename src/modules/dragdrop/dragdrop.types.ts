@@ -1,8 +1,15 @@
 /**
- * @fileoverview Drag & Drop type definitions
+ * @fileoverview Sürükle-bırak tip tanımları
  * @module dragdrop
+ *
+ * Ne iş yapar?
+ * Drag-drop olay verisi, drop zone ve editör sürükleme durumu (`DragDropState`) tiplerini tanımlar.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor/editor.controllers.ts
+ * - controllers/dragdrop/dragdrop.controllers.ts
+ * - modules/legacy/legacy.types.ts
  */
-
 import type { HTMLElementTypes } from "../html/index";
 import type { ID, Timestamp, Selector } from "../common/index";
 import type { ElementMetadata } from "../element/index";

@@ -1,6 +1,14 @@
 /**
- * @fileoverview Core type definitions
+ * @fileoverview Temel branded tip tanımları (ID, Path, Timestamp vb.).
  * @module types/core
+ *
+ * Ne iş yapar?
+ * Proje genelinde kullanılan kimlik, yol, zaman damgası ve seçici tiplerini
+ * TypeScript branded type pattern ile tip güvenli hale getirir.
+ *
+ * Nerede kullanılır?
+ * - Tüm `modules/*` ve `controllers/*` dosyaları — ortak tip altyapısı
+ * - `modules/common/index.ts` üzerinden paket dışına export edilir
  */
 
 export type Brand<T, B> = T & { readonly __brand: B };

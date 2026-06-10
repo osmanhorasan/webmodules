@@ -1,8 +1,14 @@
 /**
- * @fileoverview Element metadata type definitions
- * @module element/metadata
+ * @fileoverview Editör element meta veri tip tanımları
+ * @module element
+ *
+ * Ne iş yapar?
+ * Editör paletindeki öğelerin kategori, tip ve etiket bilgilerini `ElementMetadata` ile tanımlar.
+ *
+ * Nerede kullanılır?
+ * - modules/component/component.types.ts
+ * - modules/dragdrop/dragdrop.types.ts
  */
-
 import type { ID, Timestamp } from "../common/index";
 
 export type ElementType =

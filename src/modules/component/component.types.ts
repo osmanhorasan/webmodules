@@ -1,14 +1,20 @@
 /**
- * @fileoverview Component type definitions
+ * @fileoverview Yeniden kullanılabilir UI bileşen tip tanımları
  * @module component
+ *
+ * Ne iş yapar?
+ * `Component`, `ComponentProp`, `ComponentSlot` ve `ComponentLibrary` ile editör bileşen kütüphanesini modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - modules/builder
+ * - controllers/component
+ * - controllers/editor
+ * - controllers/guards
  */
-
 import type { ID, Timestamp } from "../common/index";
 import type { HTMLElementTypes } from "../html/index";
-import type {
-  ElementCategory,
-  ElementMetadata,
-} from "../element/index";
+import type { ElementCategory, ElementMetadata } from "../element/index";
 
 export type PropType =
   | "string"

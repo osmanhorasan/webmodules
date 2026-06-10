@@ -1,8 +1,14 @@
 /**
- * @fileoverview Log utility functions
+ * @fileoverview Loglama yardımcıları
  * @module log/utils
+ *
+ * Ne iş yapar?
+ * `LogControllers` ile logger oluşturma, log entry üretme ve log yapılandırması doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/log/index.ts
+ * - src/index.ts
  */
-
 import type { Timestamp } from "../../modules/common/index";
 import {
   Logger,

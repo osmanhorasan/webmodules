@@ -1,8 +1,16 @@
 /**
- * @fileoverview API type definitions
+ * @fileoverview API istemci ve endpoint tip tanımları
  * @module api
+ *
+ * Ne iş yapar?
+ * HTTP istemcisi, endpoint tanımları ve proje düzeyinde API yapılandırması (`APIClient`, `APIEndpoint`, `ProjectAPI`) tiplerini içerir.
+ *
+ * Nerede kullanılır?
+ * - modules/project/project.types.ts
+ * - modules/builder/builder.types.ts
+ * - controllers/api/api.controllers.ts
+ * - controllers/builder/builder.controllers.ts
  */
-
 import type { ID, Timestamp } from "../common/index";
 
 export interface APIResponse<T = any> {

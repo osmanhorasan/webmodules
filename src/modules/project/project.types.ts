@@ -1,6 +1,15 @@
 /**
- * @fileoverview Project type definitions
+ * @fileoverview Proje kök şema tip tanımları.
  * @module project
+ *
+ * Ne iş yapar?
+ * `ProjectSchema` ile sayfa, bileşen, layout, route, asset, navigation, tema ve API
+ * koleksiyonlarını tek proje modelinde birleştirir. `ProjectMetadata` ve `ProjectConfig` dahildir.
+ *
+ * Nerede kullanılır?
+ * - `controllers/editor`, `controllers/project`, `controllers/builder` — proje yönetimi
+ * - `modules/builder`, `modules/legacy` — builder state ve eski format dönüşümü
+ * - `src/index.ts` — paket dışına export
  */
 
 import type { ID, Timestamp, Path } from "../common/index";

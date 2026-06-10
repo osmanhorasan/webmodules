@@ -1,8 +1,16 @@
 /**
- * @fileoverview Route type definitions
+ * @fileoverview SPA route tip tanımları
  * @module route
+ *
+ * Ne iş yapar?
+ * `Route`, `RouteParam` ve `RouteMeta` ile uygulama yönlendirme tanımlarını modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - controllers/route
+ * - controllers/editor
+ * - controllers/builder
  */
-
 import type { ID, Path } from "../common/index";
 
 export type RouteParamType = "string" | "number" | "boolean";

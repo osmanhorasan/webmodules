@@ -1,8 +1,17 @@
 /**
- * @fileoverview Asset type definitions
+ * @fileoverview Medya/dosya varlık tip tanımları
  * @module asset
+ *
+ * Ne iş yapar?
+ * Görsel, font, script gibi proje varlıklarını `Asset`, `AssetType` ve `AssetMetadata` ile modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - modules/builder
+ * - controllers/asset
+ * - controllers/editor
+ * - controllers/guards
  */
-
 import type { ID, Timestamp, Path } from "../common/index";
 
 export type AssetType = "image" | "style" | "script" | "font" | "icon" | "video" | "audio" | "document" | "other";

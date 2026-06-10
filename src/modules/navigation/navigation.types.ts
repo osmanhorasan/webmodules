@@ -1,8 +1,16 @@
 /**
- * @fileoverview Navigation type definitions
+ * @fileoverview Navigasyon menü tip tanımları
  * @module navigation
+ *
+ * Ne iş yapar?
+ * `Navigation`, `NavigationItem` ve `Badge` ile header/footer/sidebar menülerini modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - controllers/navigation
+ * - controllers/editor
+ * - controllers/builder
  */
-
 import type { ID, Path } from "../common/index";
 
 export type NavigationType = "header" | "footer" | "sidebar" | "breadcrumb" | "tabs" | "menu";

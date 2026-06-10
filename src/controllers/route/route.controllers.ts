@@ -1,8 +1,14 @@
 /**
- * @fileoverview Route utility functions
+ * @fileoverview Route oluşturma ve doğrulama
  * @module route/utils
+ *
+ * Ne iş yapar?
+ * `RouteControllers.create` ve `validate` ile SPA yönlendirme tanımları yönetilir.
+ *
+ * Nerede kullanılır?
+ * - controllers/project
+ * - controllers/builder
  */
-
 import type { ID, Path } from "../../modules/common/index";
 import type { Route } from "../../modules/route/index";
 import type {

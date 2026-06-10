@@ -1,8 +1,14 @@
 /**
- * @fileoverview Theme utility functions
+ * @fileoverview Tema oluşturma ve doğrulama
  * @module theme/utils
+ *
+ * Ne iş yapar?
+ * `ThemeControllers` ile renk, tipografi, CSS değişkenleri oluşturulur ve tema doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/project
+ * - controllers/builder
  */
-
 import type { ID } from "../../modules/common/index";
 import type {
   Theme,

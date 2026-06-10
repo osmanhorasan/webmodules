@@ -1,8 +1,14 @@
 /**
- * @fileoverview Legacy utility functions
+ * @fileoverview Eski şema dönüşüm yardımcıları
  * @module legacy/utils
+ *
+ * Ne iş yapar?
+ * `LegacyControllers` ile deprecated `schema` formatı oluşturulur ve doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/legacy/index.ts
+ * - src/index.ts
  */
-
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { schema, ProjectSchema } from "../../modules/legacy/index";
 import { HTMLElementControllers } from "../html/index";

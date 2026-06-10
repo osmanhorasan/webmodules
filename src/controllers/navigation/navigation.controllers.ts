@@ -1,8 +1,14 @@
 /**
- * @fileoverview Navigation utility functions
+ * @fileoverview Navigasyon oluşturma ve doğrulama
  * @module navigation/utils
+ *
+ * Ne iş yapar?
+ * `NavigationControllers` ile menü ve menü öğeleri oluşturulur ve doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/project
+ * - controllers/builder
  */
-
 import type { ID, Path } from "../../modules/common/index";
 import type {
   Navigation,

@@ -1,8 +1,14 @@
 /**
- * @fileoverview Layout utility functions
+ * @fileoverview Layout oluşturma ve doğrulama
  * @module layout/utils
+ *
+ * Ne iş yapar?
+ * `LayoutControllers.create` ve `validate` ile sayfa düzeni şablonları yönetilir.
+ *
+ * Nerede kullanılır?
+ * - controllers/project
+ * - controllers/builder
  */
-
 import type { ID } from "../../modules/common/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { Layout, LayoutSlot } from "../../modules/layout/index";

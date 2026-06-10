@@ -1,9 +1,13 @@
 /**
- * @fileoverview Legacy type definitions for backward compatibility
+ * @fileoverview Eski şema formatı tip tanımları (deprecated)
  * @module legacy
- * @deprecated Use ProjectSchema instead
+ *
+ * Ne iş yapar?
+ * Geriye dönük uyumluluk için eski `schema` formatını tanımlar. Yeni kod `ProjectSchema` kullanmalıdır.
+ *
+ * Nerede kullanılır?
+ * - controllers/legacy/legacy.controllers.ts
  */
-
 import type { HTMLElementTypes } from "../html/index";
 import type { DropZone } from "../dragdrop/index";
 import type { ProjectSchema } from "../project/index";

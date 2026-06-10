@@ -1,8 +1,15 @@
 /**
- * @fileoverview Asset utility functions
+ * @fileoverview Asset oluşturma ve doğrulama yardımcıları
  * @module asset/utils
+ *
+ * Ne iş yapar?
+ * `AssetControllers.create` ve `validate` ile medya varlıkları oluşturulur ve doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/project
+ * - controllers/builder
+ * - controllers/asset/index.ts
  */
-
 import type { ID, Path } from "../../modules/common/index";
 import type { Asset, AssetType } from "../../modules/asset/index";
 import type {

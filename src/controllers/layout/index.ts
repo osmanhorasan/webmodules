@@ -1,6 +1,13 @@
 /**
- * @fileoverview Layout controllers
+ * @fileoverview Layout controller modülü — barrel export
  * @module layout
+ *
+ * Ne iş yapar?
+ * layout.controllers.ts exportlarını dışa aktarır.
+ *
+ * Nerede kullanılır?
+ * - src/index.ts
+ * - controllers/project
+ * - controllers/builder
  */
-
 export * from "./layout.controllers";

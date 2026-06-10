@@ -1,8 +1,14 @@
 /**
- * @fileoverview Validation utility functions
+ * @fileoverview Doğrulama sonuç ve kural yardımcıları
  * @module validation/utils
+ *
+ * Ne iş yapar?
+ * `ValidationControllers` ile validation result/error/warning oluşturma, birleştirme ve kural doğrulama yapılır.
+ *
+ * Nerede kullanılır?
+ * - controllers/validation/index.ts
+ * - src/index.ts
  */
-
 import type {
   ValidationRule,
   ValidationRuleType,

@@ -1,8 +1,14 @@
 /**
- * @fileoverview API client and response utilities
+ * @fileoverview API istemci ve yanıt yardımcıları
  * @module api/controllers
+ *
+ * Ne iş yapar?
+ * `ApiControllers` namespace'i ile HTTP istemcisi oluşturma, başarı/hata yanıtları ve endpoint doğrulama sağlar.
+ *
+ * Nerede kullanılır?
+ * - controllers/builder/builder.controllers.ts
+ * - controllers/api/index.ts
  */
-
 import type { Timestamp } from "../../modules/common/index";
 import type {
   APIClient,

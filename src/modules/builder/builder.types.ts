@@ -1,11 +1,13 @@
 /**
- * @fileoverview Project builder type definitions
+ * @fileoverview Proje builder tip tanımları
  * @module builder
  *
- * Tüm proje domain'lerini (metadata, theme, asset, component, layout,
- * page, route, navigation, api, config) tek bir builder yüzeyinde modelleyen tipler.
+ * Ne iş yapar?
+ * Builder state, operasyon, validasyon kapsamı, import/export ve build pipeline tiplerini tanımlar. `DEFAULT_BUILDER_VALIDATION_SCOPE` sabitini içerir.
+ *
+ * Nerede kullanılır?
+ * - controllers/builder/builder.controllers.ts
  */
-
 import type { ID, Timestamp } from "../common/index";
 import type { APIEndpoint, ProjectAPI } from "../api/index";
 import type { Theme } from "../theme/index";

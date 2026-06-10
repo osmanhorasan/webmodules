@@ -1,62 +1,33 @@
 /**
- * @fileoverview Factory utility functions
- * @module factory/utils
+ * @fileoverview Factory kayıt defteri
+ * @module factory/controllers
+ *
+ * Ne iş yapar?
+ * `FactoryRegistry` ile isimle kayıtlı factory fonksiyonları yönetilir (`register`, `create`, `has`).
+ *
+ * Nerede kullanılır?
+ * - controllers/editor/editor.controllers.ts
  */
+import { Factory } from "../../modules/factory/factory.types";
 
-import {
-  FactoryRegistry,
-  type Factory,
-} from "../../modules/factory/index";
-import type {
-  ValidationResult,
-  ValidationError,
-} from "../../modules/validation/index";
+export class FactoryRegistry<T = any> {
+  private factories = new Map<string, Factory<T>>();
 
-export namespace FactoryControllers {
-  export function createRegistry<T = unknown>(): FactoryRegistry<T> {
-    return new FactoryRegistry<T>();
+  register<P extends any[] = any[]>(name: string, factory: Factory<T, P>): void {
+    this.factories.set(name, factory as Factory<T>);
   }
 
-  export function register<T = unknown, P extends unknown[] = unknown[]>(
-    registry: FactoryRegistry<T>,
-    name: string,
-    factory: Factory<T, P>,
-  ): void {
-    registry.register(name, factory);
+  create<P extends any[] = any[]>(name: string, ...args: P): T | Promise<T> {
+    const factory = this.factories.get(name);
+    if (!factory) throw new Error(`Factory "${name}" not found`);
+    return factory(...args);
   }
 
-  export function validateName(name: string): ValidationResult {
-    const errors: ValidationError[] = [];
-
-    if (!name || name.trim().length === 0)
-      errors.push({
-        field: "name",
-        message: "Factory name is required",
-        code: "REQUIRED",
-      });
-
-    return { valid: errors.length === 0, errors, warnings: [] };
+  has(name: string): boolean {
+    return this.factories.has(name);
   }
 
-  export function validateRegistration(
-    registry: FactoryRegistry,
-    name: string,
-  ): ValidationResult {
-    const errors: ValidationError[] = [];
-    const nameResult = validateName(name);
-    errors.push(...nameResult.errors);
-
-    if (nameResult.valid && !registry.has(name))
-      errors.push({
-        field: "name",
-        message: `Factory "${name}" is not registered`,
-        code: "NOT_FOUND",
-      });
-
-    return { valid: errors.length === 0, errors, warnings: [] };
+  getAll(): readonly string[] {
+    return Array.from(this.factories.keys());
   }
-}
-
-export function createFactoryRegistry<T = unknown>(): FactoryRegistry<T> {
-  return FactoryControllers.createRegistry<T>();
 }

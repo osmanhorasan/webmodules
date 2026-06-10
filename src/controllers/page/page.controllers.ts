@@ -1,8 +1,16 @@
 /**
- * @fileoverview Page utility functions
+ * @fileoverview Sayfa oluşturma, doğrulama ve builder
  * @module page/utils
+ *
+ * Ne iş yapar?
+ * `PageControllers`, `PageBuilder` ve `createPage` ile sayfa modelleri oluşturulur ve doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor
+ * - controllers/project
+ * - controllers/builder
+ * - controllers/render
  */
-
 import type { ID, Path } from "../../modules/common/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { Page } from "../../modules/page/index";
@@ -89,4 +97,62 @@ export function createPage(
   options?: Partial<Page>,
 ): Page {
   return PageControllers.create(id, name, title, route, content, options);
+}
+
+export class PageBuilder {
+  private id = "";
+  private name = "";
+  private title = "";
+  private route = "/" as Path;
+  private content: HTMLElementTypes[] = [];
+  private options: Partial<Page> = {};
+
+  setId(id: ID): this {
+    this.id = id;
+    return this;
+  }
+
+  setName(name: string): this {
+    this.name = name;
+    return this;
+  }
+
+  setTitle(title: string): this {
+    this.title = title;
+    return this;
+  }
+
+  setRoute(route: Path): this {
+    this.route = route;
+    return this;
+  }
+
+  addContent(element: HTMLElementTypes): this {
+    this.content.push(element);
+    return this;
+  }
+
+  setContent(content: readonly HTMLElementTypes[]): this {
+    this.content = [...content];
+    return this;
+  }
+
+  setOptions(options: Partial<Page>): this {
+    this.options = options;
+    return this;
+  }
+
+  build(): Page {
+    if (!this.id || !this.name || !this.title) {
+      throw new Error("Page id, name and title are required");
+    }
+    return PageControllers.create(
+      this.id,
+      this.name,
+      this.title,
+      this.route,
+      this.content,
+      this.options,
+    );
+  }
 }

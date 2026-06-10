@@ -1,8 +1,16 @@
 /**
- * @fileoverview Validation type definitions
+ * @fileoverview Doğrulama kural ve sonuç tip tanımları
  * @module validation
+ *
+ * Ne iş yapar?
+ * `ValidationRule`, `ValidationError` ve `ValidationResult` ile tüm domain doğrulama sözleşmesini tanımlar.
+ *
+ * Nerede kullanılır?
+ * - Tüm domain controller'ları
+ * - controllers/editor
+ * - modules/builder
+ * - modules/dragdrop
  */
-
 export type ValidationRuleType = "required" | "minLength" | "maxLength" | "pattern" | "custom" | "unique" | "allowedTags" | "maxChildren";
 
 export interface ValidationRule {

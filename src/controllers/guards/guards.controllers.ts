@@ -1,8 +1,14 @@
 /**
- * @fileoverview Guard utility functions
+ * @fileoverview Type guard doğrulama wrapper'ları
  * @module guards/utils
+ *
+ * Ne iş yapar?
+ * `GuardControllers` ile type guard fonksiyonları `ValidationResult` döndüren wrapper'lara sarılır.
+ *
+ * Nerede kullanılır?
+ * - controllers/guards/index.ts
+ * - src/index.ts
  */
-
 import {
   isHTMLElement as isHTMLElementGuard,
   isComponent as isComponentGuard,

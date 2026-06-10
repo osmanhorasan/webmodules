@@ -1,8 +1,16 @@
 /**
- * @fileoverview Theme type definitions
+ * @fileoverview Tema tip tanımları
  * @module theme
+ *
+ * Ne iş yapar?
+ * `Theme`, `ThemeColors`, `ThemeTypography` ve `ThemeMode` ile renk/tipografi temalarını modeller.
+ *
+ * Nerede kullanılır?
+ * - modules/project
+ * - controllers/theme
+ * - controllers/editor
+ * - controllers/builder
  */
-
 import type { ID, Timestamp } from "../common/index";
 
 export type ThemeMode = "light" | "dark" | "system";

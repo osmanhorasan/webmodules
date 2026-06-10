@@ -1,8 +1,14 @@
 /**
- * @fileoverview Drag & Drop utility functions
+ * @fileoverview Sürükle-bırak yardımcıları
  * @module dragdrop/utils
+ *
+ * Ne iş yapar?
+ * `DragDropControllers` ile drop zone, drag state ve drag event verisi oluşturulur ve doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/dragdrop/index.ts
+ * - src/index.ts
  */
-
 import type { ID, Selector } from "../../modules/common/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type {

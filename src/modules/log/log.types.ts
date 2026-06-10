@@ -1,8 +1,13 @@
 /**
- * @fileoverview Log type definitions
+ * @fileoverview Loglama tip tanımları
  * @module log
+ *
+ * Ne iş yapar?
+ * `LogLevel`, `LogEntry`, `LogConfig` ve `Logger` sınıfı ile yapılandırılabilir loglama sağlar.
+ *
+ * Nerede kullanılır?
+ * - controllers/log/log.controllers.ts
  */
-
 import type { ID, Timestamp } from "../common/index";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";

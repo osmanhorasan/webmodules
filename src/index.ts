@@ -17,7 +17,6 @@
 export * from "./modules/common/index";
 export * from "./modules/api/index";
 export * from "./modules/builder/index";
-export * from "./modules/editor/index";
 export * from "./modules/project/index";
 export * from "./controllers/html/index";
 export * from "./controllers/component/index";
@@ -38,3 +37,4 @@ export * from "./controllers/project/index";
 export * from "./controllers/theme/index";
 export * from "./controllers/validation/index";
 export * from "./controllers/render/index";
+export * from "./controllers/editor/index"

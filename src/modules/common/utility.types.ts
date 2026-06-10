@@ -1,6 +1,13 @@
 /**
- * @fileoverview Utility type definitions
+ * @fileoverview Genel amaçlı TypeScript yardımcı tipleri.
  * @module types/utility
+ *
+ * Ne iş yapar?
+ * `DeepPartial`, `DeepRequired`, `DeepReadonly`, `MaybePromise` gibi
+ * nesne dönüşüm ve async yardımcı tiplerini sağlar.
+ *
+ * Nerede kullanılır?
+ * - `modules/common/index.ts` — paket genel API üzerinden export
  */
 
 export type DeepPartial<T> = { [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P] };

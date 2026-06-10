@@ -1,8 +1,14 @@
 /**
- * @fileoverview Project builder controllers
+ * @fileoverview Proje builder controller'ları
  * @module builder/controllers
+ *
+ * Ne iş yapar?
+ * `BuilderControllers` (state, validasyon, import/export) ve fluent `ProjectBuilder` sınıfı ile proje inşaat pipeline'ını yönetir.
+ *
+ * Nerede kullanılır?
+ * - controllers/builder/index.ts
+ * - src/index.ts
  */
-
 import type { ID, Timestamp } from "../../modules/common/index";
 import type { APIEndpoint, ProjectAPI } from "../../modules/api/index";
 import type { Asset } from "../../modules/asset/index";

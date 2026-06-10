@@ -1,8 +1,14 @@
 /**
- * @fileoverview Type guard functions
+ * @fileoverview Runtime tip kontrol (type guard) fonksiyonları
  * @module guards
+ *
+ * Ne iş yapar?
+ * `isHTMLElement`, `isComponent`, `isPage`, `isAsset` ile bilinmeyen veriyi domain tiplerine daraltır.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor/editor.controllers.ts
+ * - controllers/guards/guards.controllers.ts
  */
-
 import type { HTMLElementTypes } from "../html/index";
 import type { Component } from "../component/index";
 import type { Page } from "../page/index";

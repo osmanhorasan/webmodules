@@ -1,8 +1,14 @@
 /**
- * @fileoverview Project utility functions
+ * @fileoverview Proje oluşturma ve kapsamlı doğrulama
  * @module project/utils
+ *
+ * Ne iş yapar?
+ * `ProjectControllers` ile metadata/proje oluşturulur; tüm alt domain koleksiyonları çapraz doğrulanır.
+ *
+ * Nerede kullanılır?
+ * - controllers/editor
+ * - controllers/builder
  */
-
 import type { ProjectMetadata, ProjectSchema } from "../../modules/project/index";
 import { ComponentControllers } from "../component/index";
 import { LayoutControllers } from "../layout/index";
