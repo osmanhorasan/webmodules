@@ -10,65 +10,253 @@ import type {
   PanelToolbarBuiltinAction,
 } from "../panel/panel.types";
 import { ProjectSchema } from "../project/project.types";
+import type { Component } from "../component/component.types";
+import type { BlockManagerBlockInput } from "../block/block.config.types";
+import type { AssetType } from "../asset/asset.types";
+import type { ElementCategory } from "../element/element.types";
+import type { Layout } from "../layout/layout.types";
 
-/** Sayfa özellikleri paneli ayarları — varsayılan: açık */
-export interface EditorPagePropertiesConfig {
-  /** false ise özellikler paneli mount edilmez */
+export type { BlockManagerBlockInput };
+
+/** Panel mount ayarları — ortak alanlar */
+export interface PanelMountOptions {
   readonly enabled?: boolean;
-  /** Hedef panel id (varsayılan: "properties") */
   readonly panelId?: ID;
-  /** Özel mount noktası */
   readonly container?: HTMLElement | string;
 }
 
-/** Sayfa listesi paneli ayarları — varsayılan: açık */
-export interface EditorPageListConfig {
-  /** false ise sayfa listesi mount edilmez */
-  readonly enabled?: boolean;
-  /** Hedef panel id (varsayılan: "layers") */
-  readonly panelId?: ID;
-  /** Özel mount noktası (ör. "#my-pages"); panelId yerine geçer */
-  readonly container?: HTMLElement | string;
+/** Sayfa listesi (layers) paneli */
+export interface EditorPagesPanelOptions extends PanelMountOptions {
   /** İlk sayfayı otomatik render et (varsayılan: true) */
   readonly autoRenderFirstPage?: boolean;
 }
 
-export interface EditorConfig {
-  /** Editörün ana kapsayıcısı (root shell); sayfa render hedefi değildir */
-  readonly container?: HTMLElement | string;
-  readonly project?: ProjectSchema;
-  readonly panels?: EditorPanelsConfig | readonly EditorPanelInput[];
-  /**
-   * Sayfa listesi paneli.
-   * - `true` veya verilmezse: varsayılan layers panelinde otomatik gösterilir
-   * - `false`: kapalı
-   * - `{ container: "#my-pages" }`: özel tasarımda istediğin yere mount
-   */
-  readonly pageList?: boolean | EditorPageListConfig;
-  /**
-   * Sayfa özellikleri paneli.
-   * - `true` veya verilmezse: sağ panelde seçili sayfa özellikleri düzenlenir
-   * - `false`: kapalı
-   */
-  readonly pageProperties?: boolean | EditorPagePropertiesConfig;
-  /** Özel toolbar aksiyonları için callback */
-  readonly onPanelToolbarAction?: (payload: {
+/** Blok paleti paneli */
+export interface EditorBlocksOptions extends PanelMountOptions {
+  readonly includeBuiltins?: boolean;
+  readonly includeProjectComponents?: boolean;
+  readonly blocks?: readonly BlockManagerBlockInput[];
+  readonly components?: readonly Component[];
+}
+
+/** Medya kütüphanesi paneli */
+export interface EditorAssetsPanelOptions extends PanelMountOptions {
+  readonly accept?: string;
+  readonly maxUploadSize?: number;
+  readonly gridColumns?: number;
+}
+
+/** Layout paneli */
+export interface EditorLayoutsPanelOptions extends PanelMountOptions {
+  readonly enableVisualEditor?: boolean;
+}
+
+/** Route paneli */
+export interface EditorRoutesPanelOptions extends PanelMountOptions {
+  /** Sayfa route alanı ile çift yönlü senkron (varsayılan: true) */
+  readonly syncWithPages?: boolean;
+}
+
+/** Navigation paneli */
+export interface EditorNavigationsPanelOptions extends PanelMountOptions {}
+
+/** Component yöneticisi paneli */
+export interface EditorComponentsPanelOptions extends PanelMountOptions {}
+
+/** Üst bar */
+export interface EditorTopBarOptions {
+  readonly enabled?: boolean;
+  readonly showUndoRedo?: boolean;
+  readonly showPreview?: boolean;
+  readonly showSettings?: boolean;
+}
+
+/** Editör davranış bayrakları */
+export interface EditorFeaturesOptions {
+  readonly history?: boolean;
+  readonly dragDrop?: boolean;
+  readonly autoSave?: boolean;
+  readonly autoSaveInterval?: number;
+  readonly validation?: boolean;
+  readonly factory?: boolean;
+  readonly apiBaseUrl?: string;
+}
+
+/** Yerleşik UI panelleri */
+export interface EditorUiOptions {
+  readonly pages?: boolean | EditorPagesPanelOptions;
+  readonly properties?: boolean | PanelMountOptions;
+  readonly theme?: boolean | PanelMountOptions;
+  readonly blocks?: boolean | EditorBlocksOptions;
+  readonly assets?: boolean | EditorAssetsPanelOptions;
+  readonly layouts?: boolean | EditorLayoutsPanelOptions;
+  readonly routes?: boolean | EditorRoutesPanelOptions;
+  readonly navigations?: boolean | EditorNavigationsPanelOptions;
+  readonly components?: boolean | EditorComponentsPanelOptions;
+  readonly api?: boolean | PanelMountOptions;
+  readonly topBar?: boolean | EditorTopBarOptions;
+  /** Gelişmiş panel layout override */
+  readonly layout?: EditorPanelsConfig | readonly EditorPanelInput[];
+  readonly onToolbarAction?: (payload: {
     readonly panelId: ID;
     readonly action: PanelToolbarBuiltinAction | ID;
   }) => void;
-  readonly enableHistory?: boolean;
-  readonly enableDragDrop?: boolean;
-  readonly autoSave?: boolean;
-  readonly autoSaveInterval?: number;
-  readonly apiBaseUrl?: string;
-  readonly enableValidation?: boolean;
-  readonly enableFactory?: boolean;
 }
+
+/**
+ * Editör başlatma seçenekleri.
+ *
+ * - `project`: yalnızca başlangıç snapshot'ı; runtime'da `getProject()` / `importProject()` kullanın
+ * - `features`: davranış bayrakları
+ * - `ui`: yerleşik paneller; `false` = headless (panel mount yok, canvas + API)
+ */
+export interface EditorOptions {
+  readonly container: HTMLElement | string;
+  readonly project?: ProjectSchema;
+  readonly features?: EditorFeaturesOptions;
+  readonly ui?: EditorUiOptions | false;
+}
+
+export interface ResolvedEditorFeatures {
+  readonly history: boolean;
+  readonly dragDrop: boolean;
+  readonly autoSave: boolean;
+  readonly autoSaveInterval: number;
+  readonly validation: boolean;
+  readonly factory: boolean;
+  readonly apiBaseUrl: string;
+}
+
+export interface ResolvedPagesPanel extends EditorPagesPanelOptions {
+  readonly enabled: true;
+}
+
+export interface ResolvedPanelMount extends PanelMountOptions {
+  readonly enabled: true;
+}
+
+export interface ResolvedBlocksPanel extends EditorBlocksOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+  readonly includeBuiltins: boolean;
+  readonly includeProjectComponents: boolean;
+}
+
+export interface ResolvedAssetsPanel extends EditorAssetsPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+  readonly gridColumns: number;
+}
+
+export interface ResolvedLayoutsPanel extends EditorLayoutsPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+  readonly enableVisualEditor: boolean;
+}
+
+export interface ResolvedRoutesPanel extends EditorRoutesPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+  readonly syncWithPages: boolean;
+}
+
+export interface ResolvedNavigationsPanel extends EditorNavigationsPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+}
+
+export interface ResolvedComponentsPanel extends EditorComponentsPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+}
+
+export interface ResolvedTopBar extends EditorTopBarOptions {
+  readonly enabled: true;
+  readonly showUndoRedo: boolean;
+  readonly showPreview: boolean;
+  readonly showSettings: boolean;
+}
+
+export interface ResolvedEditorUi {
+  readonly enabled: boolean;
+  readonly pages: ResolvedPagesPanel | null;
+  readonly properties: ResolvedPanelMount | null;
+  readonly theme: ResolvedPanelMount | null;
+  readonly blocks: ResolvedBlocksPanel | null;
+  readonly assets: ResolvedAssetsPanel | null;
+  readonly layouts: ResolvedLayoutsPanel | null;
+  readonly routes: ResolvedRoutesPanel | null;
+  readonly navigations: ResolvedNavigationsPanel | null;
+  readonly components: ResolvedComponentsPanel | null;
+  readonly api: ResolvedPanelMount | null;
+  readonly topBar: ResolvedTopBar | null;
+  readonly layout?: EditorPanelsConfig | readonly EditorPanelInput[];
+  readonly onToolbarAction?: EditorUiOptions["onToolbarAction"];
+}
+
+export interface ResolvedEditorOptions {
+  readonly container: HTMLElement | string;
+  readonly project: ProjectSchema;
+  readonly features: ResolvedEditorFeatures;
+  readonly ui: ResolvedEditorUi;
+}
+
+export type InspectorContextType =
+  | "page"
+  | "element"
+  | "layout"
+  | "layoutSlot"
+  | "route"
+  | "navItem"
+  | "asset"
+  | "apiEndpoint";
+
+export interface InspectorContext {
+  readonly type: InspectorContextType;
+  readonly id?: ID;
+  readonly parentId?: ID;
+  readonly slotKey?: string;
+}
+
+export type CanvasViewportPreset = "mobile" | "tablet" | "desktop" | "full";
 
 export interface EditorState {
   readonly currentPage?: ID;
   readonly selectedElement?: ID;
+  readonly inspectorContext?: InspectorContext;
+  readonly layoutEditMode?: ID;
+  readonly viewport?: CanvasViewportPreset;
   readonly isDirty: boolean;
   readonly lastSaved?: Timestamp;
   readonly panels?: EditorPanelState;
 }
+
+export interface AssetPickerOptions {
+  readonly types?: readonly AssetType[];
+  readonly onSelect: (assetId: ID) => void;
+  readonly onCancel?: () => void;
+}
+
+export interface SaveElementAsComponentOptions {
+  readonly name: string;
+  readonly category?: ElementCategory;
+  readonly replaceOnPage?: boolean;
+}
+
+export interface SaveElementAsLayoutOptions {
+  readonly name: string;
+  readonly description?: string;
+  readonly applyToCurrentPage?: boolean;
+}
+
+/** @deprecated `EditorOptions` kullanın */
+export type EditorConfig = EditorOptions;
+
+/** @deprecated `EditorPagesPanelOptions` kullanın */
+export type EditorPageListConfig = EditorPagesPanelOptions;
+
+/** @deprecated `PanelMountOptions` kullanın */
+export type EditorPagePropertiesConfig = PanelMountOptions;
+
+/** @deprecated `PanelMountOptions` kullanın */
+export type EditorThemePanelConfig = PanelMountOptions;

@@ -1,96 +1,164 @@
 /**
  * @fileoverview JSON → HTML dönüştürücü (JsonConverter)
  * @module common/bundle
- *
- * Ne iş yapar?
- * `HTMLElementTypes` JSON ağacını HTML string'e ve tarayıcı DOM'una (`render`) çevirir. Singleton olarak default export edilir.
- *
- * Nerede kullanılır?
- * - controllers/editor/editor.controllers.ts — sayfa/element/navigation DOM render
  */
+import type { HTMLElementTypes } from "../../modules/html/html_element.types";
+
+const VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+const RAW_TEXT_TAGS = new Set(["script", "style"]);
+
+function escapeAttr(value: unknown): string {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 class JsonConverter {
-  selfClosingTags: string[];
-
-  constructor() {
-    this.selfClosingTags = [
-      "area",
-      "base",
-      "br",
-      "col",
-      "command",
-      "embed",
-      "hr",
-      "img",
-      "input",
-      "keygen",
-      "link",
-      "meta",
-      "param",
-      "source",
-      "track",
-      "wbr",
-    ];
-  }
-  convertToElement(element: any) {
-    // check if the element has 'tag' attribute
-    if (Object.keys(element).indexOf("tag") == -1) {
-      return element.content;
-    }
-    // check if the element has 'content' attribute
-    if (Object.keys(element).indexOf("content") !== -1) {
-      return this.getStart(element) + element.content + this.getEnd(element);
+  convertToElement(element: HTMLElementTypes | string | null | undefined): string {
+    if (element === null || element === undefined) {
+      return "";
     }
 
-    // loop through the children attribute if there is any
-    if (Object.keys(element).indexOf("children") !== -1) {
-      let string = "";
-      element.children.forEach((subElement: any) => {
-        string += this.convertToElement(subElement);
-      });
-      return this.getStart(element) + string + this.getEnd(element);
+    if (typeof element === "string") {
+      return escapeHtml(element);
     }
-    return (
-      this.getStart(element) +
-      (this.selfClosingTags.indexOf(element.tag) == -1
-        ? this.getEnd(element)
-        : "")
-    );
+
+    if (!element.tag) {
+      return element.content ? escapeHtml(String(element.content)) : "";
+    }
+
+    const tag = String(element.tag);
+    const isVoid = VOID_TAGS.has(tag);
+    const open = this.getStart(element);
+
+    if (isVoid) {
+      return open;
+    }
+
+    if (Array.isArray(element.children) && element.children.length > 0) {
+      const inner = element.children
+        .map((child) => this.convertToElement(child as HTMLElementTypes))
+        .join("");
+      return open + inner + this.getEnd(tag);
+    }
+
+    if (element.content !== undefined && element.content !== null) {
+      const text = RAW_TEXT_TAGS.has(tag)
+        ? String(element.content)
+        : escapeHtml(String(element.content));
+      return open + text + this.getEnd(tag);
+    }
+
+    return open + this.getEnd(tag);
   }
-  // create a string base on the attributes given
-  attributesParser(attributes: any) {
+
+  attributesParser(attributes: Record<string, unknown>): string {
     let attributesString = "";
-    for (let attribute in attributes) {
-      attributesString += " " + attribute + '="' + attributes[attribute] + '"';
+
+    for (const [attribute, value] of Object.entries(attributes)) {
+      if (value === false || value === undefined || value === null) {
+        continue;
+      }
+      if (value === true) {
+        attributesString += ` ${attribute}`;
+        continue;
+      }
+      attributesString += ` ${attribute}="${escapeAttr(value)}"`;
     }
+
     return attributesString;
   }
-  // create the start of the element. eg: <element attribute="" ...>
-  getStart(element: any) {
-    let start;
-    if (Object.keys(element).indexOf("attributes") !== -1) {
-      return (start =
-        "<" + element.tag + this.attributesParser(element.attributes) + ">");
-    } else {
-      return (start = "<" + element.tag + ">");
+
+  getStart(element: HTMLElementTypes): string {
+    const tag = String(element.tag);
+    if (element.attributes && Object.keys(element.attributes).length > 0) {
+      return `<${tag}${this.attributesParser(element.attributes as Record<string, unknown>)}>`;
     }
-  }
-  // create the start of the element. eg: </element>
-  getEnd(element: any) {
-    return "</" + element.tag + ">";
+    return `<${tag}>`;
   }
 
-  // HTML string'ini DOM'a ekle (daha kullanışlı)
-  render(element: any, target: HTMLElement | string = "body") {
+  getEnd(tag: string): string {
+    return `</${tag}>`;
+  }
+
+  render(element: HTMLElementTypes, target: HTMLElement | string = "body"): HTMLElement | null {
     const htmlString = this.convertToElement(element);
-    const container = typeof target === "string" 
-      ? document.querySelector(target) as HTMLElement
-      : target;
-    
-    if (container) {
-      container.insertAdjacentHTML("beforeend", htmlString);
-      return container.lastElementChild;
+    const container =
+      typeof target === "string"
+        ? (document.querySelector(target) as HTMLElement | null)
+        : target;
+
+    if (!container || !htmlString) {
+      return null;
     }
-    return null;
+
+    const template = container.ownerDocument.createElement("template");
+    template.innerHTML = htmlString.trim();
+    const nodes = [...template.content.childNodes];
+
+    if (nodes.length === 0) {
+      return null;
+    }
+
+    let lastElement: HTMLElement | null = null;
+    for (const node of nodes) {
+      container.appendChild(node);
+      if (node instanceof HTMLElement) {
+        lastElement = node;
+      }
+    }
+
+    return lastElement;
+  }
+
+  renderAll(
+    elements: readonly HTMLElementTypes[],
+    target: HTMLElement | string = "body",
+  ): HTMLElement | null {
+    const container =
+      typeof target === "string"
+        ? (document.querySelector(target) as HTMLElement | null)
+        : target;
+
+    if (!container) {
+      return null;
+    }
+
+    container.replaceChildren();
+    let lastElement: HTMLElement | null = null;
+
+    for (const element of elements) {
+      const rendered = this.render(element, container);
+      if (rendered) {
+        lastElement = rendered;
+      }
+    }
+
+    return lastElement;
   }
 }
 

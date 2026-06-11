@@ -34,6 +34,8 @@ export interface DropZone {
   readonly validationRules?: ValidationRule[];
 }
 
+export const WM_ELEMENT_DRAG_TYPE = "application/x-wm-element-id" as const;
+
 export interface DragDropState {
   readonly isDragging: boolean;
   readonly draggedElement: HTMLElementTypes | null;

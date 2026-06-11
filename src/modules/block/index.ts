@@ -11,3 +11,8 @@
  * - modules/project
  */
 export * from "./block.types";
+export * from "./block.config.types";
+export type {
+  BlockManagerBlockInput,
+  EditorBlockManagerConfig,
+} from "./block.config.types";

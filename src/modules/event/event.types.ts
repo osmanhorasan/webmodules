@@ -12,7 +12,7 @@
 import type { Timestamp } from "../common/index";
 
 export type EventType =
-  | "element:created" | "element:updated" | "element:deleted"
+  | "element:created" | "element:updated" | "element:deleted" | "element:selected"
   | "element:dragged" | "element:dropped"
   | "page:created" | "page:updated" | "page:published" | "page:deleted" | "page:rendered"
   | "component:created" | "component:updated" | "component:deleted"
@@ -30,7 +30,9 @@ export type EventType =
   | "factory:registered" | "factory:created"
   | "panel:created" | "panel:updated" | "panel:deleted"
   | "panel:visibility:changed" | "panel:size:changed" | "panel:active:changed"
-  | "panel:toolbar:clicked";
+  | "panel:toolbar:clicked"
+  | "inspector:context"
+  | "viewport:changed";
 
 export interface EventPayload<T = any> {
   readonly type: EventType;

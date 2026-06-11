@@ -9,10 +9,7 @@ import type {
   EditorPanelZone,
   PanelZone,
 } from "../../modules/panel/index";
-import {
-  EDITOR_PANEL_ATTR,
-  EDITOR_ZONE_ATTR,
-} from "../../modules/panel/index";
+import { EDITOR_PANEL_ATTR, EDITOR_ZONE_ATTR } from "../../modules/panel/index";
 
 export const EDITOR_ROOT_CLASS = "wm-editor" as const;
 export const EDITOR_ZONE_CLASS = "wm-zone" as const;
@@ -35,6 +32,7 @@ const ZONE_ORDER: readonly PanelZone[] = [
 
 const DEFAULT_SHELL_CSS = `
 .${EDITOR_ROOT_CLASS} {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   align-items: stretch;
@@ -43,7 +41,8 @@ const DEFAULT_SHELL_CSS = `
   max-height: 100vh;
   min-height: 0;
   overflow: hidden;
-  background: #f5f5f5;
+  background: var(--color-surface, #f5f5f5);
+  color: var(--color-text, #222);
   box-sizing: border-box;
 }
 .${EDITOR_ZONE_CLASS} {
@@ -61,25 +60,25 @@ const DEFAULT_SHELL_CSS = `
 .${EDITOR_ZONE_CLASS}-left {
   width: var(--wm-zone-left-size, 280px);
   flex-shrink: 0;
-  border-right: 1px solid #ddd;
-  background: #fafafa;
+  border-right: 1px solid var(--color-border, #ddd);
+  background: var(--color-surface, #fafafa);
 }
 .${EDITOR_ZONE_CLASS}-right {
   width: var(--wm-zone-right-size, 320px);
   flex-shrink: 0;
-  border-left: 1px solid #ddd;
-  background: #fafafa;
+  border-left: 1px solid var(--color-border, #ddd);
+  background: var(--color-surface, #fafafa);
 }
 .${EDITOR_ZONE_CLASS}-top,
 .${EDITOR_ZONE_CLASS}-bottom {
   width: 100%;
   flex-shrink: 0;
-  border-bottom: 1px solid #ddd;
-  background: #fafafa;
+  border-bottom: 1px solid var(--color-border, #ddd);
+  background: var(--color-surface, #fafafa);
 }
 .${EDITOR_ZONE_CLASS}-bottom {
   border-bottom: none;
-  border-top: 1px solid #ddd;
+  border-top: 1px solid var(--color-border, #ddd);
 }
 .${EDITOR_ZONE_CLASS}-center {
   display: flex;
@@ -89,7 +88,7 @@ const DEFAULT_SHELL_CSS = `
   min-height: 0;
   max-height: 100%;
   overflow: hidden;
-  background: #fff;
+  background: var(--color-background, #fff);
 }
 .${EDITOR_PANEL_CLASS} {
   display: flex;
@@ -97,7 +96,7 @@ const DEFAULT_SHELL_CSS = `
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
   box-sizing: border-box;
 }
 .${EDITOR_ZONE_CLASS}-left .${EDITOR_PANEL_CLASS}:last-child,
@@ -109,6 +108,7 @@ const DEFAULT_SHELL_CSS = `
   min-height: 0;
   overflow: auto;
   border-bottom: none;
+  padding:10px;
 }
 .${EDITOR_PANEL_HEADER_CLASS} {
   display: flex;
@@ -119,11 +119,11 @@ const DEFAULT_SHELL_CSS = `
   padding: 0.625rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
+  color: var(--color-textMuted, #555);
+  background: var(--color-surface, #fafafa);
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #555;
-  background: #f0f0f0;
-  border-bottom: 1px solid #e5e5e5;
 }
 .${EDITOR_PANEL_TITLE_CLASS} {
   flex: 1;
@@ -146,11 +146,45 @@ const DEFAULT_SHELL_CSS = `
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
 }
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="properties"] .${EDITOR_PANEL_BODY_CLASS} {
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="properties"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="theme"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="palette"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="assets"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="layouts"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="routes"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="navigations"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="components"] .${EDITOR_PANEL_BODY_CLASS},
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="api"] .${EDITOR_PANEL_BODY_CLASS} {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   overflow: hidden;
+}
+.wm-editor-block {
+  display: block;
+  min-height: 2rem;
+  min-width: 2rem;
+  padding: 0.375rem;
+  margin: 0.25rem 0;
+  border: 1px dashed color-mix(in srgb, var(--color-border, #94a3b8) 55%, var(--color-textMuted, #64748b) 45%);
+  border-radius: var(--radius-sm, 4px);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+.wm-editor-block:hover {
+  border-color: color-mix(in srgb, var(--color-primary, #6366f1) 55%, var(--color-border, #94a3b8) 45%);
+}
+.wm-editor-block:is(input, textarea, button, img, video, a) {
+  width: auto;
+  max-width: 100%;
+}
+.wm-block-just-added {
+  outline: 2px solid var(--color-primary, #333);
+  outline-offset: 2px;
 }
 `;
 
@@ -253,22 +287,20 @@ function applyZoneSize(
   root.style.setProperty(prop, `${zoneConfig.defaultSize}px`);
 }
 
-function createZoneElement(
-  doc: Document,
-  zone: PanelZone,
-): HTMLElement {
+function createZoneElement(doc: Document, zone: PanelZone): HTMLElement {
   const el = doc.createElement(
-    zone === "center" ? "main" : zone === "top" || zone === "bottom" ? "div" : "aside",
+    zone === "center"
+      ? "main"
+      : zone === "top" || zone === "bottom"
+        ? "div"
+        : "aside",
   );
   el.className = `${EDITOR_ZONE_CLASS} ${EDITOR_ZONE_CLASS}-${zone}`;
   el.setAttribute(EDITOR_ZONE_ATTR, zone);
   return el;
 }
 
-function createPanelElement(
-  doc: Document,
-  panel: EditorPanel,
-): HTMLElement {
+function createPanelElement(doc: Document, panel: EditorPanel): HTMLElement {
   const el = doc.createElement(panel.type === "canvas" ? "div" : "section");
   el.className =
     panel.type === "canvas"
@@ -302,10 +334,7 @@ function createPanelElement(
   return el;
 }
 
-function findPanelElement(
-  root: HTMLElement,
-  panelId: ID,
-): HTMLElement | null {
+function findPanelElement(root: HTMLElement, panelId: ID): HTMLElement | null {
   return root.querySelector(panelSelector(panelId)) as HTMLElement | null;
 }
 

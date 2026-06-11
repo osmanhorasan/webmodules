@@ -15,15 +15,21 @@
  */
 
 export * from "./modules/common/index";
+export * from "./modules/asset/index";
+export * from "./modules/route/index";
+export * from "./modules/navigation/index";
+export * from "./modules/layout/index";
 export * from "./modules/api/index";
 export * from "./modules/builder/index";
 export * from "./modules/project/index";
 export * from "./modules/panel/index";
+export * from "./modules/block/index";
 export * from "./modules/ui/modal/index";
 export * from "./controllers/html/index";
 export * from "./controllers/component/index";
 export * from "./controllers/layout/index";
 export * from "./controllers/panel/index";
+export * from "./controllers/block/index";
 export * from "./controllers/ui/modal/index";
 export * from "./controllers/page/index";
 export * from "./controllers/route/index";
@@ -31,6 +37,8 @@ export * from "./controllers/asset/index";
 export * from "./controllers/api/index";
 export * from "./controllers/builder/index";
 export * from "./controllers/dragdrop/index";
+export * from "./controllers/canvas/index";
+export * from "./controllers/ui/property-form/index";
 export * from "./controllers/event/index";
 export * from "./controllers/factory/index";
 export * from "./controllers/guards/index";

@@ -5,23 +5,16 @@
 import type { ID } from "../../modules/common/index";
 import type { Page, PageMeta, SEOConfig } from "../../modules/page/index";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
+import {
+  PropertyFormController,
+  type PropertyField,
+  type PropertyFormMountResult,
+} from "../ui/property-form/property-form.controllers";
 
 export const PAGE_PROPERTIES_ROOT_CLASS = "wm-page-properties-root" as const;
-export const PAGE_PROPERTIES_FORM_CLASS = "wm-page-properties-form" as const;
+export const PAGE_PROPERTIES_FORM_CLASS = "wm-property-form" as const;
 export const PAGE_PROPERTIES_EMPTY_CLASS = "wm-page-properties-empty" as const;
 export const PAGE_PROPERTIES_STYLES_ID = "wm-page-properties-styles" as const;
-
-type FieldType = "string" | "number" | "boolean" | "textarea" | "path" | "select";
-
-interface PropertyField {
-  readonly path: string;
-  readonly label: string;
-  readonly type: FieldType;
-  readonly section: string;
-  readonly readOnly?: boolean;
-  readonly placeholder?: string;
-  readonly options?: readonly { readonly label: string; readonly value: string }[];
-}
 
 const PAGE_PROPERTY_FIELDS: readonly PropertyField[] = [
   { path: "id", label: "ID", type: "string", section: "Genel", readOnly: true },
@@ -29,7 +22,7 @@ const PAGE_PROPERTY_FIELDS: readonly PropertyField[] = [
   { path: "name", label: "Slug", type: "string", section: "Genel", placeholder: "sayfa-slug" },
   { path: "route", label: "Route", type: "path", section: "Genel", placeholder: "/" },
   { path: "description", label: "Açıklama", type: "textarea", section: "Genel" },
-  { path: "layout", label: "Layout ID", type: "string", section: "Genel", placeholder: "layout-id" },
+  { path: "layout", label: "Layout", type: "select", section: "Genel", options: [{ label: "—", value: "" }] },
   { path: "published", label: "Yayında", type: "boolean", section: "Genel" },
   { path: "meta.title", label: "Meta Başlık", type: "string", section: "Meta" },
   { path: "meta.description", label: "Meta Açıklama", type: "textarea", section: "Meta" },
@@ -69,87 +62,18 @@ const PAGE_PROPERTIES_CSS = `
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
-.${PAGE_PROPERTIES_FORM_CLASS} {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 0.75rem;
-}
 .${PAGE_PROPERTIES_EMPTY_CLASS} {
   padding: 1.5rem 0.75rem;
   font-size: 0.875rem;
-  color: #888;
+  color: var(--color-textMuted, #888);
   text-align: center;
-}
-.wm-prop-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-.wm-prop-section-title {
-  margin: 0;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #888;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 0.375rem;
-}
-.wm-prop-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.wm-prop-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #444;
-}
-.wm-prop-input,
-.wm-prop-textarea,
-.wm-prop-select {
-  width: 100%;
-  border: 1px solid #ddd;
-  border-radius: 5px;
-  padding: 0.4375rem 0.5rem;
-  font: inherit;
-  font-size: 0.8125rem;
-  color: #222;
-  background: #fff;
-  box-sizing: border-box;
-}
-.wm-prop-input:focus,
-.wm-prop-textarea:focus,
-.wm-prop-select:focus {
-  outline: none;
-  border-color: #666;
-}
-.wm-prop-input[readonly],
-.wm-prop-textarea[readonly] {
-  background: #f5f5f5;
-  color: #666;
-}
-.wm-prop-textarea {
-  min-height: 4rem;
-  resize: vertical;
-}
-.wm-prop-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  color: #333;
-}
-.wm-prop-checkbox-row input {
-  width: 0.9375rem;
-  height: 0.9375rem;
 }
 `;
 
 export interface PagePropertiesMountOptions {
   readonly container: HTMLElement;
   readonly page?: Page;
+  readonly layoutOptions?: readonly { readonly label: string; readonly value: string }[];
   readonly onChange: (updates: Partial<Page>) => void;
 }
 
@@ -220,87 +144,12 @@ function buildPatch(path: string, value: unknown): Partial<Page> {
   return {};
 }
 
-function readControlValue(field: PropertyField, control: HTMLElement): unknown {
-  if (field.type === "boolean") {
-    return (control as HTMLInputElement).checked;
+function pageValues(page: Page): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const field of PAGE_PROPERTY_FIELDS) {
+    values[field.path] = getByPath(page, field.path);
   }
-  if (field.type === "number") {
-    const raw = (control as HTMLInputElement).value;
-    return raw === "" ? undefined : Number(raw);
-  }
-  if (field.type === "select") {
-    const value = (control as HTMLSelectElement).value;
-    return value === "" ? undefined : value;
-  }
-  const raw = (control as HTMLInputElement | HTMLTextAreaElement).value;
-  return raw === "" ? undefined : raw;
-}
-
-function writeControlValue(
-  field: PropertyField,
-  control: HTMLElement,
-  value: unknown,
-): void {
-  if (field.type === "boolean") {
-    (control as HTMLInputElement).checked = Boolean(value);
-    return;
-  }
-  if (field.type === "number") {
-    (control as HTMLInputElement).value =
-      value === undefined || value === null ? "" : String(value);
-    return;
-  }
-  if (field.type === "select") {
-    (control as HTMLSelectElement).value = String(value ?? "");
-    return;
-  }
-  (control as HTMLInputElement | HTMLTextAreaElement).value = String(value ?? "");
-}
-
-function createControl(
-  doc: Document,
-  field: PropertyField,
-): HTMLElement {
-  if (field.type === "boolean") {
-    const checkbox = doc.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.className = "wm-prop-input";
-    checkbox.disabled = Boolean(field.readOnly);
-    return checkbox;
-  }
-
-  if (field.type === "textarea") {
-    const textarea = doc.createElement("textarea");
-    textarea.className = "wm-prop-textarea";
-    textarea.placeholder = field.placeholder ?? "";
-    textarea.readOnly = Boolean(field.readOnly);
-    return textarea;
-  }
-
-  if (field.type === "select") {
-    const select = doc.createElement("select");
-    select.className = "wm-prop-select";
-    select.disabled = Boolean(field.readOnly);
-    for (const option of field.options ?? []) {
-      const opt = doc.createElement("option");
-      opt.value = option.value;
-      opt.textContent = option.label;
-      select.appendChild(opt);
-    }
-    return select;
-  }
-
-  const input = doc.createElement("input");
-  input.className = "wm-prop-input";
-  input.type = field.type === "number" ? "number" : "text";
-  input.placeholder = field.placeholder ?? "";
-  input.readOnly = Boolean(field.readOnly);
-  if (field.type === "number") {
-    input.min = "0";
-    input.max = "1";
-    input.step = "0.1";
-  }
-  return input;
+  return values;
 }
 
 export namespace PagePropertiesController {
@@ -315,89 +164,12 @@ export namespace PagePropertiesController {
     root.className = PAGE_PROPERTIES_ROOT_CLASS;
     target.appendChild(root);
 
-    const controls = new Map<string, HTMLElement>();
+    let formMount: PropertyFormMountResult | undefined;
     let activePageId: ID | undefined;
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-    let suppressChange = false;
-
-    const scheduleChange = (path: string, control: HTMLElement) => {
-      if (suppressChange) return;
-
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        const value = readControlValue(
-          PAGE_PROPERTY_FIELDS.find((field) => field.path === path)!,
-          control,
-        );
-        options.onChange(buildPatch(path, value));
-      }, 350);
-    };
-
-    const renderForm = (page: Page) => {
-      controls.clear();
-      root.replaceChildren();
-
-      const form = doc.createElement("div");
-      form.className = PAGE_PROPERTIES_FORM_CLASS;
-
-      const sections = new Map<string, HTMLElement>();
-
-      for (const field of PAGE_PROPERTY_FIELDS) {
-        let section = sections.get(field.section);
-        if (!section) {
-          section = doc.createElement("section");
-          section.className = "wm-prop-section";
-
-          const title = doc.createElement("h3");
-          title.className = "wm-prop-section-title";
-          title.textContent = field.section;
-          section.appendChild(title);
-
-          sections.set(field.section, section);
-          form.appendChild(section);
-        }
-
-        const wrapper = doc.createElement("div");
-        wrapper.className = "wm-prop-field";
-
-        if (field.type !== "boolean") {
-          const label = doc.createElement("label");
-          label.className = "wm-prop-label";
-          label.textContent = field.label;
-          wrapper.appendChild(label);
-        }
-
-        const control = createControl(doc, field);
-        writeControlValue(field, control, getByPath(page, field.path));
-        controls.set(field.path, control);
-
-        if (field.type === "boolean") {
-          const row = doc.createElement("label");
-          row.className = "wm-prop-checkbox-row";
-          row.append(control, doc.createTextNode(field.label));
-          wrapper.appendChild(row);
-        } else {
-          wrapper.appendChild(control);
-        }
-
-        if (!field.readOnly) {
-          const eventName =
-            field.type === "boolean" || field.type === "select"
-              ? "change"
-              : "input";
-          control.addEventListener(eventName, () => {
-            scheduleChange(field.path, control);
-          });
-        }
-
-        section.appendChild(wrapper);
-      }
-
-      root.appendChild(form);
-    };
 
     const renderEmpty = () => {
-      controls.clear();
+      formMount?.destroy();
+      formMount = undefined;
       root.replaceChildren();
       const empty = doc.createElement("p");
       empty.className = PAGE_PROPERTIES_EMPTY_CLASS;
@@ -405,15 +177,30 @@ export namespace PagePropertiesController {
       root.appendChild(empty);
     };
 
-    const setValues = (page: Page) => {
-      suppressChange = true;
-      for (const field of PAGE_PROPERTY_FIELDS) {
-        const control = controls.get(field.path);
-        if (control) {
-          writeControlValue(field, control, getByPath(page, field.path));
-        }
-      }
-      suppressChange = false;
+    const resolveFields = (): readonly PropertyField[] => {
+      if (!options.layoutOptions?.length) return PAGE_PROPERTY_FIELDS;
+      return PAGE_PROPERTY_FIELDS.map((field) =>
+        field.path === "layout"
+          ? {
+              ...field,
+              options: [{ label: "—", value: "" }, ...options.layoutOptions!],
+            }
+          : field,
+      );
+    };
+
+    const renderForm = (page: Page) => {
+      formMount?.destroy();
+      root.replaceChildren();
+
+      formMount = PropertyFormController.mount({
+        container: root,
+        fields: resolveFields(),
+        values: pageValues(page),
+        onChange: (path, value) => {
+          options.onChange(buildPatch(path, value));
+        },
+      });
     };
 
     if (options.page) {
@@ -432,16 +219,16 @@ export namespace PagePropertiesController {
           return;
         }
 
-        if (page.id !== activePageId || controls.size === 0) {
+        if (page.id !== activePageId || !formMount) {
           activePageId = page.id;
           renderForm(page);
           return;
         }
 
-        setValues(page);
+        formMount.update(PAGE_PROPERTY_FIELDS, pageValues(page));
       },
       destroy() {
-        clearTimeout(debounceTimer);
+        formMount?.destroy();
         root.remove();
       },
     };

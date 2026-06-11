@@ -12,3 +12,6 @@
  * - controllers/project
  */
 export * from "./theme.types";
+export * from "./theme.defaults";
+export * from "./theme-schema.types";
+export * from "./theme-schema.registry";

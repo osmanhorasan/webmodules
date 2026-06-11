@@ -8,7 +8,9 @@ export type ModalFieldType =
   | "boolean"
   | "textarea"
   | "select"
-  | "path";
+  | "path"
+  | "asset"
+  | "reference";
 
 export interface ModalFieldOption {
   readonly label: string;

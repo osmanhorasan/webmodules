@@ -33,6 +33,14 @@ const DEFAULT_ACTIONS: Record<PanelType, readonly PanelToolbarBuiltinAction[]> =
   palette: ["add", "refresh"],
   inspector: ["edit", "refresh"],
   properties: ["edit", "refresh"],
+  theme: ["add", "refresh"],
+  assets: ["add", "delete", "edit", "refresh"],
+  layouts: ["add", "delete", "edit", "refresh"],
+  routes: ["add", "delete", "edit", "refresh"],
+  navigations: ["add", "delete", "edit", "refresh"],
+  components: ["add", "delete", "edit", "refresh"],
+  api: ["add", "delete", "edit", "refresh"],
+  settings: ["edit", "refresh"],
   canvas: [],
   custom: ["add", "refresh"],
 };
@@ -74,12 +82,12 @@ const TOOLBAR_CSS = `
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: #555;
+  color: var(--color-textMuted, #555);
   cursor: pointer;
 }
 .wm-panel-toolbar-btn:hover {
-  background: #e5e5e5;
-  color: #222;
+  background: color-mix(in srgb, var(--color-surface, #e5e5e5) 80%, var(--color-primary, #6366f1) 20%);
+  color: var(--color-text, #222);
 }
 .wm-panel-toolbar-btn svg {
   width: 0.875rem;

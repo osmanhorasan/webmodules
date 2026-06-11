@@ -26,6 +26,14 @@ export type PanelType =
   | "layers"
   | "canvas"
   | "properties"
+  | "theme"
+  | "assets"
+  | "routes"
+  | "navigations"
+  | "layouts"
+  | "components"
+  | "api"
+  | "settings"
   | "custom";
 
 export type PanelToolbarBuiltinAction = "add" | "delete" | "edit" | "refresh";
@@ -154,9 +162,16 @@ export const DEFAULT_EDITOR_PANEL_LAYOUT: EditorPanelLayout = {
       defaultVisible: true,
       order: 0,
     },
+    {
+      id: "theme",
+      type: "theme",
+      title: "Tema",
+      defaultVisible: true,
+      order: 2,
+    },
   ],
   zones: {
-    left: { panels: ["palette", "layers"], defaultSize: 280, collapsible: true },
+    left: { panels: ["palette", "layers", "theme"], defaultSize: 300, collapsible: true },
     center: { panels: ["canvas"] },
     right: { panels: ["properties"], defaultSize: 320, collapsible: true },
   },

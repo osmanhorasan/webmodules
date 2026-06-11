@@ -1,0 +1,164 @@
+/**
+ * @fileoverview ResolvedEditorUi'den varsayılan panel layout üretimi
+ * @module panel/layout-builder
+ */
+import type { ResolvedEditorUi } from "../../modules/editor/editor.types";
+import type { ID } from "../../modules/common/index";
+import type { EditorPanel, EditorPanelLayout } from "../../modules/panel/index";
+
+const PANEL_DEFS: Record<
+  string,
+  Omit<EditorPanel, "container"> & { zone: "left" | "right" | "center" | "top" }
+> = {
+  palette: { id: "palette", type: "palette", title: "Blocks", zone: "left", order: 0 },
+  assets: { id: "assets", type: "assets", title: "Medya", zone: "left", order: 1 },
+  layouts: { id: "layouts", type: "layouts", title: "Layout", zone: "left", order: 2 },
+  components: {
+    id: "components",
+    type: "components",
+    title: "Components",
+    zone: "left",
+    order: 3,
+  },
+  layers: { id: "layers", type: "layers", title: "Pages", zone: "left", order: 4 },
+  routes: { id: "routes", type: "routes", title: "Routes", zone: "left", order: 5 },
+  navigations: {
+    id: "navigations",
+    type: "navigations",
+    title: "Navigation",
+    zone: "left",
+    order: 6,
+  },
+  theme: { id: "theme", type: "theme", title: "Tema", zone: "left", order: 7 },
+  canvas: { id: "canvas", type: "canvas", title: "Canvas", zone: "center", order: 0 },
+  properties: {
+    id: "properties",
+    type: "properties",
+    title: "Özellikler",
+    zone: "right",
+    order: 0,
+  },
+  api: { id: "api", type: "api", title: "API", zone: "right", order: 1 },
+};
+
+function panelEnabled(ui: ResolvedEditorUi, key: keyof typeof PANEL_DEFS): boolean {
+  switch (key) {
+    case "palette":
+      return ui.blocks !== null;
+    case "assets":
+      return ui.assets !== null;
+    case "layouts":
+      return ui.layouts !== null;
+    case "components":
+      return ui.components !== null;
+    case "layers":
+      return ui.pages !== null;
+    case "routes":
+      return ui.routes !== null;
+    case "navigations":
+      return ui.navigations !== null;
+    case "theme":
+      return ui.theme !== null;
+    case "canvas":
+      return true;
+    case "properties":
+      return ui.properties !== null;
+    case "api":
+      return ui.api !== null;
+    default:
+      return false;
+  }
+}
+
+function resolvePanelId(
+  ui: ResolvedEditorUi,
+  key: string,
+  fallback: ID,
+): ID {
+  const map: Record<string, { panelId?: ID } | null | undefined> = {
+    palette: ui.blocks,
+    assets: ui.assets,
+    layouts: ui.layouts,
+    components: ui.components,
+    layers: ui.pages,
+    routes: ui.routes,
+    navigations: ui.navigations,
+    theme: ui.theme,
+    properties: ui.properties,
+    api: ui.api,
+  };
+  return map[key]?.panelId ?? fallback;
+}
+
+export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout {
+  const leftOrder: (keyof typeof PANEL_DEFS)[] = [
+    "palette",
+    "assets",
+    "layouts",
+    "components",
+    "layers",
+    "routes",
+    "navigations",
+    "theme",
+  ];
+
+  const panels: EditorPanel[] = [];
+  const leftPanels: ID[] = [];
+  const rightPanels: ID[] = [];
+  for (const key of leftOrder) {
+    if (!panelEnabled(ui, key)) continue;
+    const def = PANEL_DEFS[key]!;
+    panels.push({ ...def, id: resolvePanelId(ui, key, def.id) });
+    leftPanels.push(resolvePanelId(ui, key, def.id));
+  }
+
+  if (panelEnabled(ui, "canvas")) {
+    panels.push({ ...PANEL_DEFS.canvas! });
+  }
+
+  if (panelEnabled(ui, "properties")) {
+    const def = PANEL_DEFS.properties!;
+    panels.push({ ...def, id: resolvePanelId(ui, "properties", def.id) });
+    rightPanels.push(resolvePanelId(ui, "properties", def.id));
+  }
+
+  if (panelEnabled(ui, "api")) {
+    const def = PANEL_DEFS.api!;
+    panels.push({ ...def, id: resolvePanelId(ui, "api", def.id) });
+    rightPanels.push(resolvePanelId(ui, "api", def.id));
+  }
+
+  return {
+    id: "default",
+    name: "Default",
+    panels,
+    zones: {
+      ...(leftPanels.length > 0
+        ? { left: { panels: leftPanels, defaultSize: 300, collapsible: true } }
+        : {}),
+      center: { panels: ["canvas"] },
+      ...(rightPanels.length > 0
+        ? { right: { panels: rightPanels, defaultSize: 320, collapsible: true } }
+        : {}),
+    },
+  };
+}
+
+/** Sol rail grupları: Tasarım | Yapı */
+export function getLeftRailGroups(panelIds: readonly ID[]): readonly (readonly ID[])[] {
+  const design = new Set(["palette", "assets", "layouts", "components", "theme"]);
+  const structure = new Set(["layers", "routes", "navigations"]);
+
+  const groupA = panelIds.filter((id) => design.has(id));
+  const groupB = panelIds.filter((id) => structure.has(id));
+
+  const groups: ID[][] = [];
+  if (groupA.length > 0) groups.push(groupA);
+  if (groupB.length > 0) groups.push(groupB);
+
+  const known = new Set([...groupA, ...groupB]);
+  const rest = panelIds.filter((id) => !known.has(id));
+  if (rest.length > 0) groups.push(rest);
+
+  return groups.length > 0 ? groups : [panelIds];
+}

@@ -37,29 +37,30 @@ const PAGE_LIST_CSS = `
   align-items: flex-start;
   gap: 0.125rem;
   padding: 0.5rem 0.625rem;
-  border: 1px solid #ddd;
+  border: 1px solid var(--color-border, #ddd);
   border-radius: 6px;
-  background: #fff;
+  background: var(--color-background, #fff);
   cursor: pointer;
   text-align: left;
   font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 .${PAGE_LIST_ITEM_CLASS}:hover {
-  border-color: #999;
-  background: #f5f5f5;
+  border-color: color-mix(in srgb, var(--color-primary, #6366f1) 45%, var(--color-border, #ddd));
+  background: color-mix(in srgb, var(--color-surface, #f5f5f5) 85%, var(--color-primary, #6366f1) 15%);
 }
 .${PAGE_LIST_ITEM_CLASS}.${PAGE_LIST_ITEM_ACTIVE_CLASS} {
-  border-color: #333;
-  background: #eee;
+  border-color: var(--color-primary, #6366f1);
+  background: color-mix(in srgb, var(--color-primary, #6366f1) 12%, var(--color-background, #fff));
 }
 .wm-page-title {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #222;
+  color: var(--color-text, #222);
 }
 .wm-page-route {
   font-size: 0.75rem;
-  color: #888;
+  color: var(--color-textMuted, #888);
 }
 `;
 

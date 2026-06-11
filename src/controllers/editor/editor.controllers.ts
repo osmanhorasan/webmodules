@@ -9,12 +9,20 @@
  * - Harici tüketici uygulamalar (web editör UI) — paket index'inden henüz export edilmiyor
  */
 import { Asset } from "../../modules/asset/asset.types";
-import { ID, Timestamp, Path } from "../../modules/common/core.types";
+import { ID, Timestamp, Path, type Selector } from "../../modules/common/core.types";
 import { Component } from "../../modules/component/component.types";
 import { DragDropState, DropZone } from "../../modules/dragdrop/dragdrop.types";
 import { EventType, EventHandler } from "../../modules/event/event.types";
 import { isHTMLElement, isComponent, isPage, isAsset } from "../../modules/guards/type-guards";
 import { Layout } from "../../modules/layout/layout.types";
+import {
+  buildCanvasContentForPage,
+  insertIntoPageContentSlot,
+  isLayoutContentSlotTarget,
+  resolvePageLayoutId,
+} from "../layout/layout-compose.helpers";
+import { findEditableElement } from "../layout/layout-element-resolution.helpers";
+import { normalizeProjectLayoutEditorIds } from "../layout/layout-editor-id.helpers";
 import { Navigation } from "../../modules/navigation/navigation.types";
 import { Page } from "../../modules/page/page.types";
 import { ProjectSchema, ProjectMetadata } from "../../modules/project/project.types";
@@ -27,18 +35,32 @@ import { FactoryRegistry } from "../factory/factory.controllers";
 import JsonConverter from "../common/bundle";
 import { HTMLElementTypes } from "../../modules/html/html_element.types";
 import { ProjectControllers } from "../project/project.controllers";
+import { ThemeControllers } from "../theme/theme.controllers";
+import { ThemeLibraryController } from "../theme/theme-library.controllers";
+import { ThemeRuntimeController } from "../theme/theme-runtime.controllers";
 import { ComponentBuilder, ComponentControllers } from "../component/component.controllers";
 import { RenderControllers } from "../render/render.controllers";
 import { HTMLElementBuilder } from "../html/html_element.controllers";
 import { PageBuilder, PageControllers } from "../page/page.controllers";
 import type {
-  EditorConfig,
-  EditorPageListConfig,
-  EditorPagePropertiesConfig,
+  AssetPickerOptions,
+  EditorOptions,
   EditorState,
+  InspectorContext,
+  ResolvedEditorOptions,
+  ResolvedPanelMount,
+  SaveElementAsComponentOptions,
+  SaveElementAsLayoutOptions,
 } from "../../modules/editor/editor.types";
+import type { ElementCategory } from "../../modules/element/index";
+import { normalizeEditorOptions } from "./editor-options";
+import type {
+  BlockInsertOptions,
+  BlockLibrary,
+} from "../../modules/block/index";
+import { BLOCK_ELEMENT_ATTR } from "../../modules/block/index";
+import { BlockControllers } from "../block/block.controllers";
 import {
-  DEFAULT_EDITOR_PANEL_LAYOUT,
   EDITOR_PANEL_ATTR,
   type EditorPanel,
   type EditorPanelInput,
@@ -47,15 +69,63 @@ import {
   type PanelToolbarBuiltinAction,
   type PanelZone,
 } from "../../modules/panel/index";
+import { RouteControllers } from "../route/route.controllers";
+import { NavigationControllers } from "../navigation/navigation.controllers";
 import { PanelControllers } from "../panel/panel.controllers";
 import {
   PageListController,
   type PageListMountResult,
 } from "../panel/page-list.controllers";
 import {
-  PagePropertiesController,
-  type PagePropertiesMountResult,
-} from "../panel/page-properties.controllers";
+  InspectorController,
+  type InspectorMountResult,
+} from "../panel/inspector.controllers";
+import {
+  ThemePropertiesController,
+  type ThemePropertiesMountResult,
+} from "../panel/theme-properties.controllers";
+import {
+  extractElementFromTree,
+  findElementInTree,
+  getElementId,
+  insertElementRelative,
+  moveElementInTree,
+  removeElementFromTree,
+  replaceElementInTree,
+  updateElementInTree,
+  type ElementMovePosition,
+} from "./element-tree";
+import {
+  buildLayoutFromElement,
+  cloneElementForTemplate,
+  suggestElementDisplayName,
+} from "./element-clone.helpers";
+import { ElementSchemaController } from "../html/element-schema.controllers";
+import {
+  CanvasSelectionController,
+  type CanvasSelectionMountResult,
+} from "../canvas/canvas-selection.controllers";
+import {
+  CanvasReorderController,
+  type CanvasReorderMountResult,
+} from "../canvas/canvas-reorder.controllers";
+import {
+  CanvasResizeController,
+  type CanvasResizeMountResult,
+} from "../canvas/canvas-resize.controllers";
+import {
+  CanvasViewportController,
+  type CanvasViewportMountResult,
+  type CanvasViewportPreset,
+} from "../canvas/canvas-viewport.controllers";
+import {
+  BlocksController,
+  type BlocksMountResult,
+} from "../panel/blocks.controllers";
+import {
+  CANVAS_DROP_ZONE_ID,
+  DragDropDomBridge,
+} from "../dragdrop/dragdrop.dom";
 import {
   PanelToolbarController,
   type PanelToolbarMountResult,
@@ -65,30 +135,112 @@ import {
   PAGE_CREATE_MODAL,
   PAGE_DELETE_MODAL,
   PAGE_EDIT_MODAL,
+  ASSET_EDIT_MODAL,
+  ASSET_DELETE_MODAL,
+  LAYOUT_CREATE_MODAL,
+  LAYOUT_DELETE_MODAL,
+  ROUTE_CREATE_MODAL,
+  ROUTE_EDIT_MODAL,
+  ROUTE_DELETE_MODAL,
+  NAVIGATION_CREATE_MODAL,
+  NAV_ITEM_MODAL,
+  COMPONENT_CREATE_MODAL,
+  SAVE_AS_COMPONENT_MODAL,
+  SAVE_AS_LAYOUT_MODAL,
 } from "../ui/modal/index";
+import {
+  buildDefaultPanelLayout,
+  getLeftRailGroups,
+} from "../panel/panel-layout.builder";
+import {
+  AssetLibraryController,
+  openAssetPickerOverlay,
+  type AssetLibraryMountResult,
+} from "../panel/asset-library.controllers";
+import {
+  getAssetTypesForMediaTag,
+  getMediaAttributeForTag,
+  resolveAssetUrl,
+  shouldPromptMediaAsset,
+} from "../asset/media-asset.helpers";
+import {
+  LayoutListController,
+  type LayoutListMountResult,
+} from "../panel/layout-list.controllers";
+import {
+  LayoutEditorController,
+  createLayoutFromTemplate,
+  type LayoutEditorMountResult,
+} from "../panel/layout-editor.controllers";
+import {
+  RouteListController,
+  type RouteListMountResult,
+} from "../panel/route-list.controllers";
+import {
+  removePageDependents,
+  syncAllPagesDependents,
+  syncPageDependents,
+} from "./page-sync.helpers";
+import {
+  NavigationListController,
+  type NavigationListMountResult,
+} from "../panel/navigation-list.controllers";
+import {
+  ComponentListController,
+  type ComponentListMountResult,
+} from "../panel/component-list.controllers";
+import {
+  ComponentEditorController,
+  type ComponentEditorMountResult,
+} from "../panel/component-editor.controllers";
+import {
+  ApiEndpointsController,
+  addApiEndpoint,
+  type ApiEndpointsMountResult,
+} from "../panel/api-endpoints.controllers";
+import { TopBarController, type TopBarMountResult } from "../panel/top-bar.controllers";
+import { ProjectSettingsController } from "../panel/project-settings.controllers";
 import {
   EDITOR_ROOT_CLASS,
   PanelShell,
   resolvePanelSelector,
 } from "../panel/panel.shell";
+import { PanelZoneRail } from "../panel/panel-zone-rail.controllers";
 
 export type {
+  BlockManagerBlockInput,
+  EditorBlocksOptions,
   EditorConfig,
+  EditorFeaturesOptions,
+  EditorOptions,
   EditorPageListConfig,
   EditorPagePropertiesConfig,
+  EditorPagesPanelOptions,
+  EditorThemePanelConfig,
+  EditorUiOptions,
+  EditorAssetsPanelOptions,
+  EditorLayoutsPanelOptions,
+  EditorRoutesPanelOptions,
+  EditorNavigationsPanelOptions,
+  EditorComponentsPanelOptions,
+  EditorTopBarOptions,
+  InspectorContext,
+  InspectorContextType,
+  AssetPickerOptions,
+  PanelMountOptions,
   EditorState,
 } from "../../modules/editor/editor.types";
 
 export class Editor {
   private readonly eventEmitter = new EventEmitter();
-  private readonly config: Required<
-    Omit<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">
-  > & Pick<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">;
+  private readonly options: ResolvedEditorOptions;
   private readonly factoryRegistry = new FactoryRegistry();
   private project: ProjectSchema;
   private state: EditorState = { isDirty: false };
   private rootContainer: HTMLElement;
+  private canvasPanelHost!: HTMLElement;
   private canvasContainer!: HTMLElement;
+  private canvasViewportMount?: CanvasViewportMountResult;
   private autoSaveTimer?: number;
   private history: ProjectSchema[] = [];
   private historyIndex = -1;
@@ -106,28 +258,81 @@ export class Editor {
   private autoMounted: HTMLElement[] = [];
   private addedRootClass = false;
   private pageListMount?: PageListMountResult;
-  private pagePropertiesMount?: PagePropertiesMountResult;
+  private inspectorMount?: InspectorMountResult;
+  private themeMount?: ThemePropertiesMountResult;
+  private blocksMount?: BlocksMountResult;
+  private blockLibrary: BlockLibrary = {};
+  private dragDropDomCleanup?: () => void;
+  private draggedBlockId: ID | null = null;
+  private canvasSelectionMount?: CanvasSelectionMountResult;
+  private canvasReorderMount?: CanvasReorderMountResult;
+  private canvasResizeMount?: CanvasResizeMountResult;
   private toolbarMounts: PanelToolbarMountResult[] = [];
   private customToolbarHandlers = new Map<ID, Map<ID, () => void>>();
   private activeModalClose?: () => void;
+  private themeSystemCleanup?: () => void;
+  private leftRailMount?: { setActive: (panelId: ID) => void; destroy: () => void };
+  private rightRailMount?: { setActive: (panelId: ID) => void; destroy: () => void };
+  private topBarMount?: TopBarMountResult;
+  private assetsMount?: AssetLibraryMountResult;
+  private layoutsMount?: LayoutListMountResult;
+  private layoutEditorMount?: LayoutEditorMountResult;
+  private routesMount?: RouteListMountResult;
+  private navigationsMount?: NavigationListMountResult;
+  private componentsMount?: ComponentListMountResult;
+  private componentEditorMount?: ComponentEditorMountResult;
+  private apiMount?: ApiEndpointsMountResult;
+  private selectedAssetId?: ID;
+  private selectedRouteId?: ID;
+  private selectedLayoutId?: ID;
+  private selectedNavigationId?: ID;
+  private selectedComponentId?: ID;
+  private assetPickerClose?: () => void;
+  private settingsOverlayClose?: () => void;
+  private previewOverlayClose?: () => void;
 
-  constructor(config: EditorConfig = {}) {
-    this.config = this.withDefaults(config);
-    this.project = this.cloneProject(this.config.project);
-    this.rootContainer = this.resolveContainer(this.config.container);
-    this.panelLayout = this.initializePanelLayout(config);
+  constructor(options: EditorOptions) {
+    this.options = normalizeEditorOptions(options);
+    this.project = this.prepareProject(this.options.project);
+    this.rootContainer = this.resolveContainer(this.options.container);
+    this.panelLayout = this.initializePanelLayout();
     this.mountPanelShell();
     this.panelState = PanelControllers.createState(this.panelLayout);
     this.state = { isDirty: false, panels: this.panelState };
-    this.mountPanelToolbars();
-    this.mountPageList();
-    this.mountPageProperties();
 
-    if (this.config.autoSave) {
+    if (this.options.ui.enabled) {
+      this.mountTopBar();
+      this.mountLeftPanelRail();
+      this.mountRightPanelRail();
+      this.mountPanelToolbars();
+      this.mountPageList();
+      this.mountInspector();
+      this.mountThemePanel();
+      this.mountBlocks();
+      this.mountAssets();
+      this.mountLayouts();
+      this.mountRoutes();
+      this.mountNavigations();
+      this.mountComponents();
+      this.mountApiPanel();
+      this.bindPanelSyncEvents();
+    }
+
+    this.mountCanvasSelection();
+    this.mountCanvasReorder();
+    this.mountCanvasResize();
+    this.applyTheme();
+    this.mountThemeSystemWatcher();
+
+    if (this.options.features.autoSave) {
       this.startAutoSave();
     }
 
-    if (this.config.enableHistory) {
+    syncAllPagesDependents(this);
+    this.routesMount?.update();
+    this.navigationsMount?.update();
+
+    if (this.options.features.history) {
       this.saveToHistory();
     }
 
@@ -141,11 +346,68 @@ export class Editor {
     return this.cloneProject(this.project);
   }
 
+  /** Sayfa oluşturulunca route / menü otomatik senkronu açık mı */
+  isPageSyncEnabled(): boolean {
+    if (!this.options.ui.enabled) return false;
+    return this.options.ui.routes?.syncWithPages ?? true;
+  }
+
   /**
    * Mevcut editör durumunu döndürür
    */
   getState(): Readonly<EditorState> {
     return { ...this.state };
+  }
+
+  setInspectorContext(context?: InspectorContext): void {
+    this.updateState({
+      inspectorContext: context,
+      selectedElement: context?.type === "element" ? context.id : this.state.selectedElement,
+    });
+    if (context && context.type !== "apiEndpoint") {
+      this.rightRailMount?.setActive("properties");
+    }
+    this.inspectorMount?.refresh();
+    this.emit("inspector:context", { context });
+  }
+
+  enterLayoutEditMode(layoutId: ID): void {
+    this.updateState({ layoutEditMode: layoutId, inspectorContext: { type: "layout", id: layoutId } });
+    this.layoutEditorMount?.destroy();
+    this.layoutEditorMount = LayoutEditorController.mount({
+      canvasContainer: this.canvasPanelHost,
+      editor: this,
+      layoutId,
+      onClose: () => this.exitLayoutEditMode(),
+    });
+    this.inspectorMount?.refresh();
+  }
+
+  exitLayoutEditMode(): void {
+    this.layoutEditorMount?.destroy();
+    this.layoutEditorMount = undefined;
+    this.updateState({ layoutEditMode: undefined });
+    this.inspectorMount?.refresh();
+  }
+
+  setCanvasViewport(preset: CanvasViewportPreset): void {
+    this.canvasViewportMount?.setPreset(preset);
+    this.updateState({ viewport: preset });
+    this.topBarMount?.setViewportActive(preset);
+    this.emit("viewport:changed", { preset });
+  }
+
+  getCanvasViewport(): CanvasViewportPreset {
+    return this.canvasViewportMount?.getPreset() ?? this.state.viewport ?? "desktop";
+  }
+
+  openAssetPicker(options: AssetPickerOptions): void {
+    this.assetPickerClose?.();
+    const handle = openAssetPickerOverlay(this, this.rootContainer, options);
+    this.assetPickerClose = () => {
+      handle.close();
+      this.assetPickerClose = undefined;
+    };
   }
 
   /**
@@ -160,6 +422,226 @@ export class Editor {
    */
   getCanvasContainer(): HTMLElement {
     return this.canvasContainer;
+  }
+
+  /** Sürükle-bırak ve taşıma tutamacının bağlı olduğu viewport çerçevesi */
+  private getCanvasDropRoot(): HTMLElement {
+    return this.canvasViewportMount?.frame ?? this.canvasContainer;
+  }
+
+  /**
+   * Canvas üzerinde element seçer veya seçimi kaldırır
+   */
+  selectElement(elementId: string | null): void {
+    if (!elementId) {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    const pageId = this.state.currentPage;
+    if (!pageId) return;
+
+    const page = this.getPageOrThrow(pageId);
+    const located = findEditableElement(this.project, page, elementId);
+    if (!located) {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    this.updateState({ selectedElement: elementId });
+    this.emit("element:selected", {
+      elementId,
+      element: located.element,
+      pageId,
+      source: located.source,
+      layoutId: located.layoutId,
+    });
+    this.inspectorMount?.refresh();
+  }
+
+  /**
+   * Seçili elementin JSON modelini döndürür
+   */
+  getSelectedElement(): HTMLElementTypes | null {
+    const elementId = this.state.selectedElement;
+    if (!elementId || !this.state.currentPage) return null;
+
+    const page = this.getPageOrThrow(this.state.currentPage);
+    return findEditableElement(this.project, page, elementId)?.element ?? null;
+  }
+
+  /**
+   * Seçili elementi günceller
+   */
+  updateSelectedElement(updates: Partial<HTMLElementTypes>): void {
+    const elementId = this.state.selectedElement;
+    if (!elementId) return;
+    this.updateElement(elementId, updates);
+  }
+
+  /**
+   * Element siler; argüman verilmezse seçili element silinir
+   */
+  deleteElement(elementId?: string): void {
+    const targetId = elementId ?? this.state.selectedElement;
+    if (!targetId) return;
+
+    const wasSelected = this.state.selectedElement === targetId;
+    this.removeElement(targetId);
+
+    if (wasSelected) {
+      this.selectElement(null);
+    }
+  }
+
+  /**
+   * Seçili öğeyi component olarak kaydetme modalını açar
+   */
+  promptSaveSelectionAsComponent(): void {
+    const element = this.getSelectedElement();
+    if (!element || !this.state.selectedElement) return;
+
+    this.openEditorModal({
+      config: SAVE_AS_COMPONENT_MODAL,
+      initialValues: {
+        name: suggestElementDisplayName(element),
+        category: "custom",
+        replaceOnPage: true,
+      },
+      onSubmit: ({ values }) => {
+        this.saveSelectedElementAsComponent({
+          name: String(values.name ?? "Component"),
+          category: (values.category as ElementCategory) ?? "custom",
+          replaceOnPage: values.replaceOnPage !== false,
+        });
+      },
+    });
+  }
+
+  /**
+   * Seçili öğeyi layout olarak kaydetme modalını açar
+   */
+  promptSaveSelectionAsLayout(): void {
+    const element = this.getSelectedElement();
+    if (!element) return;
+
+    this.openEditorModal({
+      config: SAVE_AS_LAYOUT_MODAL,
+      initialValues: {
+        name: suggestElementDisplayName(element),
+        description: "",
+        applyToCurrentPage: false,
+      },
+      onSubmit: ({ values }) => {
+        this.saveSelectedElementAsLayout({
+          name: String(values.name ?? "Layout"),
+          description: values.description ? String(values.description) : undefined,
+          applyToCurrentPage: Boolean(values.applyToCurrentPage),
+        });
+      },
+    });
+  }
+
+  /**
+   * Seçili canvas öğesini component kütüphanesine kaydeder
+   */
+  saveSelectedElementAsComponent(
+    options: SaveElementAsComponentOptions,
+  ): Component | null {
+    const elementId = this.state.selectedElement;
+    if (!elementId) return null;
+
+    const pageId = this.ensureCurrentPage();
+    const page = this.getPageOrThrow(pageId);
+    const found = findElementInTree(page.content ?? [], elementId);
+    if (!found) return null;
+
+    const componentId = `comp-${Date.now()}` as ID;
+    const template = cloneElementForTemplate(found.element);
+    const component = ComponentControllers.create(componentId, options.name, template, {
+      category: options.category ?? "custom",
+      metadata: {
+        id: componentId,
+        type: "component",
+        category: options.category ?? "custom",
+        label: options.name,
+        description: "Canvas öğesinden oluşturuldu",
+      },
+    });
+
+    this.addComponent(component);
+    this.componentsMount?.update();
+    this.syncBlocksFromProject();
+
+    this.selectedComponentId = componentId;
+
+    if (options.replaceOnPage) {
+      this.replaceElementWithBlockInstance(elementId, `block-${componentId}`);
+    } else {
+      this.updateState({ inspectorContext: undefined });
+      this.inspectorMount?.refresh();
+    }
+
+    return component;
+  }
+
+  /**
+   * Seçili canvas öğesini layout kütüphanesine kaydeder
+   */
+  saveSelectedElementAsLayout(
+    options: SaveElementAsLayoutOptions,
+  ): Layout | null {
+    const elementId = this.state.selectedElement;
+    if (!elementId) return null;
+
+    const pageId = this.ensureCurrentPage();
+    const page = this.getPageOrThrow(pageId);
+    const found = findElementInTree(page.content ?? [], elementId);
+    if (!found) return null;
+
+    const layoutId = `layout-${Date.now()}` as ID;
+    const layout = buildLayoutFromElement(
+      found.element,
+      layoutId,
+      options.name,
+      options.description,
+    );
+
+    this.addLayout(layout);
+    this.layoutsMount?.update();
+
+    if (options.applyToCurrentPage) {
+      this.applyLayout(layoutId, pageId);
+      this.inspectorMount?.refresh();
+    }
+
+    this.setInspectorContext({ type: "layout", id: layoutId });
+
+    return layout;
+  }
+
+  private replaceElementWithBlockInstance(elementId: ID, blockId: ID): void {
+    const instance = this.createBlockInstance(blockId);
+    if (!instance) return;
+
+    const pageId = this.ensureCurrentPage();
+    const page = this.getPageOrThrow(pageId);
+    const updated = replaceElementInTree(
+      [...(page.content ?? [])],
+      elementId,
+      instance.element,
+    );
+    if (!updated) return;
+
+    const newElementId = getElementId(instance.element);
+    this.commitPageContent(pageId, updated, instance.element);
+    if (newElementId) {
+      this.selectElement(newElementId);
+    }
   }
 
   /**
@@ -219,6 +701,7 @@ export class Editor {
     const pages = [...(this.project.pages || []), page];
     this.commitProject({ ...this.project, pages });
     this.emit('page:created', { page });
+    this.afterPageDependentsChanged(page.id);
   }
 
   /**
@@ -234,6 +717,18 @@ export class Editor {
 
     this.commitProject({ ...this.project, pages: items });
     this.emit('page:updated', { page: updated });
+
+    if (
+      updates.route !== undefined ||
+      updates.title !== undefined ||
+      updates.name !== undefined ||
+      updates.layout !== undefined
+    ) {
+      this.afterPageDependentsChanged(
+        pageId,
+        updates.route !== undefined ? String(updates.route) : undefined,
+      );
+    }
   }
 
   /**
@@ -243,6 +738,9 @@ export class Editor {
     const { items } = this.removeFromCollection(this.project.pages, pageId, `Sayfa bulunamadı: ${pageId}`);
     this.commitProject({ ...this.project, pages: items });
     this.emit('page:deleted', { pageId });
+    removePageDependents(this, pageId);
+    this.routesMount?.update();
+    this.navigationsMount?.update();
   }
 
   /**
@@ -287,17 +785,20 @@ export class Editor {
       ? this.resolveContainer(target)
       : this.canvasContainer;
 
-    renderTarget.innerHTML = '';
+    const canvasContent = this.buildCanvasContent(page);
+    const lastElement = JsonConverter.renderAll(canvasContent, renderTarget);
 
-    let lastElement: HTMLElement | null = null;
-    (page.content || []).forEach((element: any) => {
-      const rendered = JsonConverter.render(element, renderTarget);
-      if (rendered) {
-        lastElement = rendered as HTMLElement;
-      }
-    });
+    const previousPage = this.state.currentPage;
+    if (previousPage !== pageId) {
+      this.updateState({ currentPage: pageId, selectedElement: undefined });
+      this.inspectorMount?.refresh();
+    } else {
+      this.updateState({ currentPage: pageId });
+    }
 
-    this.updateState({ currentPage: pageId });
+    this.syncSelectedElementAfterRender(page);
+    this.canvasSelectionMount?.refreshHighlight();
+    this.canvasResizeMount?.refresh();
     this.emit('page:rendered', { pageId, page });
     return lastElement;
   }
@@ -310,71 +811,341 @@ export class Editor {
     const page = this.getPageOrThrow(targetPageId);
     const updatedContent = [...(page.content || []), element];
 
-    this.updatePage(targetPageId, { content: updatedContent });
-
-    if (this.state.currentPage === targetPageId) {
-      JsonConverter.render(element, this.canvasContainer);
-    }
-
-    this.emit('element:created', { element, pageId: targetPageId });
+    this.commitPageContent(targetPageId, updatedContent, element);
   }
 
   /**
-   * Element günceller
+   * Mevcut block kütüphanesini döndürür
+   */
+  getBlocks(): BlockLibrary {
+    return this.blockLibrary;
+  }
+
+  /**
+   * Paletten blok ekler
+   */
+  insertBlock(blockId: ID, options?: BlockInsertOptions): void {
+    const instance = this.createBlockInstance(blockId, options);
+    if (!instance) return;
+
+    if (options?.targetElementId) {
+      this.insertElementAt(options.targetElementId, instance.element, options.pageId);
+    } else {
+      this.addElement(instance.element, options?.pageId);
+    }
+
+    this.afterMediaBlockInserted(instance.element, blockId);
+  }
+
+  /**
+   * Hedef element altına yeni element ekler (nested)
+   */
+  insertElementAt(
+    targetElementId: ID,
+    element: HTMLElementTypes,
+    pageId?: ID,
+  ): void {
+    const targetPageId = this.ensureCurrentPage(pageId);
+    const page = this.getPageOrThrow(targetPageId);
+
+    const updatedContent = this.insertElementIntoTree(
+      [...(page.content || [])],
+      targetElementId,
+      element,
+    );
+
+    if (updatedContent) {
+      this.commitPageContent(targetPageId, updatedContent, element);
+      return;
+    }
+
+    const layoutId = resolvePageLayoutId(page, this.project);
+    const layout = layoutId
+      ? this.project.layouts?.find((item) => item.id === layoutId)
+      : undefined;
+
+    if (layout && layoutId) {
+      if (isLayoutContentSlotTarget(layout, layoutId, targetElementId)) {
+        const nextContent = insertIntoPageContentSlot(page.content ?? [], element);
+        this.commitPageContent(targetPageId, nextContent, element);
+        return;
+      }
+
+      const updatedStructure = this.insertElementIntoTree(
+        [layout.structure],
+        targetElementId,
+        element,
+      );
+
+      if (updatedStructure) {
+        this.commitLayoutStructure(layoutId, updatedStructure[0]!, element, targetPageId);
+        return;
+      }
+    }
+
+    this.addElement(element, targetPageId);
+  }
+
+  /**
+   * Canvas öğesini sürükleyerek taşır veya kardeşler arasında sıralar
+   */
+  moveElement(
+    draggedId: ID,
+    targetId: ID,
+    position: ElementMovePosition = "inside",
+    pageId?: ID,
+  ): void {
+    if (draggedId === targetId) return;
+
+    const targetPageId = this.ensureCurrentPage(pageId);
+    const page = this.getPageOrThrow(targetPageId);
+    const layoutId = resolvePageLayoutId(page, this.project);
+    const layout = layoutId
+      ? this.project.layouts?.find((item) => item.id === layoutId)
+      : undefined;
+
+    if (layoutId && draggedId === this.layoutRootElementId(layoutId)) return;
+
+    const dragged = findEditableElement(this.project, page, draggedId);
+    const target = findEditableElement(this.project, page, targetId);
+    if (!dragged || !target) return;
+
+    if (
+      layout &&
+      layoutId &&
+      isLayoutContentSlotTarget(layout, layoutId, targetId)
+    ) {
+      this.applyContentSlotMove(
+        page,
+        layout,
+        layoutId,
+        targetPageId,
+        draggedId,
+        position,
+      );
+      this.selectElement(draggedId);
+      this.canvasSelectionMount?.refreshHighlight();
+      return;
+    }
+
+    if (dragged.source === target.source) {
+      if (dragged.source === "page") {
+        const updated = moveElementInTree(
+          [...(page.content ?? [])],
+          draggedId,
+          targetId,
+          position,
+        );
+        if (updated) this.commitPageContent(targetPageId, updated);
+      } else if (layout) {
+        const updated = moveElementInTree(
+          [layout.structure],
+          draggedId,
+          targetId,
+          position,
+        );
+        if (updated) {
+          this.updateLayout(layoutId!, { structure: updated[0]! });
+          this.refreshCurrentPageCanvas();
+        }
+      }
+
+      this.selectElement(draggedId);
+      this.canvasSelectionMount?.refreshHighlight();
+      return;
+    }
+
+    this.applyCrossTreeMove(
+      page,
+      layout,
+      layoutId,
+      targetPageId,
+      draggedId,
+      targetId,
+      position,
+    );
+    this.selectElement(draggedId);
+    this.canvasSelectionMount?.refreshHighlight();
+  }
+
+  /**
+   * Sayfa içeriğini günceller ve canvas'ı tek kaynaktan yeniden çizer
+   */
+  private commitPageContent(
+    pageId: ID,
+    content: HTMLElementTypes[],
+    createdElement?: HTMLElementTypes,
+  ): void {
+    this.updatePage(pageId, { content });
+
+    if (this.state.currentPage === pageId) {
+      this.renderPage(pageId);
+      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
+    }
+
+    if (createdElement) {
+      this.emit("element:created", { element: createdElement, pageId });
+    }
+  }
+
+  private resolveElementDomId(element?: HTMLElementTypes): ID | undefined {
+    if (!element?.attributes) return undefined;
+    const attrs = element.attributes as Record<string, unknown>;
+    const value = attrs[BLOCK_ELEMENT_ATTR];
+    return value === undefined || value === null ? undefined : String(value);
+  }
+
+  private highlightCanvasElement(elementId?: ID): void {
+    if (!elementId) return;
+
+    const el = this.canvasContainer.querySelector(
+      `[${BLOCK_ELEMENT_ATTR}="${elementId}"]`,
+    );
+
+    if (!(el instanceof HTMLElement)) return;
+
+    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    el.classList.add("wm-block-just-added");
+    setTimeout(() => el.classList.remove("wm-block-just-added"), 1200);
+  }
+
+  /**
+   * Element günceller (ağaç içinde data-wm-element-id ile)
    */
   updateElement(elementId: string, updates: Partial<HTMLElementTypes>, pageId?: ID): void {
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
-    const { index, content } = this.findElementIndex(page, elementId);
 
-    const updatedElement: HTMLElementTypes = { ...content[index], ...updates };
-    const updatedContent = [...content.slice(0, index), updatedElement, ...content.slice(index + 1)];
+    const updatedContent = updateElementInTree(
+      [...(page.content || [])],
+      elementId,
+      (current) => ElementSchemaController.mergeElementPatch(current, updates),
+    );
 
-    this.updatePage(targetPageId, { content: updatedContent });
-    this.emit('element:updated', { elementId, element: updatedElement, pageId: targetPageId });
+    if (updatedContent) {
+      this.commitPageContent(targetPageId, updatedContent);
+
+      const found = findElementInTree(updatedContent, elementId);
+      if (found) {
+        this.emit("element:updated", {
+          elementId,
+          element: found.element,
+          pageId: targetPageId,
+        });
+
+        if (this.state.selectedElement === elementId) {
+          this.emit("element:selected", {
+            elementId,
+            element: found.element,
+            pageId: targetPageId,
+            source: "page",
+          });
+          this.inspectorMount?.refresh();
+        }
+      }
+
+      this.canvasSelectionMount?.refreshHighlight();
+      return;
+    }
+
+    const layoutId = resolvePageLayoutId(page, this.project);
+    const layout = layoutId
+      ? this.project.layouts?.find((item) => item.id === layoutId)
+      : undefined;
+
+    if (!layout) {
+      throw new Error(`Element bulunamadı: ${elementId}`);
+    }
+
+    const updatedStructure = updateElementInTree(
+      [layout.structure],
+      elementId,
+      (current) => ElementSchemaController.mergeElementPatch(current, updates),
+    );
+
+    if (!updatedStructure) {
+      throw new Error(`Element bulunamadı: ${elementId}`);
+    }
+
+    this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
+    this.refreshCurrentPageCanvas();
+
+    const found = findElementInTree(updatedStructure, elementId);
+    if (found) {
+      this.emit("element:updated", {
+        elementId,
+        element: found.element,
+        pageId: targetPageId,
+        layoutId,
+        source: "layout",
+      });
+
+      if (this.state.selectedElement === elementId) {
+        this.emit("element:selected", {
+          elementId,
+          element: found.element,
+          pageId: targetPageId,
+          layoutId,
+          source: "layout",
+        });
+        this.inspectorMount?.refresh();
+      }
+    }
+
+    this.canvasSelectionMount?.refreshHighlight();
   }
 
   /**
-   * Element siler (recursive - nested elementleri de destekler)
+   * Element siler (nested dahil, data-wm-element-id ile)
    */
   removeElement(elementId: string, pageId?: ID): void {
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
-    
-    // Path string kontrolü (örn: "element[2].children[0]")
-    if (elementId.includes('.children[') || elementId.startsWith('element[')) {
-      // Path string ise, path'e göre sil
+
+    if (elementId.includes(".children[") || elementId.startsWith("element[")) {
       const result = this.removeElementByPath([...(page.content || [])], elementId);
       if (result) {
-        this.updatePage(targetPageId, { content: result });
-        this.emit('element:deleted', { elementId, pageId: targetPageId });
+        this.commitPageContent(targetPageId, result);
+        this.emit("element:deleted", { elementId, pageId: targetPageId });
         return;
       }
     }
-    
-    // Önce root level'da ara
-    const rootIndex = (page.content || []).findIndex((el: any) => {
-      const elId = (el as any).attributes?.id || (el as any).attributes?.['data-id'];
-      return elId === elementId;
-    });
 
-    if (rootIndex !== -1) {
-      // Root level element bulundu
-      const updatedContent = [...(page.content || [])];
-      updatedContent.splice(rootIndex, 1);
-      this.updatePage(targetPageId, { content: updatedContent });
-      this.emit('element:deleted', { elementId, pageId: targetPageId });
+    const updatedContent = removeElementFromTree([...(page.content || [])], elementId);
+    if (updatedContent) {
+      this.commitPageContent(targetPageId, updatedContent);
+      this.emit("element:deleted", { elementId, pageId: targetPageId });
+      this.inspectorMount?.refresh();
       return;
     }
 
-    // Nested element ara ve sil
-    const updatedContent = this.removeNestedElement([...(page.content || [])], elementId);
-    if (updatedContent) {
-      this.updatePage(targetPageId, { content: updatedContent });
-      this.emit('element:deleted', { elementId, pageId: targetPageId });
-    } else {
+    const layoutId = resolvePageLayoutId(page, this.project);
+    const layout = layoutId
+      ? this.project.layouts?.find((item) => item.id === layoutId)
+      : undefined;
+
+    if (!layout) {
       throw new Error(`Element bulunamadı: ${elementId}`);
     }
+
+    if (elementId === this.layoutRootElementId(layoutId!)) {
+      throw new Error("Layout kök öğesi silinemez");
+    }
+
+    const updatedStructure = removeElementFromTree([layout.structure], elementId);
+    if (!updatedStructure) {
+      throw new Error(`Element bulunamadı: ${elementId}`);
+    }
+
+    this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
+    this.refreshCurrentPageCanvas();
+    this.emit("element:deleted", {
+      elementId,
+      pageId: targetPageId,
+      layoutId,
+      source: "layout",
+    });
+    this.inspectorMount?.refresh();
   }
 
   /**
@@ -524,7 +1295,7 @@ export class Editor {
    * Undo işlemi
    */
   undo(): boolean {
-    if (!this.config.enableHistory || this.historyIndex <= 0) {
+    if (!this.options.features.history || this.historyIndex <= 0) {
       return false;
     }
 
@@ -539,7 +1310,7 @@ export class Editor {
    * Redo işlemi
    */
   redo(): boolean {
-    if (!this.config.enableHistory || this.historyIndex >= this.history.length - 1) {
+    if (!this.options.features.history || this.historyIndex >= this.history.length - 1) {
       return false;
     }
 
@@ -563,7 +1334,7 @@ export class Editor {
    * Projeyi geçmişe kaydeder
    */
   private saveToHistory(): void {
-    if (!this.config.enableHistory) return;
+    if (!this.options.features.history) return;
 
     if (this.historyIndex < this.history.length - 1) {
       this.history = this.history.slice(0, this.historyIndex + 1);
@@ -606,7 +1377,7 @@ export class Editor {
         this.markSaved();
         this.emit('project:autosaved', { project: this.project });
       }
-    }, this.config.autoSaveInterval);
+    }, this.options.features.autoSaveInterval);
   }
 
   /**
@@ -663,6 +1434,23 @@ export class Editor {
     this.getLayoutOrThrow(layoutId);
     this.updatePage(pageId, { layout: layoutId });
     this.emit('layout:applied', { layoutId, pageId });
+  }
+
+  /**
+   * Sayfa için çözümlenen layout kimliği (sayfa → route → varsayılan)
+   */
+  getResolvedLayoutIdForPage(pageId: ID): ID | undefined {
+    const page = this.getPageOrThrow(pageId);
+    return resolvePageLayoutId(page, this.project);
+  }
+
+  private buildCanvasContent(page: Page): HTMLElementTypes[] {
+    return buildCanvasContentForPage(page, this.project);
+  }
+
+  private refreshCurrentPageCanvas(): void {
+    const pageId = this.state.currentPage;
+    if (pageId) this.renderPage(pageId);
   }
 
   // ============================================
@@ -757,51 +1545,135 @@ export class Editor {
   // ============================================
 
   /**
-   * Theme ekler
+   * Tema kütüphanesini döndürür
    */
-  addTheme(theme: Theme): void {
-    this.commitProject({ ...this.project, theme });
-    this.emit('theme:created', { theme });
+  getThemes(): readonly Theme[] {
+    return ThemeLibraryController.getThemes(this.project);
   }
 
   /**
-   * Theme günceller
+   * Aktif proje temasını döndürür
+   */
+  getTheme(): Theme | null {
+    return JSON.parse(
+      JSON.stringify(ThemeLibraryController.getActiveTheme(this.project)),
+    ) as Theme;
+  }
+
+  /**
+   * Aktif temayı değiştirir
+   */
+  setActiveTheme(themeId: ID): void {
+    const next = ThemeLibraryController.setActiveTheme(this.project, themeId);
+    this.commitProject(next);
+    this.applyTheme(themeId);
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Theme ekler (kütüphaneye)
+   */
+  addTheme(theme: Theme, makeActive = false): void {
+    const normalized = ThemeControllers.refreshVariables(theme);
+    const next = ThemeLibraryController.addTheme(this.project, normalized, makeActive);
+    this.commitProject(next);
+    this.applyTheme(ThemeLibraryController.getActiveThemeId(next));
+    this.emit("theme:created", { theme: normalized });
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Preset'ten yeni tema oluşturur
+   */
+  createTheme(name?: string, preset: "light" | "dark" = "light"): void {
+    const next = ThemeLibraryController.createFromPreset(this.project, preset, name);
+    this.commitProject(next);
+    const active = ThemeLibraryController.getActiveTheme(next);
+    this.applyTheme(active.id);
+    this.emit("theme:created", { theme: active });
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Temayı kopyalar
+   */
+  duplicateTheme(themeId?: ID): void {
+    const targetId =
+      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
+    const next = ThemeLibraryController.duplicateTheme(this.project, targetId);
+    this.commitProject(next);
+    this.emit("theme:created", { theme: ThemeLibraryController.getActiveTheme(next) });
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Temayı siler
+   */
+  removeTheme(themeId?: ID): void {
+    const targetId =
+      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
+    const next = ThemeLibraryController.removeTheme(this.project, targetId);
+    this.commitProject(next);
+    this.applyTheme();
+    this.emit("theme:deleted", { themeId: targetId });
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Aktif temayı günceller
    */
   updateTheme(updates: Partial<Theme>): void {
-    const theme = this.requireTheme();
-    const updatedTheme: Theme = {
-      ...theme,
+    const activeId = ThemeLibraryController.getActiveThemeId(this.project);
+    const next = ThemeLibraryController.updateThemeInLibrary(this.project, activeId, {
       ...updates,
-      id: theme.id,
       updatedAt: this.now(),
-    };
+    });
+    const updatedTheme = ThemeLibraryController.getActiveTheme(next);
 
-    this.commitProject({ ...this.project, theme: updatedTheme });
-    this.emit('theme:updated', { theme: updatedTheme });
+    this.commitProject(next);
+    this.applyTheme(activeId);
+    this.emit("theme:updated", { theme: updatedTheme });
+    this.themeMount?.refresh();
+  }
+
+  /**
+   * Tema CSS çıktısı üretir
+   */
+  exportThemeCss(themeId?: ID): string {
+    const targetId =
+      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
+    const theme = ThemeLibraryController.getThemes(this.project).find(
+      (item) => item.id === targetId,
+    );
+    if (!theme) {
+      throw new Error(`Theme bulunamadı: ${targetId}`);
+    }
+    return ThemeControllers.toCss(theme);
   }
 
   /**
    * Theme'i uygular
    */
   applyTheme(themeId?: ID): void {
-    const theme = this.requireTheme();
-    const targetThemeId = themeId || theme.id;
+    const themes = ThemeLibraryController.getThemes(this.project);
+    const targetThemeId =
+      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
+    const theme = themes.find((item) => item.id === targetThemeId);
 
-    if (theme.id !== targetThemeId) {
+    if (!theme) {
       throw new Error(`Theme bulunamadı: ${targetThemeId}`);
     }
 
-    const root = this.rootContainer.ownerDocument.documentElement;
-    if (theme.colors) {
-      Object.entries(theme.colors).forEach(([key, value]) => {
-        if (value) {
-          root.style.setProperty(`--color-${key}`, value);
-        }
-      });
-    }
+    const doc = this.rootContainer.ownerDocument;
+    ThemeRuntimeController.applyThemeToTargets(
+      doc,
+      [this.rootContainer, this.canvasContainer],
+      theme,
+      themes,
+    );
 
-    this.emit('theme:applied', { themeId: targetThemeId, theme });
-    this.emit('theme:changed', { themeId: targetThemeId });
+    this.emit("theme:applied", { themeId: targetThemeId, theme });
+    this.emit("theme:changed", { themeId: targetThemeId });
   }
 
   // ============================================
@@ -1061,7 +1933,7 @@ export class Editor {
    * Drag işlemini başlatır
    */
   startDrag(element: HTMLElementTypes, elementId?: ID): void {
-    if (!this.config.enableDragDrop) return;
+    if (!this.options.features.dragDrop) return;
 
     this.dragDropState = {
       isDragging: true,
@@ -1124,6 +1996,7 @@ export class Editor {
    * Drag işlemini iptal eder
    */
   cancelDrag(): void {
+    this.draggedBlockId = null;
     this.dragDropState = {
       isDragging: false,
       draggedElement: null,
@@ -1171,7 +2044,7 @@ export class Editor {
    * Projeyi validate eder
    */
   validateProject(): ValidationResult {
-    if (!this.config.enableValidation) {
+    if (!this.options.features.validation) {
       return { valid: true, errors: [], warnings: [] };
     }
 
@@ -1192,7 +2065,7 @@ export class Editor {
    * Sayfayı validate eder
    */
   validatePage(pageId: ID): ValidationResult {
-    if (!this.config.enableValidation) {
+    if (!this.options.features.validation) {
       return { valid: true, errors: [], warnings: [] };
     }
 
@@ -1220,7 +2093,7 @@ export class Editor {
    * Component'i validate eder
    */
   validateComponent(componentId: ID): ValidationResult {
-    if (!this.config.enableValidation) {
+    if (!this.options.features.validation) {
       return { valid: true, errors: [], warnings: [] };
     }
 
@@ -1240,7 +2113,7 @@ export class Editor {
    * Element'i validate eder
    */
   validateElement(element: HTMLElementTypes, rules?: ValidationRule[]): ValidationResult {
-    if (!this.config.enableValidation) {
+    if (!this.options.features.validation) {
       return { valid: true, errors: [], warnings: [] };
     }
 
@@ -1326,7 +2199,7 @@ export class Editor {
    * Factory kaydeder
    */
   registerFactory<T = any>(name: string, factory: (...args: any[]) => T | Promise<T>): void {
-    if (!this.config.enableFactory) return;
+    if (!this.options.features.factory) return;
 
     this.factoryRegistry.register(name, factory);
     this.emit('factory:registered', { name });
@@ -1336,7 +2209,7 @@ export class Editor {
    * Factory'den oluşturur
    */
   createFromFactory<T = any>(name: string, ...args: any[]): T | Promise<T> {
-    if (!this.config.enableFactory) {
+    if (!this.options.features.factory) {
       throw new Error('Factory desteği aktif değil');
     }
 
@@ -1435,8 +2308,52 @@ export class Editor {
     };
     this.pageListMount?.destroy();
     this.pageListMount = undefined;
-    this.pagePropertiesMount?.destroy();
-    this.pagePropertiesMount = undefined;
+    this.inspectorMount?.destroy();
+    this.inspectorMount = undefined;
+    this.themeMount?.destroy();
+    this.themeMount = undefined;
+    this.canvasSelectionMount?.cleanup();
+    this.canvasSelectionMount = undefined;
+    this.canvasReorderMount?.cleanup();
+    this.canvasReorderMount = undefined;
+    this.canvasResizeMount?.cleanup();
+    this.canvasResizeMount = undefined;
+    this.themeSystemCleanup?.();
+    this.themeSystemCleanup = undefined;
+    this.leftRailMount?.destroy();
+    this.leftRailMount = undefined;
+    this.rightRailMount?.destroy();
+    this.rightRailMount = undefined;
+    this.topBarMount?.destroy();
+    this.topBarMount = undefined;
+    this.assetsMount?.destroy();
+    this.assetsMount = undefined;
+    this.layoutsMount?.destroy();
+    this.layoutsMount = undefined;
+    this.layoutEditorMount?.destroy();
+    this.layoutEditorMount = undefined;
+    this.routesMount?.destroy();
+    this.routesMount = undefined;
+    this.navigationsMount?.destroy();
+    this.navigationsMount = undefined;
+    this.componentsMount?.destroy();
+    this.componentsMount = undefined;
+    this.componentEditorMount?.destroy();
+    this.componentEditorMount = undefined;
+    this.apiMount?.destroy();
+    this.apiMount = undefined;
+    this.assetPickerClose?.();
+    this.assetPickerClose = undefined;
+    this.settingsOverlayClose?.();
+    this.settingsOverlayClose = undefined;
+    this.previewOverlayClose?.();
+    this.previewOverlayClose = undefined;
+    this.canvasViewportMount?.destroy();
+    this.canvasViewportMount = undefined;
+    this.blocksMount?.destroy();
+    this.blocksMount = undefined;
+    this.dragDropDomCleanup?.();
+    this.dragDropDomCleanup = undefined;
     for (const mount of this.toolbarMounts) {
       mount.destroy();
     }
@@ -1461,7 +2378,7 @@ export class Editor {
     const shell = PanelShell.mount(
       this.rootContainer,
       this.panelLayout,
-      (target, scope) => this.resolvePanelContainer(target, scope),
+      (target, scope) => this.resolvePanelMountTarget(target, scope),
     );
 
     this.autoMounted = [...shell.autoMounted];
@@ -1474,7 +2391,51 @@ export class Editor {
     if (!canvasPanel?.container || typeof canvasPanel.container === "string") {
       throw new Error("Canvas panel container çözümlenemedi");
     }
-    this.canvasContainer = canvasPanel.container;
+    this.canvasPanelHost = canvasPanel.container;
+    this.canvasViewportMount = CanvasViewportController.wrap(this.canvasPanelHost);
+    this.canvasContainer = this.canvasViewportMount.inner;
+    this.updateState({ viewport: this.canvasViewportMount.getPreset() });
+  }
+
+  private mountLeftPanelRail(): void {
+    const leftZone = this.rootContainer.querySelector(
+      '[data-wm-zone="left"]',
+    ) as HTMLElement | null;
+    const panelIds = this.panelLayout.zones.left?.panels ?? [];
+
+    if (!leftZone || panelIds.length <= 1) {
+      return;
+    }
+
+    this.leftRailMount?.destroy();
+    this.leftRailMount = PanelZoneRail.mount(
+      leftZone,
+      panelIds,
+      this.panelLayout.panels,
+      "left",
+      panelIds[0],
+      getLeftRailGroups(panelIds),
+    );
+  }
+
+  private mountRightPanelRail(): void {
+    const rightZone = this.rootContainer.querySelector(
+      '[data-wm-zone="right"]',
+    ) as HTMLElement | null;
+    const panelIds = this.panelLayout.zones.right?.panels ?? [];
+
+    if (!rightZone || panelIds.length <= 1) {
+      return;
+    }
+
+    this.rightRailMount?.destroy();
+    this.rightRailMount = PanelZoneRail.mount(
+      rightZone,
+      panelIds,
+      this.panelLayout.panels,
+      "right",
+      panelIds[0],
+    );
   }
 
   private applyPanelContainersToLayout(
@@ -1524,7 +2485,7 @@ export class Editor {
       return;
     }
 
-    this.config.onPanelToolbarAction?.({ panelId: panel.id, action });
+    this.options.ui.onToolbarAction?.({ panelId: panel.id, action });
 
     if (panel.type === "layers") {
       switch (action as PanelToolbarBuiltinAction) {
@@ -1544,6 +2505,18 @@ export class Editor {
       return;
     }
 
+    if (panel.type === "theme") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.createTheme("Yeni Tema", "light");
+          break;
+        case "refresh":
+          this.themeMount?.refresh();
+          break;
+      }
+      return;
+    }
+
     if (panel.type === "properties" || panel.type === "inspector") {
       switch (action as PanelToolbarBuiltinAction) {
         case "edit":
@@ -1551,6 +2524,120 @@ export class Editor {
           break;
         case "refresh":
           this.syncPagePropertiesFromToolbar();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "palette") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleComponentToolbarAdd();
+          break;
+        case "refresh":
+          this.syncBlocksFromProject();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "assets") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.triggerAssetUpload();
+          break;
+        case "delete":
+          this.handleAssetToolbarDelete();
+          break;
+        case "edit":
+          this.handleAssetToolbarEdit();
+          break;
+        case "refresh":
+          this.assetsMount?.update();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "layouts") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleLayoutToolbarAdd();
+          break;
+        case "delete":
+          this.handleLayoutToolbarDelete();
+          break;
+        case "edit":
+          if (this.selectedLayoutId) this.enterLayoutEditMode(this.selectedLayoutId);
+          break;
+        case "refresh":
+          this.layoutsMount?.update();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "routes") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleRouteToolbarAdd();
+          break;
+        case "delete":
+          this.handleRouteToolbarDelete();
+          break;
+        case "edit":
+          this.handleRouteToolbarEdit();
+          break;
+        case "refresh":
+          this.routesMount?.update();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "navigations") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleNavigationToolbarAdd();
+          break;
+        case "delete":
+          this.handleNavigationToolbarDelete();
+          break;
+        case "edit":
+          this.handleNavItemToolbarEdit();
+          break;
+        case "refresh":
+          this.navigationsMount?.update();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "components") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleComponentToolbarAdd();
+          break;
+        case "delete":
+          this.handleComponentToolbarDelete();
+          break;
+        case "edit":
+          if (this.selectedComponentId) this.openComponentEditor(this.selectedComponentId);
+          break;
+        case "refresh":
+          this.componentsMount?.update();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "api") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handleApiToolbarAdd();
+          break;
+        case "refresh":
+          this.apiMount?.update();
           break;
       }
     }
@@ -1672,11 +2759,12 @@ export class Editor {
   private syncPagePropertiesFromToolbar(): void {
     const current = this.state.currentPage;
     if (!current) {
-      this.pagePropertiesMount?.update(undefined);
+      this.inspectorMount?.update(undefined);
       return;
     }
 
-    this.pagePropertiesMount?.update(this.getPageOrThrow(current));
+    this.inspectorMount?.update(this.getPageOrThrow(current));
+    this.inspectorMount?.refresh();
   }
 
   private resolvePagePropertiesPanelId(): ID {
@@ -1715,53 +2803,83 @@ export class Editor {
     const page = this.getPageOrThrow(current);
     const merged = this.mergePagePropertyUpdates(page, updates);
     this.updatePage(current, merged);
+
+    if (updates.layout !== undefined) {
+      this.refreshCurrentPageCanvas();
+    }
   }
 
-  private resolvePagePropertiesConfig(): EditorPagePropertiesConfig | null {
-    const pageProperties = this.config.pageProperties;
-
-    if (pageProperties === false) {
-      return null;
-    }
-
-    if (pageProperties === true || pageProperties === undefined) {
-      return {
-        enabled: true,
-        panelId: this.resolvePagePropertiesPanelId(),
-      };
-    }
-
-    if (pageProperties.enabled === false) {
-      return null;
-    }
-
-    return {
-      enabled: true,
-      panelId: pageProperties.panelId ?? this.resolvePagePropertiesPanelId(),
-      container: pageProperties.container,
-    };
+  private resolveThemePanelId(): ID {
+    const themePanel = this.panelLayout.panels.find((panel) => panel.type === "theme");
+    return themePanel?.id ?? "theme";
   }
 
-  private mountPageProperties(): void {
-    const config = this.resolvePagePropertiesConfig();
+  private resolvePanelContainer(
+    config: ResolvedPanelMount,
+    fallbackPanelId: ID,
+  ): HTMLElement | undefined {
+    if (config.container) {
+      return typeof config.container === "string"
+        ? resolvePanelSelector(this.rootContainer, config.container)
+        : config.container;
+    }
+    return this.getPanelContainer(config.panelId ?? fallbackPanelId);
+  }
+
+  private mountThemePanel(): void {
+    const config = this.options.ui.theme;
     if (!config) {
       return;
     }
 
-    let container: HTMLElement | undefined;
-
-    if (config.container) {
-      container =
-        typeof config.container === "string"
-          ? resolvePanelSelector(this.rootContainer, config.container)
-          : config.container;
-    } else {
-      container = this.getPanelContainer(config.panelId ?? "properties");
-    }
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? this.resolveThemePanelId() },
+      "theme",
+    );
 
     if (!container) {
       console.warn(
-        `[Editor] Sayfa özellikleri mount edilemedi. Panel: ${config.panelId ?? "properties"}`,
+        `[Editor] Tema paneli mount edilemedi. Panel: ${config.panelId ?? "theme"}`,
+      );
+      return;
+    }
+
+    this.themeMount = ThemePropertiesController.mount({
+      container,
+      editor: this,
+    });
+
+    this.on("theme:updated", () => {
+      this.themeMount?.refresh();
+    });
+    this.on("theme:changed", () => {
+      this.themeMount?.refresh();
+    });
+    this.on("theme:created", () => {
+      this.themeMount?.refresh();
+    });
+    this.on("theme:deleted", () => {
+      this.themeMount?.refresh();
+    });
+  }
+
+  private mountInspector(): void {
+    const config = this.options.ui.properties;
+    if (!config) {
+      return;
+    }
+
+    const container = this.resolvePanelContainer(
+      {
+        ...config,
+        panelId: config.panelId ?? this.resolvePagePropertiesPanelId(),
+      },
+      "properties",
+    );
+
+    if (!container) {
+      console.warn(
+        `[Editor] Inspector mount edilemedi. Panel: ${config.panelId ?? "properties"}`,
       );
       return;
     }
@@ -1770,77 +2888,313 @@ export class Editor {
       ? this.getPageOrThrow(this.state.currentPage)
       : undefined;
 
-    this.pagePropertiesMount = PagePropertiesController.mount({
+    this.inspectorMount = InspectorController.mount({
       container,
+      editor: this,
       page: currentPage,
-      onChange: (updates) => this.handlePagePropertyChange(updates),
+      onPageChange: (updates) => this.handlePagePropertyChange(updates),
     });
 
-    const syncPageProperties = () => {
+    const syncInspectorPage = () => {
       const pageId = this.state.currentPage;
       if (!pageId) {
-        this.pagePropertiesMount?.update(undefined);
+        this.inspectorMount?.update(undefined);
         return;
       }
-      this.pagePropertiesMount?.update(this.getPageOrThrow(pageId));
+      this.inspectorMount?.update(this.getPageOrThrow(pageId));
     };
 
-    this.on("page:rendered", syncPageProperties);
-    this.on("page:updated", syncPageProperties);
-    this.on("page:created", syncPageProperties);
+    this.on("page:rendered", syncInspectorPage);
+    this.on("page:updated", syncInspectorPage);
+    this.on("page:created", syncInspectorPage);
+    this.on("element:selected", () => {
+      this.updateState({ inspectorContext: undefined });
+      this.inspectorMount?.refresh();
+    });
     this.on("page:deleted", () => {
       const pageId = this.state.currentPage;
       if (!pageId) {
-        this.pagePropertiesMount?.update(undefined);
+        this.inspectorMount?.update(undefined);
         return;
       }
-      this.pagePropertiesMount?.update(this.getPageOrThrow(pageId));
+      this.inspectorMount?.update(this.getPageOrThrow(pageId));
     });
   }
 
-  private resolvePageListConfig(): EditorPageListConfig | null {
-    const pageList = this.config.pageList;
-
-    if (pageList === false) {
-      return null;
-    }
-
-    if (pageList === true || pageList === undefined) {
-      return {
-        enabled: true,
-        panelId: "layers",
-        autoRenderFirstPage: true,
-      };
-    }
-
-    if (pageList.enabled === false) {
-      return null;
-    }
-
-    return {
-      enabled: true,
-      panelId: pageList.panelId ?? "layers",
-      container: pageList.container,
-      autoRenderFirstPage: pageList.autoRenderFirstPage ?? true,
-    };
+  private mountCanvasSelection(): void {
+    this.canvasSelectionMount?.cleanup();
+    this.canvasSelectionMount = CanvasSelectionController.mount({
+      canvas: this.canvasContainer,
+      editor: this,
+      isInteractionBlocked: () => this.isCanvasInteractionBlocked(),
+      onEscape: () => {
+        if (this.canvasResizeMount?.isResizeModeActive()) {
+          this.canvasResizeMount.exitResizeMode();
+          return true;
+        }
+        return false;
+      },
+    });
   }
 
-  private mountPageList(): void {
-    const config = this.resolvePageListConfig();
+  private mountCanvasReorder(): void {
+    if (!this.options.features.dragDrop) return;
+
+    this.canvasReorderMount?.cleanup();
+    this.canvasReorderMount = CanvasReorderController.mount({
+      canvas: this.getCanvasDropRoot(),
+      editor: this,
+      isBlocked: () =>
+        this.dragDropState.isDragging ||
+        Boolean(this.canvasResizeMount?.isResizing()) ||
+        Boolean(this.canvasResizeMount?.isResizeModeActive()),
+    });
+  }
+
+  private mountCanvasResize(): void {
+    if (!this.canvasViewportMount) return;
+
+    this.canvasResizeMount?.cleanup();
+    this.canvasResizeMount = CanvasResizeController.mount({
+      canvas: this.canvasViewportMount.frame,
+      editor: this,
+      isBlocked: () => Boolean(this.canvasReorderMount?.isReordering()),
+    });
+  }
+
+  private isCanvasInteractionBlocked(): boolean {
+    return (
+      this.dragDropState.isDragging ||
+      Boolean(this.canvasResizeMount?.isResizing()) ||
+      Boolean(this.canvasReorderMount?.isReordering())
+    );
+  }
+
+  private syncSelectedElementAfterRender(page: Page): void {
+    const selectedId = this.state.selectedElement;
+    if (!selectedId) return;
+
+    const located = findEditableElement(this.project, page, selectedId);
+    if (!located) {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    this.emit("element:selected", {
+      elementId: selectedId,
+      element: located.element,
+      pageId: page.id,
+      source: located.source,
+      layoutId: located.layoutId,
+    });
+  }
+
+  private resolveBlocksPanelId(): ID {
+    const palettePanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "palette",
+    );
+    return palettePanel?.id ?? "palette";
+  }
+
+  private getPaletteComponents(): Component[] {
+    const config = this.options.ui.blocks;
+    const byId = new Map<ID, Component>();
+
+    for (const component of config?.components ?? []) {
+      byId.set(component.id, component);
+    }
+
+    if (config?.includeProjectComponents !== false) {
+      for (const component of this.project.components ?? []) {
+        byId.set(component.id, component);
+      }
+    }
+
+    return [...byId.values()];
+  }
+
+  private buildBlockLibrary(): BlockLibrary {
+    const config = this.options.ui.blocks;
+    const externalBlocks = (config?.blocks ?? []).map(BlockControllers.fromBlockInput);
+
+    return BlockControllers.buildLibrary(
+      this.getPaletteComponents(),
+      BlockControllers.getBuiltinDefinitions(),
+      config?.includeBuiltins !== false,
+      externalBlocks,
+    );
+  }
+
+  private createBlockInstance(blockId: ID, options?: BlockInsertOptions) {
+    const definition = BlockControllers.findDefinition(this.blockLibrary, blockId);
+    if (!definition) {
+      console.warn(`[Editor] Block bulunamadı: ${blockId}`);
+      return null;
+    }
+
+    const component =
+      definition.sourceType === "component"
+        ? this.getPaletteComponents().find(
+            (item) => item.id === definition.componentId,
+          )
+        : undefined;
+
+    try {
+      return BlockControllers.instantiate(definition, component, options);
+    } catch (error) {
+      console.warn("[Editor] Block instantiate hatası:", error);
+      return null;
+    }
+  }
+
+  private syncBlocksFromProject(): void {
+    this.blockLibrary = this.buildBlockLibrary();
+    this.blocksMount?.update(this.blockLibrary);
+  }
+
+  private completeBlockDrop(targetElementId?: ID): void {
+    if (!this.options.features.dragDrop) return;
+
+    const element = this.dragDropState.draggedElement;
+    const blockId = this.draggedBlockId;
+    if (!element) return;
+
+    try {
+      if (targetElementId) {
+        this.insertElementAt(targetElementId, element);
+      } else {
+        this.addElement(element);
+      }
+
+      this.afterMediaBlockInserted(element, blockId ?? undefined);
+    } finally {
+      this.draggedBlockId = null;
+      this.cancelDrag();
+    }
+  }
+
+  private afterMediaBlockInserted(element: HTMLElementTypes, blockId?: ID): void {
+    const definition = blockId
+      ? BlockControllers.findDefinition(this.blockLibrary, blockId)
+      : undefined;
+
+    if (!shouldPromptMediaAsset(element, blockId, definition?.category)) {
+      return;
+    }
+
+    const elementId = this.resolveElementDomId(element);
+    if (!elementId) return;
+
+    this.selectElement(elementId);
+    queueMicrotask(() => {
+      this.openMediaPickerForElement(elementId, element);
+    });
+  }
+
+  private openMediaPickerForElement(
+    elementId: ID,
+    element: HTMLElementTypes,
+  ): void {
+    const tag = String(element.tag).toLowerCase();
+    const attribute = getMediaAttributeForTag(tag);
+
+    this.openAssetPicker({
+      types: getAssetTypesForMediaTag(tag),
+      onSelect: (assetId) => {
+        const asset = this.getAsset(assetId);
+        const url = asset ? resolveAssetUrl(asset) : undefined;
+        if (!url) return;
+
+        this.updateElement(elementId, {
+          attributes: { [attribute]: url } as HTMLElementTypes["attributes"],
+        });
+        this.selectElement(elementId);
+      },
+    });
+  }
+
+  private mountDragDropBridge(): void {
+    if (!this.options.features.dragDrop) return;
+
+    this.registerDropZone({
+      id: CANVAS_DROP_ZONE_ID,
+      selector: '[data-wm-panel="canvas"]' as Selector,
+      allowMultiple: true,
+      allowNested: true,
+    });
+
+    this.dragDropDomCleanup?.();
+    this.dragDropDomCleanup = DragDropDomBridge.mount({
+      canvas: this.getCanvasDropRoot(),
+      dropZoneId: CANVAS_DROP_ZONE_ID,
+      allowNested: true,
+      handlers: {
+        onDrop: ({ targetElementId, position, draggedElementId }) => {
+          if (draggedElementId && targetElementId) {
+            this.moveElement(
+              draggedElementId,
+              targetElementId,
+              position ?? "inside",
+            );
+            return;
+          }
+
+          this.completeBlockDrop(targetElementId);
+        },
+      },
+    }).cleanup;
+  }
+
+  private mountBlocks(): void {
+    const config = this.options.ui.blocks;
     if (!config) {
       return;
     }
 
-    let container: HTMLElement | undefined;
+    this.blockLibrary = this.buildBlockLibrary();
 
-    if (config.container) {
-      container =
-        typeof config.container === "string"
-          ? resolvePanelSelector(this.rootContainer, config.container)
-          : config.container;
-    } else {
-      container = this.getPanelContainer(config.panelId ?? "layers");
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? this.resolveBlocksPanelId() },
+      "palette",
+    );
+
+    if (!container) {
+      console.warn(
+        `[Editor] Blocks paneli mount edilemedi. Panel: ${config.panelId ?? "palette"}`,
+      );
+      return;
     }
+
+    this.blocksMount = BlocksController.mount({
+      container,
+      library: this.blockLibrary,
+      onInsert: (blockId) => this.insertBlock(blockId),
+      onDragStart: (blockId) => {
+        const instance = this.createBlockInstance(blockId);
+        if (instance) {
+          this.draggedBlockId = blockId;
+          this.startDrag(instance.element, instance.instanceId);
+        }
+      },
+    });
+
+    this.mountDragDropBridge();
+
+    const syncBlocks = () => this.syncBlocksFromProject();
+    this.on("component:created", syncBlocks);
+    this.on("component:updated", syncBlocks);
+    this.on("component:deleted", syncBlocks);
+  }
+
+  private mountPageList(): void {
+    const config = this.options.ui.pages;
+    if (!config) {
+      return;
+    }
+
+    const container = this.resolvePanelContainer(config, "layers");
 
     if (!container) {
       console.warn(
@@ -1883,19 +3237,595 @@ export class Editor {
     }
   }
 
-  private initializePanelLayout(config: EditorConfig): EditorPanelLayout {
-    if (config.panels) {
-      return PanelControllers.fromConfig(config.panels);
+  private initializePanelLayout(): EditorPanelLayout {
+    const layout = this.options.ui.layout;
+    if (layout) {
+      return PanelControllers.fromConfig(layout);
     }
 
-    return {
-      ...DEFAULT_EDITOR_PANEL_LAYOUT,
-      panels: [...DEFAULT_EDITOR_PANEL_LAYOUT.panels],
-      zones: { ...DEFAULT_EDITOR_PANEL_LAYOUT.zones },
-    };
+    if (!this.options.ui.enabled) {
+      return buildDefaultPanelLayout({
+        ...this.options.ui,
+        enabled: true,
+        pages: null,
+        properties: null,
+        theme: null,
+        blocks: null,
+        assets: null,
+        layouts: null,
+        routes: null,
+        navigations: null,
+        components: null,
+        api: null,
+        topBar: null,
+      });
+    }
+
+    return buildDefaultPanelLayout(this.options.ui);
   }
 
-  private resolvePanelContainer(
+  private mountTopBar(): void {
+    const config = this.options.ui.topBar;
+    if (!config) return;
+
+    const centerZone = this.rootContainer.querySelector(
+      '[data-wm-zone="center"]',
+    ) as HTMLElement | null;
+    if (!centerZone) return;
+
+    const barHost = document.createElement("div");
+    barHost.setAttribute("data-wm-topbar", "true");
+    barHost.style.flexShrink = "0";
+    centerZone.prepend(barHost);
+
+    this.topBarMount = TopBarController.mount({
+      container: barHost,
+      editor: this,
+      config,
+      initialViewport: this.getCanvasViewport(),
+      onViewportChange: (preset) => this.setCanvasViewport(preset),
+      onSettings: () => this.openProjectSettings(),
+      onPreview: () => this.openPreviewOverlay(),
+    });
+
+    this.on("project:imported", () => this.topBarMount?.refresh());
+    this.on("history:undo", () => this.topBarMount?.refresh());
+    this.on("history:redo", () => this.topBarMount?.refresh());
+  }
+
+  private openProjectSettings(): void {
+    this.settingsOverlayClose?.();
+    const doc = this.rootContainer.ownerDocument;
+
+    const overlay = doc.createElement("div");
+    overlay.className = "wm-settings-overlay wm-theme-scope";
+    overlay.style.cssText =
+      "position:absolute;inset:0;z-index:1100;background:color-mix(in srgb,var(--color-text,#000) 35%,transparent);display:flex;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;";
+
+    const dialog = doc.createElement("div");
+    dialog.style.cssText =
+      "width:min(520px,100%);max-height:min(90vh,720px);display:flex;flex-direction:column;background:var(--color-background,#fff);border:1px solid var(--color-border,#ddd);border-radius:12px;box-shadow:0 16px 48px color-mix(in srgb,var(--color-text,#000) 18%,transparent);overflow:hidden;";
+
+    const header = doc.createElement("div");
+    header.style.cssText =
+      "display:flex;justify-content:space-between;align-items:center;padding:1rem 1rem 0.75rem;border-bottom:1px solid var(--color-border,#e5e5e5);flex-shrink:0;";
+    const title = doc.createElement("strong");
+    title.textContent = "Proje Ayarları";
+    const closeBtn = doc.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "wm-top-bar-btn";
+    closeBtn.textContent = "Kapat";
+
+    const body = doc.createElement("div");
+    body.style.cssText = "flex:1;min-height:280px;overflow-y:auto;";
+
+    let settings: ReturnType<typeof ProjectSettingsController.mount> | undefined;
+
+    const close = () => {
+      settings?.destroy();
+      overlay.remove();
+      doc.removeEventListener("keydown", onKeyDown);
+      this.settingsOverlayClose = undefined;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+
+    closeBtn.addEventListener("click", close);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close();
+    });
+    dialog.addEventListener("click", (event) => event.stopPropagation());
+
+    header.append(title, closeBtn);
+    dialog.append(header, body);
+    overlay.appendChild(dialog);
+    this.rootContainer.appendChild(overlay);
+    doc.addEventListener("keydown", onKeyDown);
+    this.settingsOverlayClose = close;
+
+    settings = ProjectSettingsController.mount({
+      container: body,
+      editor: this,
+      onChange: () => {
+        this.topBarMount?.refresh();
+        this.refreshCurrentPageCanvas();
+      },
+    });
+  }
+
+  private openPreviewOverlay(): void {
+    this.previewOverlayClose?.();
+    const pageId = this.state.currentPage;
+    if (!pageId) return;
+
+    const doc = this.rootContainer.ownerDocument;
+    const page = this.getPageOrThrow(pageId);
+    const preset = this.getCanvasViewport();
+    const width = preset === "full" ? "100%" : `${this.canvasViewportMount?.frame.offsetWidth ?? 1280}px`;
+
+    const overlay = doc.createElement("div");
+    overlay.className = "wm-preview-overlay wm-theme-scope";
+    overlay.style.cssText =
+      "position:absolute;inset:0;z-index:1090;background:color-mix(in srgb,var(--color-text,#000) 40%,transparent);display:flex;flex-direction:column;box-sizing:border-box;";
+
+    const bar = doc.createElement("div");
+    bar.style.cssText =
+      "display:flex;justify-content:space-between;align-items:center;padding:0.75rem 1rem;background:var(--color-background,#fff);border-bottom:1px solid var(--color-border,#ddd);flex-shrink:0;";
+    bar.innerHTML = `<span><strong>Önizleme:</strong> ${page.title} · ${preset}</span>`;
+
+    const closeBtn = doc.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "wm-top-bar-btn";
+    closeBtn.textContent = "Kapat";
+
+    const frame = doc.createElement("div");
+    frame.style.cssText =
+      "flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:1.5rem;box-sizing:border-box;";
+
+    const inner = doc.createElement("div");
+    inner.style.cssText = `width:${width};max-width:100%;min-height:12rem;background:var(--color-background,#fff);border:1px solid var(--color-border,#ddd);border-radius:8px;padding:1rem;box-sizing:border-box;`;
+
+    const close = () => {
+      overlay.remove();
+      doc.removeEventListener("keydown", onKeyDown);
+      this.previewOverlayClose = undefined;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+
+    closeBtn.addEventListener("click", close);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close();
+    });
+
+    bar.appendChild(closeBtn);
+    frame.appendChild(inner);
+    overlay.append(bar, frame);
+    this.rootContainer.appendChild(overlay);
+    doc.addEventListener("keydown", onKeyDown);
+    this.previewOverlayClose = close;
+
+    JsonConverter.renderAll(this.buildCanvasContent(page), inner);
+  }
+
+  private mountAssets(): void {
+    const config = this.options.ui.assets;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "assets" },
+      "assets",
+    );
+    if (!container) return;
+
+    this.assetsMount = AssetLibraryController.mount({
+      container,
+      editor: this,
+      gridColumns: config.gridColumns,
+      accept: config.accept,
+      onSelect: (id) => {
+        this.selectedAssetId = id;
+        this.setInspectorContext({ type: "asset", id });
+      },
+    });
+  }
+
+  private mountLayouts(): void {
+    const config = this.options.ui.layouts;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "layouts" },
+      "layouts",
+    );
+    if (!container) return;
+
+    this.layoutsMount = LayoutListController.mount({
+      container,
+      editor: this,
+      onSelect: (id) => {
+        this.selectedLayoutId = id;
+      },
+      onEdit: (id) => {
+        if (config.enableVisualEditor) this.enterLayoutEditMode(id);
+      },
+    });
+  }
+
+  private mountRoutes(): void {
+    const config = this.options.ui.routes;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "routes" },
+      "routes",
+    );
+    if (!container) return;
+
+    this.routesMount = RouteListController.mount({
+      container,
+      editor: this,
+      onSelect: (id) => {
+        this.selectedRouteId = id;
+      },
+    });
+  }
+
+  private mountNavigations(): void {
+    const config = this.options.ui.navigations;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "navigations" },
+      "navigations",
+    );
+    if (!container) return;
+
+    this.navigationsMount = NavigationListController.mount({
+      container,
+      editor: this,
+      onNavigationSelect: (id) => {
+        this.selectedNavigationId = id;
+      },
+    });
+  }
+
+  private mountComponents(): void {
+    const config = this.options.ui.components;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "components" },
+      "components",
+    );
+    if (!container) return;
+
+    this.componentsMount = ComponentListController.mount({
+      container,
+      editor: this,
+      onSelect: (id) => {
+        this.selectedComponentId = id;
+      },
+      onDesign: (id) => this.openComponentEditor(id),
+    });
+  }
+
+  private openComponentEditor(componentId: ID): void {
+    this.componentEditorMount?.destroy();
+    this.componentEditorMount = ComponentEditorController.mount({
+      container: this.canvasPanelHost,
+      editor: this,
+      componentId,
+      onClose: () => {
+        this.componentEditorMount?.destroy();
+        this.componentEditorMount = undefined;
+      },
+    });
+  }
+
+  private mountApiPanel(): void {
+    const config = this.options.ui.api;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "api" },
+      "api",
+    );
+    if (!container) return;
+
+    this.apiMount = ApiEndpointsController.mount({ container, editor: this });
+  }
+
+  private bindPanelSyncEvents(): void {
+    this.on("asset:created", () => this.assetsMount?.update());
+    this.on("asset:updated", () => this.assetsMount?.update());
+    this.on("asset:deleted", () => this.assetsMount?.update());
+    this.on("asset:uploaded", () => this.assetsMount?.update());
+
+    this.on("layout:created", () => this.layoutsMount?.update());
+    this.on("layout:updated", () => {
+      this.layoutsMount?.update();
+      this.refreshCurrentPageCanvas();
+    });
+    this.on("layout:deleted", () => {
+      this.layoutsMount?.update();
+      this.refreshCurrentPageCanvas();
+    });
+    this.on("layout:applied", (event) => {
+      const pageId = event.data?.pageId as ID | undefined;
+      if (pageId && pageId === this.state.currentPage) {
+        this.renderPage(pageId);
+      }
+    });
+
+    this.on("route:created", () => this.routesMount?.update());
+    this.on("route:updated", () => this.routesMount?.update());
+    this.on("route:deleted", () => this.routesMount?.update());
+
+    this.on("navigation:created", () => this.navigationsMount?.update());
+    this.on("navigation:updated", () => this.navigationsMount?.update());
+    this.on("navigation:deleted", () => this.navigationsMount?.update());
+
+    this.on("component:created", () => this.componentsMount?.update());
+    this.on("component:updated", () => this.componentsMount?.update());
+    this.on("component:deleted", () => this.componentsMount?.update());
+
+    this.on("project:imported", () => {
+      this.apiMount?.update();
+      this.topBarMount?.refresh();
+      this.refreshCurrentPageCanvas();
+    });
+
+    this.on("inspector:context", () => this.inspectorMount?.refresh());
+  }
+
+  private triggerAssetUpload(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    if (this.options.ui.assets?.accept) input.accept = this.options.ui.assets.accept;
+    input.addEventListener("change", async () => {
+      if (!input.files) return;
+      for (const file of Array.from(input.files)) {
+        await this.uploadAsset(file);
+      }
+      this.assetsMount?.update();
+    });
+    input.click();
+  }
+
+  private handleAssetToolbarDelete(): void {
+    if (!this.selectedAssetId) return;
+    const asset = this.getAsset(this.selectedAssetId);
+    if (!asset) return;
+    this.openEditorModal({
+      config: ASSET_DELETE_MODAL,
+      initialValues: { name: asset.name, type: asset.type },
+      onSubmit: () => {
+        this.removeAsset(asset.id);
+        this.selectedAssetId = undefined;
+        this.assetsMount?.update();
+      },
+    });
+  }
+
+  private handleAssetToolbarEdit(): void {
+    if (!this.selectedAssetId) return;
+    const asset = this.getAsset(this.selectedAssetId);
+    if (!asset) return;
+    this.openEditorModal({
+      config: ASSET_EDIT_MODAL,
+      initialValues: {
+        name: asset.name,
+        type: asset.type,
+        alt: asset.metadata?.alt ?? "",
+        description: asset.metadata?.description ?? "",
+      },
+      onSubmit: ({ values }) => {
+        this.updateAsset(asset.id, {
+          name: String(values.name ?? asset.name),
+          type: values.type as Asset["type"],
+          metadata: {
+            ...asset.metadata,
+            alt: String(values.alt ?? ""),
+            description: String(values.description ?? ""),
+          },
+        });
+        this.assetsMount?.update();
+      },
+    });
+  }
+
+  private handleLayoutToolbarAdd(): void {
+    this.openEditorModal({
+      config: LAYOUT_CREATE_MODAL,
+      initialValues: { name: "", description: "", template: "blank" },
+      onSubmit: ({ values }) => {
+        const id = `layout-${Date.now()}` as ID;
+        const layout = createLayoutFromTemplate(
+          String(values.template ?? "blank"),
+          id,
+          String(values.name ?? "Yeni Layout"),
+        );
+        if (values.description) {
+          this.addLayout({ ...layout, description: String(values.description) });
+        } else {
+          this.addLayout(layout);
+        }
+        this.layoutsMount?.update();
+      },
+    });
+  }
+
+  private handleLayoutToolbarDelete(): void {
+    if (!this.selectedLayoutId) return;
+    const layout = this.getLayoutOrThrow(this.selectedLayoutId);
+    this.openEditorModal({
+      config: LAYOUT_DELETE_MODAL,
+      initialValues: { name: layout.name },
+      onSubmit: () => {
+        this.removeLayout(layout.id);
+        this.selectedLayoutId = undefined;
+        this.layoutsMount?.update();
+      },
+    });
+  }
+
+  private handleRouteToolbarAdd(): void {
+    this.openEditorModal({
+      config: ROUTE_CREATE_MODAL,
+      initialValues: { name: "", path: "/", pageId: "", layoutId: "", redirect: "", metaTitle: "" },
+      onSubmit: ({ values }) => {
+        const id = `route-${Date.now()}` as ID;
+        const route = RouteControllers.create(
+          id,
+          String(values.path ?? "/") as Path,
+          String(values.name ?? "Route"),
+          {
+            page: values.pageId ? (String(values.pageId) as ID) : undefined,
+            layout: values.layoutId ? (String(values.layoutId) as ID) : undefined,
+            redirect: values.redirect ? (String(values.redirect) as Path) : undefined,
+            meta: values.metaTitle ? { title: String(values.metaTitle) } : undefined,
+          },
+        );
+        this.addRoute(route);
+        this.routesMount?.update();
+      },
+    });
+  }
+
+  private handleRouteToolbarEdit(): void {
+    if (!this.selectedRouteId) return;
+    const route = this.project.routes?.find((r) => r.id === this.selectedRouteId);
+    if (!route) return;
+    this.openEditorModal({
+      config: ROUTE_EDIT_MODAL,
+      initialValues: {
+        name: route.name,
+        path: route.path,
+        pageId: route.page ?? "",
+        layoutId: route.layout ?? "",
+        redirect: route.redirect ?? "",
+        metaTitle: route.meta?.title ?? "",
+      },
+      onSubmit: ({ values }) => {
+        this.updateRoute(route.id, {
+          name: String(values.name ?? route.name),
+          path: String(values.path ?? route.path) as Path,
+          page: values.pageId ? (String(values.pageId) as ID) : undefined,
+          layout: values.layoutId ? (String(values.layoutId) as ID) : undefined,
+          redirect: values.redirect ? (String(values.redirect) as Path) : undefined,
+          meta: { ...route.meta, title: String(values.metaTitle ?? "") },
+        });
+        this.routesMount?.update();
+      },
+    });
+  }
+
+  private handleRouteToolbarDelete(): void {
+    if (!this.selectedRouteId) return;
+    const route = this.project.routes?.find((r) => r.id === this.selectedRouteId);
+    if (!route) return;
+    this.openEditorModal({
+      config: ROUTE_DELETE_MODAL,
+      initialValues: { name: route.name, path: route.path },
+      onSubmit: () => {
+        this.removeRoute(route.id);
+        this.selectedRouteId = undefined;
+        this.routesMount?.update();
+      },
+    });
+  }
+
+  private handleNavigationToolbarAdd(): void {
+    this.openEditorModal({
+      config: NAVIGATION_CREATE_MODAL,
+      initialValues: { name: "Ana Menü", type: "header" },
+      onSubmit: ({ values }) => {
+        const id = `nav-${Date.now()}` as ID;
+        const nav = NavigationControllers.create(
+          id,
+          String(values.name ?? "Menü"),
+          values.type as Navigation["type"],
+          [],
+        );
+        this.addNavigation(nav);
+        this.navigationsMount?.update();
+      },
+    });
+  }
+
+  private handleNavigationToolbarDelete(): void {
+    if (!this.selectedNavigationId) return;
+    this.removeNavigation(this.selectedNavigationId);
+    this.selectedNavigationId = undefined;
+    this.navigationsMount?.update();
+  }
+
+  private handleNavItemToolbarEdit(): void {
+    this.openEditorModal({
+      config: NAV_ITEM_MODAL,
+      initialValues: { label: "Yeni öğe", route: "/", url: "", icon: "", visible: true },
+      onSubmit: ({ values }) => {
+        const navs = this.project.navigations ?? [];
+        const target = navs[0];
+        if (!target) return;
+        const item = NavigationControllers.createItem(`nav-item-${Date.now()}` as ID, String(values.label ?? "Öğe"), {
+          route: values.route ? (String(values.route) as Path) : undefined,
+          url: values.url ? String(values.url) : undefined,
+          icon: values.icon ? String(values.icon) : undefined,
+          visible: Boolean(values.visible),
+        });
+        this.updateNavigation(target.id, { items: [...target.items, item] });
+        this.navigationsMount?.update();
+      },
+    });
+  }
+
+  private handleComponentToolbarAdd(): void {
+    this.openEditorModal({
+      config: COMPONENT_CREATE_MODAL,
+      initialValues: { name: "Yeni Component", category: "custom" },
+      onSubmit: ({ values }) => {
+        const id = `comp-${Date.now()}` as ID;
+        const component = ComponentControllers.create(id, String(values.name ?? "Component"), {
+          tag: "div",
+          content: String(values.name ?? "Component"),
+          attributes: { class: "p-4 border rounded" },
+        }, {
+          category: values.category as Component["category"],
+        });
+        this.addComponent(component);
+        this.componentsMount?.update();
+        this.syncBlocksFromProject();
+      },
+    });
+  }
+
+  private handleComponentToolbarDelete(): void {
+    if (!this.selectedComponentId) return;
+    this.removeComponent(this.selectedComponentId);
+    this.selectedComponentId = undefined;
+    this.componentsMount?.update();
+    this.syncBlocksFromProject();
+  }
+
+  private handleApiToolbarAdd(): void {
+    const id = `api-${Date.now()}` as ID;
+    addApiEndpoint(this, {
+      id,
+      name: "Yeni Endpoint",
+      method: "GET",
+      path: "/api/example",
+    });
+    this.apiMount?.update();
+  }
+
+  private resolvePanelMountTarget(
     target: HTMLElement | string,
     scope: HTMLElement,
   ): HTMLElement {
@@ -1924,31 +3854,7 @@ export class Editor {
     this.updateState({ panels: this.panelState });
   }
 
-  private withDefaults(
-    config: EditorConfig,
-  ): Required<
-    Omit<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">
-  > & Pick<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction"> {
-    return {
-      container: config.container || 'body',
-      project: config.project || ProjectControllers.create(
-        ProjectControllers.createMetadata('Yeni Proje', '1.0.0'),
-      ),
-      enableHistory: config.enableHistory ?? true,
-      enableDragDrop: config.enableDragDrop ?? true,
-      autoSave: config.autoSave ?? false,
-      autoSaveInterval: config.autoSaveInterval || 30000,
-      apiBaseUrl: config.apiBaseUrl || '',
-      enableValidation: config.enableValidation ?? true,
-      enableFactory: config.enableFactory ?? true,
-      panels: config.panels,
-      pageList: config.pageList,
-      pageProperties: config.pageProperties,
-      onPanelToolbarAction: config.onPanelToolbarAction,
-    };
-  }
-
-  private resolveContainer(target: HTMLElement | string | undefined): HTMLElement {
+  private resolveContainer(target: HTMLElement | string): HTMLElement {
     const resolved = typeof target === 'string'
       ? document.querySelector(target) as HTMLElement | null
       : target;
@@ -1964,12 +3870,137 @@ export class Editor {
     return JSON.parse(JSON.stringify(project)) as ProjectSchema;
   }
 
+  private applyContentSlotMove(
+    page: Page,
+    layout: Layout,
+    layoutId: ID,
+    targetPageId: ID,
+    draggedId: ID,
+    position: ElementMovePosition,
+  ): void {
+    const content = [...(page.content ?? [])];
+    const inPage = findElementInTree(content, draggedId);
+    const inLayout = findElementInTree([layout.structure], draggedId);
+
+    if (inPage) {
+      const extracted = extractElementFromTree(content, draggedId);
+      if (!extracted) return;
+
+      let next: HTMLElementTypes[];
+      if (position === "before") {
+        next = [extracted.element, ...extracted.tree];
+      } else {
+        next = insertIntoPageContentSlot(extracted.tree, extracted.element);
+      }
+
+      this.commitPageContent(targetPageId, next);
+      return;
+    }
+
+    if (inLayout) {
+      const extracted = extractElementFromTree([layout.structure], draggedId);
+      if (!extracted) return;
+
+      this.updateLayout(layoutId, { structure: extracted.tree[0]! });
+      const nextContent = insertIntoPageContentSlot(page.content ?? [], extracted.element);
+      this.commitPageContent(targetPageId, nextContent);
+    }
+  }
+
+  private applyCrossTreeMove(
+    page: Page,
+    layout: Layout | undefined,
+    layoutId: ID | undefined,
+    targetPageId: ID,
+    draggedId: ID,
+    targetId: ID,
+    position: ElementMovePosition,
+  ): void {
+    const dragged = findEditableElement(this.project, page, draggedId);
+    const target = findEditableElement(this.project, page, targetId);
+    if (!dragged || !target || !layout || !layoutId) return;
+
+    if (dragged.source === "page" && target.source === "layout") {
+      const extracted = extractElementFromTree([...(page.content ?? [])], draggedId);
+      if (!extracted) return;
+
+      const structure = insertElementRelative(
+        [layout.structure],
+        targetId,
+        extracted.element,
+        position,
+      );
+      if (!structure) return;
+
+      this.updatePage(targetPageId, { content: extracted.tree });
+      this.updateLayout(layoutId, { structure: structure[0]! });
+      this.refreshCurrentPageCanvas();
+      return;
+    }
+
+    if (dragged.source === "layout" && target.source === "page") {
+      const extracted = extractElementFromTree([layout.structure], draggedId);
+      if (!extracted) return;
+
+      const nextContent = insertElementRelative(
+        [...(page.content ?? [])],
+        targetId,
+        extracted.element,
+        position,
+      );
+      if (!nextContent) return;
+
+      this.updateLayout(layoutId, { structure: extracted.tree[0]! });
+      this.commitPageContent(targetPageId, nextContent);
+    }
+  }
+
+  private afterPageDependentsChanged(pageId: ID, routePath?: string): void {
+    syncPageDependents(this, pageId, routePath);
+    this.routesMount?.update();
+    this.navigationsMount?.update();
+  }
+
+  private prepareProject(project: ProjectSchema): ProjectSchema {
+    const cloned = this.cloneProject(project);
+    const { layouts, changed } = normalizeProjectLayoutEditorIds(cloned.layouts);
+    return changed ? { ...cloned, layouts } : cloned;
+  }
+
+  private layoutRootElementId(layoutId: ID): ID {
+    return `lyt-${layoutId}-root` as ID;
+  }
+
+  private commitLayoutStructure(
+    layoutId: ID,
+    structure: HTMLElementTypes,
+    createdElement?: HTMLElementTypes,
+    pageId?: ID,
+  ): void {
+    this.updateLayout(layoutId, { structure });
+
+    const targetPageId = pageId ?? this.state.currentPage;
+    if (targetPageId) {
+      this.renderPage(targetPageId);
+      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
+    }
+
+    if (createdElement && targetPageId) {
+      this.emit("element:created", {
+        element: createdElement,
+        pageId: targetPageId,
+        layoutId,
+        source: "layout",
+      });
+    }
+  }
+
   private updateState(partial: Partial<EditorState>): void {
     this.state = { ...this.state, ...partial };
   }
 
   private commitProject(next: ProjectSchema): void {
-    this.project = this.cloneProject(next);
+    this.project = this.prepareProject(next);
     this.markDirty();
     this.saveToHistory();
   }
@@ -2011,10 +4042,51 @@ export class Editor {
   }
 
   private requireTheme(): Theme {
-    if (!this.project.theme) {
-      throw new Error('Theme bulunamadı');
-    }
-    return this.project.theme;
+    return ThemeLibraryController.getActiveTheme(this.project);
+  }
+
+  private mountThemeSystemWatcher(): void {
+    const doc = this.rootContainer.ownerDocument;
+    this.themeSystemCleanup?.();
+    this.themeSystemCleanup = ThemeRuntimeController.watchSystemTheme(doc, () => {
+      const active = ThemeLibraryController.getActiveTheme(this.project);
+      if (active.mode === "system") {
+        this.applyTheme(active.id);
+      }
+    });
+  }
+
+  private insertElementIntoTree(
+    content: HTMLElementTypes[],
+    targetElementId: ID,
+    element: HTMLElementTypes,
+  ): HTMLElementTypes[] | null {
+    let found = false;
+
+    const walk = (nodes: readonly HTMLElementTypes[]): HTMLElementTypes[] =>
+      nodes.map((node) => {
+        const nodeId = getElementId(node);
+
+        if (nodeId === targetElementId) {
+          found = true;
+          return {
+            ...node,
+            children: [...(node.children ?? []), element],
+          };
+        }
+
+        if (node.children?.length) {
+          return {
+            ...node,
+            children: walk(node.children),
+          };
+        }
+
+        return node;
+      });
+
+    const updated = walk(content);
+    return found ? updated : null;
   }
 
   private findElementIndex(page: Page, elementId: string): { index: number; content: HTMLElementTypes[] } {

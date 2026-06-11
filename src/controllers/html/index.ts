@@ -10,3 +10,4 @@
  * - Tüm içerik/render controller'ları
  */
 export * from "./html_element.controllers";
+export * from "./element-schema.controllers";

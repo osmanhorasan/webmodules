@@ -9,3 +9,4 @@
  * - src/index.ts
  */
 export * from "./dragdrop.controllers";
+export * from "./dragdrop.dom.js";

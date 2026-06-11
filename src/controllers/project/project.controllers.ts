@@ -10,13 +10,14 @@
  * - controllers/builder
  */
 import type { ProjectMetadata, ProjectSchema } from "../../modules/project/index";
+import { ThemeControllers } from "../theme/index";
+import { ThemeLibraryController } from "../theme/theme-library.controllers";
 import { ComponentControllers } from "../component/index";
 import { LayoutControllers } from "../layout/index";
 import { PageControllers } from "../page/index";
 import { RouteControllers } from "../route/index";
 import { AssetControllers } from "../asset/index";
 import { NavigationControllers } from "../navigation/index";
-import { ThemeControllers } from "../theme/index";
 import type {
   ValidationResult,
   ValidationError,
@@ -39,10 +40,14 @@ export namespace ProjectControllers {
     metadata: ProjectMetadata,
     options?: Omit<Partial<ProjectSchema>, "metadata">,
   ): ProjectSchema {
-    return {
+    return ensureTheme({
       metadata,
       ...options,
-    };
+    });
+  }
+
+  export function ensureTheme(project: ProjectSchema): ProjectSchema {
+    return ThemeLibraryController.ensureLibrary(project);
   }
 
   export function validateMetadata(metadata: ProjectMetadata): ValidationResult {
@@ -152,12 +157,21 @@ export namespace ProjectControllers {
       });
     });
 
-    if (project.theme) {
-      const result = ThemeControllers.validate(project.theme);
+    const themes = project.themes?.length
+      ? project.themes
+      : project.theme
+        ? [project.theme]
+        : [];
+
+    themes.forEach((item, index) => {
+      const result = ThemeControllers.validate(item);
       result.errors.forEach((error) => {
-        errors.push({ ...error, field: `theme.${error.field}` });
+        errors.push({
+          ...error,
+          field: themes.length > 1 ? `themes[${index}].${error.field}` : `theme.${error.field}`,
+        });
       });
-    }
+    });
 
     return { valid: errors.length === 0, errors, warnings: [] };
   }

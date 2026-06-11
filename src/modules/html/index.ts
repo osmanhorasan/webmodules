@@ -13,3 +13,5 @@
  * - controllers/layout
  */
 export * from "./html_element.types";
+export * from "./element-schema.types";
+export * from "./element-schema.registry";

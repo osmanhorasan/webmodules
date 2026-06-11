@@ -52,7 +52,10 @@ export interface ProjectConfig {
 
 export interface ProjectSchema {
   readonly metadata: ProjectMetadata;
+  /** Aktif tema — themes koleksiyonu ile senkron tutulur */
   readonly theme?: Theme;
+  /** Proje tema kütüphanesi */
+  readonly themes?: readonly Theme[];
   readonly assets?: readonly Asset[];
   readonly components?: readonly Component[];
   readonly layouts?: readonly Layout[];
