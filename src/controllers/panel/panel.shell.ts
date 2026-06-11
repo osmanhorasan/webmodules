@@ -18,6 +18,9 @@ export const EDITOR_ROOT_CLASS = "wm-editor" as const;
 export const EDITOR_ZONE_CLASS = "wm-zone" as const;
 export const EDITOR_PANEL_CLASS = "wm-panel" as const;
 export const EDITOR_PANEL_HEADER_CLASS = "wm-panel-header" as const;
+export const EDITOR_PANEL_TITLE_CLASS = "wm-panel-title" as const;
+export const EDITOR_PANEL_TOOLBAR_CLASS = "wm-panel-toolbar" as const;
+export const EDITOR_PANEL_TOOLBAR_ATTR = "data-wm-panel-toolbar" as const;
 export const EDITOR_PANEL_BODY_CLASS = "wm-panel-body" as const;
 export const EDITOR_PANEL_CANVAS_CLASS = "wm-panel-canvas" as const;
 export const EDITOR_STYLES_ID = "wm-editor-default-styles" as const;
@@ -33,10 +36,12 @@ const ZONE_ORDER: readonly PanelZone[] = [
 const DEFAULT_SHELL_CSS = `
 .${EDITOR_ROOT_CLASS} {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: stretch;
   width: 100%;
-  height: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
   overflow: hidden;
   background: #f5f5f5;
   box-sizing: border-box;
@@ -47,19 +52,23 @@ const DEFAULT_SHELL_CSS = `
   min-height: 0;
   box-sizing: border-box;
 }
+.${EDITOR_ZONE_CLASS}-left,
+.${EDITOR_ZONE_CLASS}-right {
+  overflow: hidden;
+  max-height: 100%;
+  align-self: stretch;
+}
 .${EDITOR_ZONE_CLASS}-left {
   width: var(--wm-zone-left-size, 280px);
   flex-shrink: 0;
   border-right: 1px solid #ddd;
   background: #fafafa;
-  overflow-y: auto;
 }
 .${EDITOR_ZONE_CLASS}-right {
   width: var(--wm-zone-right-size, 320px);
   flex-shrink: 0;
   border-left: 1px solid #ddd;
   background: #fafafa;
-  overflow-y: auto;
 }
 .${EDITOR_ZONE_CLASS}-top,
 .${EDITOR_ZONE_CLASS}-bottom {
@@ -73,16 +82,27 @@ const DEFAULT_SHELL_CSS = `
   border-top: 1px solid #ddd;
 }
 .${EDITOR_ZONE_CLASS}-center {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
   background: #fff;
 }
 .${EDITOR_PANEL_CLASS} {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   border-bottom: 1px solid #e5e5e5;
   box-sizing: border-box;
+}
+.${EDITOR_ZONE_CLASS}-left .${EDITOR_PANEL_CLASS}:last-child,
+.${EDITOR_ZONE_CLASS}-right .${EDITOR_PANEL_CLASS}:last-child {
+  border-bottom: none;
 }
 .${EDITOR_PANEL_CANVAS_CLASS} {
   flex: 1;
@@ -91,6 +111,11 @@ const DEFAULT_SHELL_CSS = `
   border-bottom: none;
 }
 .${EDITOR_PANEL_HEADER_CLASS} {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.625rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
@@ -100,10 +125,32 @@ const DEFAULT_SHELL_CSS = `
   background: #f0f0f0;
   border-bottom: 1px solid #e5e5e5;
 }
+.${EDITOR_PANEL_TITLE_CLASS} {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.${EDITOR_PANEL_TOOLBAR_CLASS} {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+}
 .${EDITOR_PANEL_BODY_CLASS} {
   padding: 0.75rem;
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="properties"] .${EDITOR_PANEL_BODY_CLASS} {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
 }
 `;
 
@@ -229,10 +276,22 @@ function createPanelElement(
       : EDITOR_PANEL_CLASS;
   el.setAttribute(EDITOR_PANEL_ATTR, panel.id);
 
-  if (panel.type !== "canvas" && panel.title) {
+  if (panel.type !== "canvas") {
     const header = doc.createElement("header");
     header.className = EDITOR_PANEL_HEADER_CLASS;
-    header.textContent = panel.title;
+
+    if (panel.title) {
+      const title = doc.createElement("span");
+      title.className = EDITOR_PANEL_TITLE_CLASS;
+      title.textContent = panel.title;
+      header.appendChild(title);
+    }
+
+    const toolbar = doc.createElement("div");
+    toolbar.className = EDITOR_PANEL_TOOLBAR_CLASS;
+    toolbar.setAttribute(EDITOR_PANEL_TOOLBAR_ATTR, panel.id);
+    header.appendChild(toolbar);
+
     el.appendChild(header);
 
     const body = doc.createElement("div");

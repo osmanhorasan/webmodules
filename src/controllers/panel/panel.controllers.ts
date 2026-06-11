@@ -12,6 +12,7 @@ import type {
   EditorPanelsConfig,
   EditorPanelZone,
   EditorPanelZoneOptions,
+  PanelToolbarConfig,
   PanelZone,
 } from "../../modules/panel/index";
 import type {
@@ -37,6 +38,18 @@ function sortByOrder(items: readonly EditorPanelInput[]): EditorPanelInput[] {
   return [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
+function normalizeToolbar(
+  toolbar: boolean | PanelToolbarConfig | undefined,
+): PanelToolbarConfig | undefined {
+  if (toolbar === undefined || toolbar === true) {
+    return { enabled: true };
+  }
+  if (toolbar === false) {
+    return { enabled: false };
+  }
+  return toolbar;
+}
+
 function toPanel(input: EditorPanelInput): EditorPanel {
   return {
     id: input.id,
@@ -46,6 +59,7 @@ function toPanel(input: EditorPanelInput): EditorPanel {
     order: input.order,
     defaultVisible: input.defaultVisible,
     container: input.container,
+    toolbar: normalizeToolbar(input.toolbar),
   };
 }
 

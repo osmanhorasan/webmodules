@@ -29,7 +29,8 @@ export type EventType =
   | "history:undo" | "history:redo" | "history:cleared"
   | "factory:registered" | "factory:created"
   | "panel:created" | "panel:updated" | "panel:deleted"
-  | "panel:visibility:changed" | "panel:size:changed" | "panel:active:changed";
+  | "panel:visibility:changed" | "panel:size:changed" | "panel:active:changed"
+  | "panel:toolbar:clicked";
 
 export interface EventPayload<T = any> {
   readonly type: EventType;

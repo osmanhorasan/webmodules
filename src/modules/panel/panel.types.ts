@@ -28,6 +28,30 @@ export type PanelType =
   | "properties"
   | "custom";
 
+export type PanelToolbarBuiltinAction = "add" | "delete" | "edit" | "refresh";
+
+export interface PanelToolbarCustomAction {
+  readonly id: ID;
+  readonly label: string;
+  readonly icon?: string;
+  readonly title?: string;
+}
+
+export type PanelToolbarAction =
+  | PanelToolbarBuiltinAction
+  | PanelToolbarCustomAction;
+
+export interface PanelToolbarConfig {
+  /** false ise toolbar gösterilmez (canvas hariç varsayılan kapalı) */
+  readonly enabled?: boolean;
+  /** Varsayılan aksiyonları override eder */
+  readonly actions?: readonly PanelToolbarAction[];
+  /** Gizlenecek varsayılan aksiyonlar */
+  readonly hidden?: readonly PanelToolbarBuiltinAction[];
+  /** Özel toolbar mount noktası (ör. "#pages-toolbar") */
+  readonly container?: HTMLElement | string;
+}
+
 /** Constructor'da bildirilen panel — Page gibi düz, zone bilgisi içerir */
 export interface EditorPanelInput {
   readonly id: ID;
@@ -41,6 +65,8 @@ export interface EditorPanelInput {
   /** Özel mount hedefi (ör. "#blocks"); verilmezse varsayılan shell içinde otomatik oluşturulur */
   readonly container?: HTMLElement | string;
   readonly collapsible?: boolean;
+  /** Panel başlık toolbar'ı; verilmezse panel tipine göre varsayılan aksiyonlar */
+  readonly toolbar?: boolean | PanelToolbarConfig;
 }
 
 /** Tam config — zone override'ları ile (opsiyonel) */
@@ -66,6 +92,7 @@ export interface EditorPanel {
   readonly order?: number;
   readonly defaultVisible?: boolean;
   readonly container?: HTMLElement | string;
+  readonly toolbar?: PanelToolbarConfig;
 }
 
 export interface EditorPanelZone {
@@ -109,7 +136,7 @@ export const DEFAULT_EDITOR_PANEL_LAYOUT: EditorPanelLayout = {
     {
       id: "layers",
       type: "layers",
-      title: "Layers",
+      title: "Pages",
       defaultVisible: true,
       order: 1,
     },
@@ -121,9 +148,9 @@ export const DEFAULT_EDITOR_PANEL_LAYOUT: EditorPanelLayout = {
       order: 0,
     },
     {
-      id: "inspector",
-      type: "inspector",
-      title: "Inspector",
+      id: "properties",
+      type: "properties",
+      title: "Özellikler",
       defaultVisible: true,
       order: 0,
     },
@@ -131,6 +158,6 @@ export const DEFAULT_EDITOR_PANEL_LAYOUT: EditorPanelLayout = {
   zones: {
     left: { panels: ["palette", "layers"], defaultSize: 280, collapsible: true },
     center: { panels: ["canvas"] },
-    right: { panels: ["inspector"], defaultSize: 320, collapsible: true },
+    right: { panels: ["properties"], defaultSize: 320, collapsible: true },
   },
 };

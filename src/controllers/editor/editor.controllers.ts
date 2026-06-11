@@ -30,28 +30,60 @@ import { ProjectControllers } from "../project/project.controllers";
 import { ComponentBuilder, ComponentControllers } from "../component/component.controllers";
 import { RenderControllers } from "../render/render.controllers";
 import { HTMLElementBuilder } from "../html/html_element.controllers";
-import { PageBuilder } from "../page/page.controllers";
-import type { EditorConfig, EditorState } from "../../modules/editor/editor.types";
+import { PageBuilder, PageControllers } from "../page/page.controllers";
+import type {
+  EditorConfig,
+  EditorPageListConfig,
+  EditorPagePropertiesConfig,
+  EditorState,
+} from "../../modules/editor/editor.types";
 import {
   DEFAULT_EDITOR_PANEL_LAYOUT,
+  EDITOR_PANEL_ATTR,
   type EditorPanel,
   type EditorPanelInput,
   type EditorPanelLayout,
   type EditorPanelState,
+  type PanelToolbarBuiltinAction,
   type PanelZone,
 } from "../../modules/panel/index";
 import { PanelControllers } from "../panel/panel.controllers";
+import {
+  PageListController,
+  type PageListMountResult,
+} from "../panel/page-list.controllers";
+import {
+  PagePropertiesController,
+  type PagePropertiesMountResult,
+} from "../panel/page-properties.controllers";
+import {
+  PanelToolbarController,
+  type PanelToolbarMountResult,
+} from "../panel/panel-toolbar.controllers";
+import {
+  ModalController,
+  PAGE_CREATE_MODAL,
+  PAGE_DELETE_MODAL,
+  PAGE_EDIT_MODAL,
+} from "../ui/modal/index";
 import {
   EDITOR_ROOT_CLASS,
   PanelShell,
   resolvePanelSelector,
 } from "../panel/panel.shell";
 
-export type { EditorConfig, EditorState } from "../../modules/editor/editor.types";
+export type {
+  EditorConfig,
+  EditorPageListConfig,
+  EditorPagePropertiesConfig,
+  EditorState,
+} from "../../modules/editor/editor.types";
 
 export class Editor {
   private readonly eventEmitter = new EventEmitter();
-  private readonly config: Required<Omit<EditorConfig, "panels">> & Pick<EditorConfig, "panels">;
+  private readonly config: Required<
+    Omit<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">
+  > & Pick<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">;
   private readonly factoryRegistry = new FactoryRegistry();
   private project: ProjectSchema;
   private state: EditorState = { isDirty: false };
@@ -73,6 +105,11 @@ export class Editor {
   private panelState: EditorPanelState;
   private autoMounted: HTMLElement[] = [];
   private addedRootClass = false;
+  private pageListMount?: PageListMountResult;
+  private pagePropertiesMount?: PagePropertiesMountResult;
+  private toolbarMounts: PanelToolbarMountResult[] = [];
+  private customToolbarHandlers = new Map<ID, Map<ID, () => void>>();
+  private activeModalClose?: () => void;
 
   constructor(config: EditorConfig = {}) {
     this.config = this.withDefaults(config);
@@ -82,6 +119,9 @@ export class Editor {
     this.mountPanelShell();
     this.panelState = PanelControllers.createState(this.panelLayout);
     this.state = { isDirty: false, panels: this.panelState };
+    this.mountPanelToolbars();
+    this.mountPageList();
+    this.mountPageProperties();
 
     if (this.config.autoSave) {
       this.startAutoSave();
@@ -131,6 +171,20 @@ export class Editor {
     return typeof panel.container === "string"
       ? undefined
       : panel.container;
+  }
+
+  /**
+   * Özel toolbar aksiyonu handler'ı kaydeder
+   */
+  registerPanelToolbarAction(
+    panelId: ID,
+    actionId: ID,
+    handler: () => void,
+  ): void {
+    if (!this.customToolbarHandlers.has(panelId)) {
+      this.customToolbarHandlers.set(panelId, new Map());
+    }
+    this.customToolbarHandlers.get(panelId)!.set(actionId, handler);
   }
 
   /**
@@ -1379,6 +1433,17 @@ export class Editor {
       dropZoneId: null,
       isValidDrop: false,
     };
+    this.pageListMount?.destroy();
+    this.pageListMount = undefined;
+    this.pagePropertiesMount?.destroy();
+    this.pagePropertiesMount = undefined;
+    for (const mount of this.toolbarMounts) {
+      mount.destroy();
+    }
+    this.toolbarMounts = [];
+    this.customToolbarHandlers.clear();
+    this.activeModalClose?.();
+    this.activeModalClose = undefined;
     PanelShell.unmount(this.autoMounted);
     this.autoMounted = [];
     if (this.addedRootClass) {
@@ -1423,6 +1488,401 @@ export class Editor {
     return { ...this.panelLayout, panels };
   }
 
+  private mountPanelToolbars(): void {
+    for (const panel of this.panelLayout.panels) {
+      const container = this.getPanelContainer(panel.id);
+      if (!container) continue;
+
+      const panelElement =
+        (container.closest(`[${EDITOR_PANEL_ATTR}]`) as HTMLElement | null) ??
+        container;
+
+      const mount = PanelToolbarController.mount({
+        panel,
+        panelElement,
+        scope: this.rootContainer,
+        onAction: (action, targetPanel) => {
+          this.handlePanelToolbarAction(targetPanel, action);
+        },
+      });
+
+      if (mount) {
+        this.toolbarMounts.push(mount);
+      }
+    }
+  }
+
+  private handlePanelToolbarAction(
+    panel: EditorPanel,
+    action: PanelToolbarBuiltinAction | ID,
+  ): void {
+    this.emit("panel:toolbar:clicked", { panelId: panel.id, action });
+
+    const custom = this.customToolbarHandlers.get(panel.id)?.get(action);
+    if (custom) {
+      custom();
+      return;
+    }
+
+    this.config.onPanelToolbarAction?.({ panelId: panel.id, action });
+
+    if (panel.type === "layers") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "add":
+          this.handlePageToolbarAdd();
+          break;
+        case "delete":
+          this.handlePageToolbarDelete();
+          break;
+        case "edit":
+          this.handlePageToolbarEdit();
+          break;
+        case "refresh":
+          this.syncPageListFromToolbar();
+          break;
+      }
+      return;
+    }
+
+    if (panel.type === "properties" || panel.type === "inspector") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "edit":
+          this.handlePageToolbarEdit();
+          break;
+        case "refresh":
+          this.syncPagePropertiesFromToolbar();
+          break;
+      }
+    }
+  }
+
+  private openEditorModal<T extends Record<string, unknown>>(
+    options: Parameters<typeof ModalController.open<T>>[0],
+  ): void {
+    this.activeModalClose?.();
+    const handle = ModalController.open({
+      ...options,
+      mountTarget: options.mountTarget ?? this.rootContainer,
+    });
+    this.activeModalClose = handle.close;
+  }
+
+  private slugify(value: string): string {
+    return value
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9-/]/g, "");
+  }
+
+  private handlePageToolbarAdd(): void {
+    this.openEditorModal<{
+      title: string;
+      name: string;
+      route: string;
+    }>({
+      config: PAGE_CREATE_MODAL,
+      initialValues: {
+        title: "",
+        name: "",
+        route: "/",
+      },
+      onSubmit: ({ values }) => {
+        const title = String(values.title ?? "").trim();
+        const name = String(values.name ?? "").trim() || this.slugify(title);
+        const route = String(values.route ?? "/").trim() as Path;
+        const id = `page-${Date.now()}`;
+
+        const page = PageControllers.create(id, name, title, route, [
+          {
+            tag: "div",
+            content: title,
+            attributes: { class: "p-4" },
+          },
+        ]);
+
+        this.addPage(page);
+        this.renderPage(id);
+      },
+    });
+  }
+
+  private handlePageToolbarDelete(): void {
+    const current = this.state.currentPage;
+    if (!current) return;
+
+    const pages = this.project.pages ?? [];
+    if (pages.length <= 1) {
+      console.warn("[Editor] Son sayfa silinemez");
+      return;
+    }
+
+    const page = this.getPageOrThrow(current);
+
+    this.openEditorModal({
+      config: PAGE_DELETE_MODAL,
+      initialValues: {
+        title: page.title,
+        route: page.route,
+      },
+      onSubmit: () => {
+        this.removePage(current);
+        const next = this.project.pages?.[0];
+        if (next) {
+          this.renderPage(next.id);
+        }
+      },
+    });
+  }
+
+  private handlePageToolbarEdit(): void {
+    const current = this.state.currentPage;
+    if (!current) return;
+
+    const page = this.getPageOrThrow(current);
+
+    this.openEditorModal<{
+      title: string;
+      name: string;
+      route: string;
+    }>({
+      config: PAGE_EDIT_MODAL,
+      initialValues: {
+        title: page.title,
+        name: page.name,
+        route: page.route,
+      },
+      onSubmit: ({ values }) => {
+        const title = String(values.title ?? "").trim();
+        const name = String(values.name ?? "").trim();
+        const route = String(values.route ?? "").trim() as Path;
+
+        this.updatePage(current, { title, name, route });
+      },
+    });
+  }
+
+  private syncPageListFromToolbar(): void {
+    this.pageListMount?.update(
+      this.project.pages ?? [],
+      this.state.currentPage,
+    );
+  }
+
+  private syncPagePropertiesFromToolbar(): void {
+    const current = this.state.currentPage;
+    if (!current) {
+      this.pagePropertiesMount?.update(undefined);
+      return;
+    }
+
+    this.pagePropertiesMount?.update(this.getPageOrThrow(current));
+  }
+
+  private resolvePagePropertiesPanelId(): ID {
+    const propertiesPanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "properties",
+    );
+    if (propertiesPanel) {
+      return propertiesPanel.id;
+    }
+
+    const inspectorPanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "inspector",
+    );
+    return inspectorPanel?.id ?? "properties";
+  }
+
+  private mergePagePropertyUpdates(
+    page: Page,
+    updates: Partial<Page>,
+  ): Partial<Page> {
+    return {
+      ...updates,
+      ...(updates.meta
+        ? { meta: { ...page.meta, ...updates.meta } }
+        : {}),
+      ...(updates.seo
+        ? { seo: { ...page.seo, ...updates.seo } }
+        : {}),
+    };
+  }
+
+  private handlePagePropertyChange(updates: Partial<Page>): void {
+    const current = this.state.currentPage;
+    if (!current) return;
+
+    const page = this.getPageOrThrow(current);
+    const merged = this.mergePagePropertyUpdates(page, updates);
+    this.updatePage(current, merged);
+  }
+
+  private resolvePagePropertiesConfig(): EditorPagePropertiesConfig | null {
+    const pageProperties = this.config.pageProperties;
+
+    if (pageProperties === false) {
+      return null;
+    }
+
+    if (pageProperties === true || pageProperties === undefined) {
+      return {
+        enabled: true,
+        panelId: this.resolvePagePropertiesPanelId(),
+      };
+    }
+
+    if (pageProperties.enabled === false) {
+      return null;
+    }
+
+    return {
+      enabled: true,
+      panelId: pageProperties.panelId ?? this.resolvePagePropertiesPanelId(),
+      container: pageProperties.container,
+    };
+  }
+
+  private mountPageProperties(): void {
+    const config = this.resolvePagePropertiesConfig();
+    if (!config) {
+      return;
+    }
+
+    let container: HTMLElement | undefined;
+
+    if (config.container) {
+      container =
+        typeof config.container === "string"
+          ? resolvePanelSelector(this.rootContainer, config.container)
+          : config.container;
+    } else {
+      container = this.getPanelContainer(config.panelId ?? "properties");
+    }
+
+    if (!container) {
+      console.warn(
+        `[Editor] Sayfa özellikleri mount edilemedi. Panel: ${config.panelId ?? "properties"}`,
+      );
+      return;
+    }
+
+    const currentPage = this.state.currentPage
+      ? this.getPageOrThrow(this.state.currentPage)
+      : undefined;
+
+    this.pagePropertiesMount = PagePropertiesController.mount({
+      container,
+      page: currentPage,
+      onChange: (updates) => this.handlePagePropertyChange(updates),
+    });
+
+    const syncPageProperties = () => {
+      const pageId = this.state.currentPage;
+      if (!pageId) {
+        this.pagePropertiesMount?.update(undefined);
+        return;
+      }
+      this.pagePropertiesMount?.update(this.getPageOrThrow(pageId));
+    };
+
+    this.on("page:rendered", syncPageProperties);
+    this.on("page:updated", syncPageProperties);
+    this.on("page:created", syncPageProperties);
+    this.on("page:deleted", () => {
+      const pageId = this.state.currentPage;
+      if (!pageId) {
+        this.pagePropertiesMount?.update(undefined);
+        return;
+      }
+      this.pagePropertiesMount?.update(this.getPageOrThrow(pageId));
+    });
+  }
+
+  private resolvePageListConfig(): EditorPageListConfig | null {
+    const pageList = this.config.pageList;
+
+    if (pageList === false) {
+      return null;
+    }
+
+    if (pageList === true || pageList === undefined) {
+      return {
+        enabled: true,
+        panelId: "layers",
+        autoRenderFirstPage: true,
+      };
+    }
+
+    if (pageList.enabled === false) {
+      return null;
+    }
+
+    return {
+      enabled: true,
+      panelId: pageList.panelId ?? "layers",
+      container: pageList.container,
+      autoRenderFirstPage: pageList.autoRenderFirstPage ?? true,
+    };
+  }
+
+  private mountPageList(): void {
+    const config = this.resolvePageListConfig();
+    if (!config) {
+      return;
+    }
+
+    let container: HTMLElement | undefined;
+
+    if (config.container) {
+      container =
+        typeof config.container === "string"
+          ? resolvePanelSelector(this.rootContainer, config.container)
+          : config.container;
+    } else {
+      container = this.getPanelContainer(config.panelId ?? "layers");
+    }
+
+    if (!container) {
+      console.warn(
+        `[Editor] Sayfa listesi mount edilemedi. Panel: ${config.panelId ?? "layers"}`,
+      );
+      return;
+    }
+
+    const pages = this.project.pages ?? [];
+    const layersPanel = this.panelLayout.panels.find(
+      (panel) => panel.id === (config.panelId ?? "layers"),
+    );
+
+    this.pageListMount = PageListController.mount({
+      container,
+      pages,
+      currentPageId: this.state.currentPage,
+      title: layersPanel?.title ?? "Pages",
+      onSelect: (pageId) => {
+        this.renderPage(pageId);
+      },
+    });
+
+    const syncPageList = () => {
+      this.pageListMount?.update(
+        this.project.pages ?? [],
+        this.state.currentPage,
+      );
+    };
+
+    this.on("page:rendered", ({ data }) => {
+      this.pageListMount?.update(this.project.pages ?? [], data.pageId);
+    });
+    this.on("page:created", syncPageList);
+    this.on("page:deleted", syncPageList);
+    this.on("page:updated", syncPageList);
+
+    if (config.autoRenderFirstPage && pages.length > 0 && !this.state.currentPage) {
+      this.renderPage(pages[0].id);
+    }
+  }
+
   private initializePanelLayout(config: EditorConfig): EditorPanelLayout {
     if (config.panels) {
       return PanelControllers.fromConfig(config.panels);
@@ -1464,7 +1924,11 @@ export class Editor {
     this.updateState({ panels: this.panelState });
   }
 
-  private withDefaults(config: EditorConfig): Required<Omit<EditorConfig, "panels">> & Pick<EditorConfig, "panels"> {
+  private withDefaults(
+    config: EditorConfig,
+  ): Required<
+    Omit<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction">
+  > & Pick<EditorConfig, "panels" | "pageList" | "pageProperties" | "onPanelToolbarAction"> {
     return {
       container: config.container || 'body',
       project: config.project || ProjectControllers.create(
@@ -1478,6 +1942,9 @@ export class Editor {
       enableValidation: config.enableValidation ?? true,
       enableFactory: config.enableFactory ?? true,
       panels: config.panels,
+      pageList: config.pageList,
+      pageProperties: config.pageProperties,
+      onPanelToolbarAction: config.onPanelToolbarAction,
     };
   }
 
