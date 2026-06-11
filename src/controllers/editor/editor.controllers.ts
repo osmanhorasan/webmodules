@@ -31,34 +31,32 @@ import { ComponentBuilder, ComponentControllers } from "../component/component.c
 import { RenderControllers } from "../render/render.controllers";
 import { HTMLElementBuilder } from "../html/html_element.controllers";
 import { PageBuilder } from "../page/page.controllers";
+import type { EditorConfig, EditorState } from "../../modules/editor/editor.types";
+import {
+  DEFAULT_EDITOR_PANEL_LAYOUT,
+  type EditorPanel,
+  type EditorPanelInput,
+  type EditorPanelLayout,
+  type EditorPanelState,
+  type PanelZone,
+} from "../../modules/panel/index";
+import { PanelControllers } from "../panel/panel.controllers";
+import {
+  EDITOR_ROOT_CLASS,
+  PanelShell,
+  resolvePanelSelector,
+} from "../panel/panel.shell";
 
-
-export interface EditorConfig {
-  readonly container?: HTMLElement | string;
-  readonly project?: ProjectSchema;
-  readonly enableHistory?: boolean;
-  readonly enableDragDrop?: boolean;
-  readonly autoSave?: boolean;
-  readonly autoSaveInterval?: number;
-  readonly apiBaseUrl?: string;
-  readonly enableValidation?: boolean;
-  readonly enableFactory?: boolean;
-}
-
-export interface EditorState {
-  readonly currentPage?: ID;
-  readonly selectedElement?: ID;
-  readonly isDirty: boolean;
-  readonly lastSaved?: Timestamp;
-}
+export type { EditorConfig, EditorState } from "../../modules/editor/editor.types";
 
 export class Editor {
   private readonly eventEmitter = new EventEmitter();
-  private readonly config: Required<EditorConfig>;
+  private readonly config: Required<Omit<EditorConfig, "panels">> & Pick<EditorConfig, "panels">;
   private readonly factoryRegistry = new FactoryRegistry();
   private project: ProjectSchema;
   private state: EditorState = { isDirty: false };
-  private container: HTMLElement;
+  private rootContainer: HTMLElement;
+  private canvasContainer!: HTMLElement;
   private autoSaveTimer?: number;
   private history: ProjectSchema[] = [];
   private historyIndex = -1;
@@ -71,11 +69,19 @@ export class Editor {
     isValidDrop: false,
   };
   private dropZones: Map<ID, DropZone> = new Map();
+  private panelLayout: EditorPanelLayout;
+  private panelState: EditorPanelState;
+  private autoMounted: HTMLElement[] = [];
+  private addedRootClass = false;
 
   constructor(config: EditorConfig = {}) {
     this.config = this.withDefaults(config);
     this.project = this.cloneProject(this.config.project);
-    this.container = this.resolveContainer(this.config.container);
+    this.rootContainer = this.resolveContainer(this.config.container);
+    this.panelLayout = this.initializePanelLayout(config);
+    this.mountPanelShell();
+    this.panelState = PanelControllers.createState(this.panelLayout);
+    this.state = { isDirty: false, panels: this.panelState };
 
     if (this.config.autoSave) {
       this.startAutoSave();
@@ -100,6 +106,31 @@ export class Editor {
    */
   getState(): Readonly<EditorState> {
     return { ...this.state };
+  }
+
+  /**
+   * Editörün ana kapsayıcısını döndürür (root shell)
+   */
+  getContainer(): HTMLElement {
+    return this.rootContainer;
+  }
+
+  /**
+   * Canvas panelinin render hedefini döndürür
+   */
+  getCanvasContainer(): HTMLElement {
+    return this.canvasContainer;
+  }
+
+  /**
+   * Belirtilen panelin DOM kapsayıcısını döndürür
+   */
+  getPanelContainer(panelId: ID): HTMLElement | undefined {
+    const panel = this.panelLayout.panels.find((p) => p.id === panelId);
+    if (!panel?.container) return undefined;
+    return typeof panel.container === "string"
+      ? undefined
+      : panel.container;
   }
 
   /**
@@ -198,7 +229,9 @@ export class Editor {
    */
   renderPage(pageId: ID, target?: HTMLElement | string): HTMLElement | null {
     const page = this.getPageOrThrow(pageId);
-    const renderTarget = this.resolveContainer(target || this.container);
+    const renderTarget = target
+      ? this.resolveContainer(target)
+      : this.canvasContainer;
 
     renderTarget.innerHTML = '';
 
@@ -226,7 +259,7 @@ export class Editor {
     this.updatePage(targetPageId, { content: updatedContent });
 
     if (this.state.currentPage === targetPageId) {
-      JsonConverter.render(element, this.container);
+      JsonConverter.render(element, this.canvasContainer);
     }
 
     this.emit('element:created', { element, pageId: targetPageId });
@@ -579,6 +612,93 @@ export class Editor {
   }
 
   // ============================================
+  // Panel Yönetimi
+  // ============================================
+
+  getPanelLayout(): Readonly<EditorPanelLayout> {
+    return {
+      ...this.panelLayout,
+      panels: [...this.panelLayout.panels],
+      zones: { ...this.panelLayout.zones },
+    };
+  }
+
+  getPanelState(): Readonly<EditorPanelState> {
+    return {
+      ...this.panelState,
+      activePanelByZone: { ...this.panelState.activePanelByZone },
+      panels: { ...this.panelState.panels },
+    };
+  }
+
+  getPanels(): readonly EditorPanel[] {
+    return [...this.panelLayout.panels];
+  }
+
+  addPanel(input: EditorPanelInput): void {
+    this.panelLayout = PanelControllers.addPanel(this.panelLayout, input);
+    this.syncPanelStateFromLayout();
+    const panel = this.panelLayout.panels.find((p) => p.id === input.id);
+    this.emit('panel:created', { panel, input });
+  }
+
+  updatePanel(panelId: ID, patch: Partial<EditorPanelInput>): void {
+    this.panelLayout = PanelControllers.updatePanel(
+      this.panelLayout,
+      panelId,
+      patch,
+    );
+    this.syncPanelStateFromLayout();
+    const panel = this.panelLayout.panels.find((p) => p.id === panelId);
+    this.emit('panel:updated', { panelId, panel, patch });
+  }
+
+  removePanel(panelId: ID): void {
+    this.panelLayout = PanelControllers.removePanel(this.panelLayout, panelId);
+    this.syncPanelStateFromLayout();
+    this.emit('panel:deleted', { panelId });
+  }
+
+  togglePanel(panelId: ID): void {
+    this.panelState = PanelControllers.togglePanel(this.panelState, panelId);
+    this.updateState({ panels: this.panelState });
+    this.emit('panel:visibility:changed', {
+      panelId,
+      visible: this.panelState.panels[panelId]?.visible,
+    });
+  }
+
+  setPanelVisible(panelId: ID, visible: boolean): void {
+    this.panelState = PanelControllers.setPanelVisible(
+      this.panelState,
+      panelId,
+      visible,
+    );
+    this.updateState({ panels: this.panelState });
+    this.emit('panel:visibility:changed', { panelId, visible });
+  }
+
+  resizePanel(panelId: ID, size: number): void {
+    this.panelState = PanelControllers.resizePanel(
+      this.panelState,
+      panelId,
+      size,
+    );
+    this.updateState({ panels: this.panelState });
+    this.emit('panel:size:changed', { panelId, size });
+  }
+
+  setActivePanel(zone: PanelZone, panelId: ID): void {
+    this.panelState = PanelControllers.setActivePanel(
+      this.panelState,
+      zone,
+      panelId,
+    );
+    this.updateState({ panels: this.panelState });
+    this.emit('panel:active:changed', { zone, panelId });
+  }
+
+  // ============================================
   // Theme Yönetimi
   // ============================================
 
@@ -617,7 +737,7 @@ export class Editor {
       throw new Error(`Theme bulunamadı: ${targetThemeId}`);
     }
 
-    const root = this.container.ownerDocument.documentElement;
+    const root = this.rootContainer.ownerDocument.documentElement;
     if (theme.colors) {
       Object.entries(theme.colors).forEach(([key, value]) => {
         if (value) {
@@ -725,7 +845,9 @@ export class Editor {
    */
   renderNavigation(navigationId: ID, target?: HTMLElement | string): HTMLElement | null {
     const navigation = this.getNavigationOrThrow(navigationId);
-    const renderTarget = this.resolveContainer(target || this.container);
+    const renderTarget = target
+      ? this.resolveContainer(target)
+      : this.canvasContainer;
     const navElement = this.createNavigationElement(navigation);
     const rendered = JsonConverter.render(navElement, renderTarget);
 
@@ -1257,6 +1379,12 @@ export class Editor {
       dropZoneId: null,
       isValidDrop: false,
     };
+    PanelShell.unmount(this.autoMounted);
+    this.autoMounted = [];
+    if (this.addedRootClass) {
+      this.rootContainer.classList.remove(EDITOR_ROOT_CLASS);
+      this.addedRootClass = false;
+    }
     this.emit('editor:destroyed', {});
   }
 
@@ -1264,7 +1392,79 @@ export class Editor {
   // Yardımcılar
   // ============================================
 
-  private withDefaults(config: EditorConfig): Required<EditorConfig> {
+  private mountPanelShell(): void {
+    const shell = PanelShell.mount(
+      this.rootContainer,
+      this.panelLayout,
+      (target, scope) => this.resolvePanelContainer(target, scope),
+    );
+
+    this.autoMounted = [...shell.autoMounted];
+    this.addedRootClass = this.rootContainer.classList.contains(EDITOR_ROOT_CLASS);
+    this.panelLayout = this.applyPanelContainersToLayout(shell.containers);
+
+    const canvasPanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "canvas",
+    );
+    if (!canvasPanel?.container || typeof canvasPanel.container === "string") {
+      throw new Error("Canvas panel container çözümlenemedi");
+    }
+    this.canvasContainer = canvasPanel.container;
+  }
+
+  private applyPanelContainersToLayout(
+    containers: Readonly<Record<ID, HTMLElement>>,
+  ): EditorPanelLayout {
+    const panels = this.panelLayout.panels.map((panel) => ({
+      ...panel,
+      container: containers[panel.id] ?? panel.container,
+    }));
+
+    return { ...this.panelLayout, panels };
+  }
+
+  private initializePanelLayout(config: EditorConfig): EditorPanelLayout {
+    if (config.panels) {
+      return PanelControllers.fromConfig(config.panels);
+    }
+
+    return {
+      ...DEFAULT_EDITOR_PANEL_LAYOUT,
+      panels: [...DEFAULT_EDITOR_PANEL_LAYOUT.panels],
+      zones: { ...DEFAULT_EDITOR_PANEL_LAYOUT.zones },
+    };
+  }
+
+  private resolvePanelContainer(
+    target: HTMLElement | string,
+    scope: HTMLElement,
+  ): HTMLElement {
+    return resolvePanelSelector(scope, target);
+  }
+
+  private syncPanelStateFromLayout(): void {
+    const fresh = PanelControllers.createState(this.panelLayout);
+    const mergedPanels = { ...fresh.panels };
+
+    for (const panel of this.panelLayout.panels) {
+      const existing = this.panelState.panels[panel.id];
+      if (existing) {
+        mergedPanels[panel.id] = existing;
+      }
+    }
+
+    this.panelState = {
+      layoutId: this.panelLayout.id,
+      activePanelByZone: {
+        ...fresh.activePanelByZone,
+        ...this.panelState.activePanelByZone,
+      },
+      panels: mergedPanels,
+    };
+    this.updateState({ panels: this.panelState });
+  }
+
+  private withDefaults(config: EditorConfig): Required<Omit<EditorConfig, "panels">> & Pick<EditorConfig, "panels"> {
     return {
       container: config.container || 'body',
       project: config.project || ProjectControllers.create(
@@ -1277,6 +1477,7 @@ export class Editor {
       apiBaseUrl: config.apiBaseUrl || '',
       enableValidation: config.enableValidation ?? true,
       enableFactory: config.enableFactory ?? true,
+      panels: config.panels,
     };
   }
 

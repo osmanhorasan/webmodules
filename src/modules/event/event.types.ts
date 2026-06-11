@@ -27,7 +27,9 @@ export type EventType =
   | "project:updated" | "project:metadata:updated" | "project:imported" | "project:saved" | "project:autosaved" | "project:validated"
   | "editor:initialized" | "editor:destroyed"
   | "history:undo" | "history:redo" | "history:cleared"
-  | "factory:registered" | "factory:created";
+  | "factory:registered" | "factory:created"
+  | "panel:created" | "panel:updated" | "panel:deleted"
+  | "panel:visibility:changed" | "panel:size:changed" | "panel:active:changed";
 
 export interface EventPayload<T = any> {
   readonly type: EventType;
