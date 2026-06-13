@@ -64,13 +64,13 @@ const CANVAS_RESIZE_CSS = `
 .${CANVAS_RESIZE_BOX_CLASS} {
   position: absolute;
   box-sizing: border-box;
-  border: 1px dashed var(--color-primary, #2563eb);
+  border: 1px dashed var(--wm-color-primary);
   pointer-events: none;
 }
 .${CANVAS_RESIZE_HANDLE_CLASS} {
   position: absolute;
-  background: var(--color-background, #fff);
-  border: 2px solid var(--color-primary, #2563eb);
+  background: var(--wm-color-bg);
+  border: 2px solid var(--wm-color-primary);
   border-radius: 3px;
   pointer-events: auto;
   box-sizing: border-box;

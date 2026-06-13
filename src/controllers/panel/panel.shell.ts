@@ -41,8 +41,8 @@ const DEFAULT_SHELL_CSS = `
   max-height: 100vh;
   min-height: 0;
   overflow: hidden;
-  background: var(--color-surface, #f5f5f5);
-  color: var(--color-text, #222);
+  background: var(--wm-color-surface);
+  color: var(--wm-color-text);
   box-sizing: border-box;
 }
 .${EDITOR_ZONE_CLASS} {
@@ -60,25 +60,25 @@ const DEFAULT_SHELL_CSS = `
 .${EDITOR_ZONE_CLASS}-left {
   width: var(--wm-zone-left-size, 280px);
   flex-shrink: 0;
-  border-right: 1px solid var(--color-border, #ddd);
-  background: var(--color-surface, #fafafa);
+  border-right: 1px solid var(--wm-color-border);
+  background: var(--wm-color-surface);
 }
 .${EDITOR_ZONE_CLASS}-right {
   width: var(--wm-zone-right-size, 320px);
   flex-shrink: 0;
-  border-left: 1px solid var(--color-border, #ddd);
-  background: var(--color-surface, #fafafa);
+  border-left: 1px solid var(--wm-color-border);
+  background: var(--wm-color-surface);
 }
 .${EDITOR_ZONE_CLASS}-top,
 .${EDITOR_ZONE_CLASS}-bottom {
   width: 100%;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--color-border, #ddd);
-  background: var(--color-surface, #fafafa);
+  border-bottom: 1px solid var(--wm-color-border);
+  background: var(--wm-color-surface);
 }
 .${EDITOR_ZONE_CLASS}-bottom {
   border-bottom: none;
-  border-top: 1px solid var(--color-border, #ddd);
+  border-top: 1px solid var(--wm-color-border);
 }
 .${EDITOR_ZONE_CLASS}-center {
   display: flex;
@@ -88,7 +88,7 @@ const DEFAULT_SHELL_CSS = `
   min-height: 0;
   max-height: 100%;
   overflow: hidden;
-  background: var(--color-background, #fff);
+  background: var(--wm-color-bg);
 }
 .${EDITOR_PANEL_CLASS} {
   display: flex;
@@ -96,7 +96,7 @@ const DEFAULT_SHELL_CSS = `
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  border-bottom: 1px solid var(--wm-color-border);
   box-sizing: border-box;
 }
 .${EDITOR_ZONE_CLASS}-left .${EDITOR_PANEL_CLASS}:last-child,
@@ -108,20 +108,21 @@ const DEFAULT_SHELL_CSS = `
   min-height: 0;
   overflow: auto;
   border-bottom: none;
-  padding:10px;
+  padding: var(--wm-gap-md, var(--space-md, 16px));
 }
 .${EDITOR_PANEL_HEADER_CLASS} {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-textMuted, #555);
-  background: var(--color-surface, #fafafa);
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  gap: var(--wm-gap-sm, var(--space-sm, 8px));
+  padding: var(--wm-gap-sm, var(--space-sm, 8px)) var(--wm-gap-md, var(--space-md, 16px));
+  font-family: var(--wm-font-heading);
+  font-size: var(--wm-font-size-sm);
+  font-weight: var(--wm-font-weight-bold, var(--font-fontWeightBold, 600));
+  color: var(--wm-color-text-muted);
+  background: var(--wm-color-surface);
+  border-bottom: 1px solid var(--wm-color-border);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -135,11 +136,11 @@ const DEFAULT_SHELL_CSS = `
 .${EDITOR_PANEL_TOOLBAR_CLASS} {
   display: flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--wm-gap-xs, var(--space-xs, 4px));
   flex-shrink: 0;
 }
 .${EDITOR_PANEL_BODY_CLASS} {
-  padding: 0.75rem;
+  padding: var(--wm-gap-md, var(--space-md, 16px));
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -168,22 +169,22 @@ const DEFAULT_SHELL_CSS = `
   display: block;
   min-height: 2rem;
   min-width: 2rem;
-  padding: 0.375rem;
-  margin: 0.25rem 0;
-  border: 1px dashed color-mix(in srgb, var(--color-border, #94a3b8) 55%, var(--color-textMuted, #64748b) 45%);
-  border-radius: var(--radius-sm, 4px);
+  padding: var(--wm-gap-xs, var(--space-xs, 4px));
+  margin: var(--wm-gap-xs, var(--space-xs, 4px)) 0;
+  border: 1px dashed color-mix(in srgb, var(--wm-color-border) 55%, var(--wm-color-text-muted) 45%);
+  border-radius: var(--wm-radius-sm, var(--wm-radius-sm));
   box-sizing: border-box;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--wm-motion-fast, 120ms ease);
 }
 .wm-editor-block:hover {
-  border-color: color-mix(in srgb, var(--color-primary, #6366f1) 55%, var(--color-border, #94a3b8) 45%);
+  border-color: color-mix(in srgb, var(--wm-color-primary) 55%, var(--wm-color-border) 45%);
 }
 .wm-editor-block:is(input, textarea, button, img, video, a) {
   width: auto;
   max-width: 100%;
 }
 .wm-block-just-added {
-  outline: 2px solid var(--color-primary, #333);
+  outline: 2px solid var(--wm-color-primary);
   outline-offset: 2px;
 }
 `;

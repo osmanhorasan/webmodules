@@ -56,6 +56,41 @@ export function resolveAssetUrl(asset: Asset): string | undefined {
   return asset.url ?? asset.path;
 }
 
+export function createElementFromAsset(asset: Asset): HTMLElementTypes {
+  const url = resolveAssetUrl(asset) ?? "";
+  const alt = asset.metadata?.alt ?? asset.name;
+  const baseAttrs = { "data-asset-id": asset.id };
+
+  switch (asset.type) {
+    case "image":
+    case "icon":
+      return {
+        tag: "img",
+        attributes: { ...baseAttrs, src: url, alt },
+        children: [],
+      };
+    case "video":
+      return {
+        tag: "video",
+        attributes: { ...baseAttrs, src: url, controls: true },
+        children: [],
+      };
+    case "audio":
+      return {
+        tag: "audio",
+        attributes: { ...baseAttrs, src: url, controls: true },
+        children: [],
+      };
+    default:
+      return {
+        tag: "a",
+        content: asset.name,
+        attributes: { ...baseAttrs, href: url || "#" },
+        children: [],
+      };
+  }
+}
+
 export function getMediaAttributeForTag(tag: string): string {
   return "src";
 }

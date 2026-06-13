@@ -20,14 +20,14 @@ export const DRAGDROP_DOM_STYLES_ID = "wm-dragdrop-dom-styles" as const;
 
 const DRAGDROP_DOM_CSS = `
 .${CANVAS_DROP_ACTIVE_CLASS} {
-  outline: 2px dashed var(--color-primary, #6366f1);
+  outline: 2px dashed var(--wm-color-primary);
   outline-offset: -4px;
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 8%, transparent);
+  background: color-mix(in srgb, var(--wm-color-primary) 8%, transparent);
 }
 .${CANVAS_NESTED_DROP_CLASS} {
-  outline: 2px solid var(--color-primary, #6366f1);
+  outline: 2px solid var(--wm-color-primary);
   outline-offset: -2px;
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 6%, transparent);
+  background: color-mix(in srgb, var(--wm-color-primary) 6%, transparent);
 }
 `;
 

@@ -39,7 +39,7 @@ const CSS = `
   justify-content: center;
   align-items: flex-start;
   padding: 1rem;
-  background: color-mix(in srgb, var(--color-surface, #f0f0f0) 80%, var(--color-border, #ddd) 20%);
+  background: color-mix(in srgb, var(--wm-color-surface) 80%, var(--wm-color-border) 20%);
   box-sizing: border-box;
 }
 .${CANVAS_VIEWPORT_FRAME_CLASS} {
@@ -47,10 +47,10 @@ const CSS = `
   width: 100%;
   max-width: 100%;
   min-height: 12rem;
-  background: var(--color-background, #fff);
-  border: 1px solid var(--color-border, #ddd);
+  background: var(--wm-color-bg);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
-  box-shadow: 0 4px 24px color-mix(in srgb, var(--color-text, #000) 8%, transparent);
+  box-shadow: 0 4px 24px color-mix(in srgb, var(--wm-color-text) 8%, transparent);
   transition: width 0.2s ease, max-width 0.2s ease;
   box-sizing: border-box;
   flex-shrink: 0;

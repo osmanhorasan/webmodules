@@ -27,72 +27,86 @@ const ELEMENT_PROPERTIES_CSS = `
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size);
+  line-height: var(--wm-line-height);
 }
 .${ELEMENT_PROPERTIES_HEADER_CLASS} {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid var(--color-border, #eee);
+  gap: var(--wm-gap-sm, 8px);
+  padding: var(--wm-gap-md, 14px) var(--wm-gap-md, 16px);
+  border-bottom: 1px solid var(--wm-color-border);
   flex-shrink: 0;
 }
 .wm-element-properties-title {
   margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--color-text, #222);
+  font-family: var(--wm-font-heading);
+  font-size: var(--wm-font-size-sm, 13px);
+  font-weight: var(--wm-font-weight-bold);
+  color: var(--wm-color-text);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  line-height: 1.3;
 }
 .wm-element-properties-subtitle {
-  margin: 0.125rem 0 0;
-  font-size: 0.6875rem;
-  color: var(--color-textMuted, #888);
-  font-family: ui-monospace, monospace;
+  margin: var(--wm-gap-xs, 4px) 0 0;
+  font-size: var(--wm-font-size-sm, 11px);
+  color: var(--wm-color-text-muted);
+  font-family: var(--wm-font-body);
+  line-height: 1.35;
+  word-break: break-all;
 }
 .${ELEMENT_PROPERTIES_ACTIONS_CLASS} {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--wm-gap-sm, 8px);
+  flex-shrink: 0;
 }
 .wm-element-delete-btn {
-  border: 1px solid color-mix(in srgb, var(--color-error, #dc2626) 35%, transparent);
-  background: color-mix(in srgb, var(--color-error, #dc2626) 8%, var(--color-background, #fff));
-  color: var(--color-error, #b33);
-  border-radius: 5px;
-  padding: 0.3125rem 0.625rem;
-  font-size: 0.75rem;
-  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--wm-color-error) 35%, transparent);
+  background: color-mix(in srgb, var(--wm-color-error) 8%, var(--wm-color-bg));
+  color: var(--wm-color-error);
+  border-radius: var(--wm-radius-sm, 4px);
+  padding: var(--wm-gap-xs, 5px) var(--wm-gap-sm, 10px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  font-weight: var(--wm-font-weight-bold);
+  line-height: var(--wm-line-height);
   cursor: pointer;
+  white-space: nowrap;
 }
 .wm-element-delete-btn:hover {
-  background: color-mix(in srgb, var(--color-error, #dc2626) 14%, var(--color-background, #fff));
+  background: color-mix(in srgb, var(--wm-color-error) 14%, var(--wm-color-bg));
 }
 .wm-element-promote-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border, #eee);
+  gap: var(--wm-gap-sm, 8px);
+  padding: var(--wm-gap-sm, 10px) var(--wm-gap-md, 16px);
+  border-bottom: 1px solid var(--wm-color-border);
   flex-shrink: 0;
 }
 .wm-element-promote-btn {
-  flex: 1 1 auto;
-  min-width: 7rem;
-  border: 1px solid var(--color-border, #ddd);
-  background: var(--color-background, #fff);
-  color: var(--color-text, #222);
-  border-radius: 5px;
-  padding: 0.375rem 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
+  flex: 1 1 calc(50% - var(--wm-gap-sm, 8px));
+  min-width: 0;
+  border: 1px solid var(--wm-color-border);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
+  border-radius: var(--wm-radius-sm, 4px);
+  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  font-weight: var(--wm-font-weight-bold);
+  line-height: var(--wm-line-height);
   cursor: pointer;
   text-align: center;
+  transition: border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease);
 }
 .wm-element-promote-btn:hover {
-  border-color: var(--color-primary, #6366f1);
-  color: var(--color-primary, #6366f1);
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 6%, var(--color-background, #fff));
+  border-color: var(--wm-color-primary);
+  color: var(--wm-color-primary);
+  background: color-mix(in srgb, var(--wm-color-primary) 6%, var(--wm-color-bg));
 }
 .wm-element-properties-body {
   flex: 1 1 0;

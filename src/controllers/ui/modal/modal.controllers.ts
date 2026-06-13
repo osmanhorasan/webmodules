@@ -24,14 +24,16 @@ const MODAL_CSS = `
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
-  color: var(--color-text, #111);
-  font-family: var(--font-fontFamily, Inter, system-ui, -apple-system, sans-serif);
+  padding: var(--wm-gap-md, 16px);
+  color: var(--wm-color-text);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size);
+  line-height: var(--wm-line-height);
 }
 .${MODAL_OVERLAY_CLASS} {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--color-text, #0f172a) 50%, transparent);
+  background: color-mix(in srgb, var(--wm-color-text) 50%, transparent);
 }
 .${MODAL_DIALOG_CLASS} {
   position: relative;
@@ -39,33 +41,34 @@ const MODAL_CSS = `
   width: min(100%, 28rem);
   max-height: min(90vh, 40rem);
   overflow: auto;
-  background: var(--color-background, #fff);
-  border: 1px solid var(--color-border, #e2e8f0);
-  border-radius: var(--radius-md, 10px);
-  box-shadow: var(--shadow-lg, 0 20px 50px rgba(15, 23, 42, 0.2));
+  background: var(--wm-color-bg);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-md, 8px);
+  box-shadow: var(--wm-shadow-lg);
   display: flex;
   flex-direction: column;
 }
 .wm-modal-header {
-  padding: 1rem 1.25rem 0.5rem;
-  border-bottom: 1px solid var(--color-border, #e2e8f0);
+  padding: var(--wm-gap-md, 16px) var(--wm-gap-lg, 20px) var(--wm-gap-sm, 8px);
+  border-bottom: 1px solid var(--wm-color-border);
 }
 .wm-modal-title {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--color-text, #111);
+  font-family: var(--wm-font-heading);
+  font-size: var(--wm-font-size-lg, 18px);
+  font-weight: var(--wm-font-weight-bold);
+  color: var(--wm-color-text);
 }
 .wm-modal-description {
-  margin: 0.375rem 0 0;
-  font-size: 0.875rem;
-  color: var(--color-textMuted, #666);
+  margin: var(--wm-gap-sm, 8px) 0 0;
+  font-size: var(--wm-font-size-sm, 14px);
+  color: var(--wm-color-text-muted);
 }
 .wm-modal-body {
-  padding: 0.75rem 1.25rem 1rem;
+  padding: var(--wm-gap-md, 14px) var(--wm-gap-lg, 20px) var(--wm-gap-md, 16px);
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: var(--wm-gap-md, 14px);
 }
 .wm-modal-field {
   display: flex;
@@ -73,37 +76,40 @@ const MODAL_CSS = `
   gap: 0.375rem;
 }
 .wm-modal-label {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--color-textMuted, #333);
+  font-size: var(--wm-font-size-sm, 13px);
+  font-weight: var(--wm-font-weight-bold);
+  color: var(--wm-color-text-muted);
 }
 .wm-modal-hint {
-  font-size: 0.75rem;
-  color: var(--color-textMuted, #888);
+  font-size: var(--wm-font-size-sm, 12px);
+  color: var(--wm-color-text-muted);
 }
 .wm-modal-input,
 .wm-modal-textarea,
 .wm-modal-select {
   width: 100%;
-  border: 1px solid var(--color-border, #d0d0d0);
-  border-radius: var(--radius-sm, 6px);
-  padding: 0.5rem 0.625rem;
-  font: inherit;
-  color: var(--color-text, #111);
-  background: var(--color-background, #fff);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm, 4px);
+  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
+  color: var(--wm-color-text);
+  background: var(--wm-color-bg);
   box-sizing: border-box;
+  transition: border-color var(--wm-motion-fast, 120ms ease), box-shadow var(--wm-motion-fast, 120ms ease);
 }
 .wm-modal-input:focus,
 .wm-modal-textarea:focus,
 .wm-modal-select:focus {
   outline: none;
-  border-color: var(--color-primary, #6366f1);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #6366f1) 18%, transparent);
+  border-color: var(--wm-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
 }
 .wm-modal-input[readonly],
 .wm-modal-textarea[readonly] {
-  background: var(--color-surface, #f5f5f5);
-  color: var(--color-textMuted, #666);
+  background: var(--wm-color-surface);
+  color: var(--wm-color-text-muted);
 }
 .wm-modal-textarea {
   min-height: 5rem;
@@ -113,52 +119,54 @@ const MODAL_CSS = `
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--color-text, #333);
+  color: var(--wm-color-text);
 }
 .wm-modal-checkbox-row input {
   width: 1rem;
   height: 1rem;
 }
 .wm-modal-error {
-  font-size: 0.75rem;
-  color: var(--color-error, #b42318);
+  font-size: var(--wm-font-size-sm, 12px);
+  color: var(--wm-color-error);
 }
 .wm-modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0 1.25rem 1.25rem;
+  gap: var(--wm-gap-sm, 8px);
+  padding: 0 var(--wm-gap-lg, 20px) var(--wm-gap-lg, 20px);
 }
 .wm-modal-btn {
-  border: 1px solid var(--color-border, #d0d0d0);
-  border-radius: var(--radius-sm, 6px);
-  padding: 0.5rem 0.875rem;
-  font: inherit;
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm, 4px);
+  padding: var(--wm-gap-sm, 8px) var(--wm-gap-md, 14px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
   cursor: pointer;
-  background: var(--color-background, #fff);
-  color: var(--color-text, #222);
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
+  transition: background var(--wm-motion-fast, 120ms ease), border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease);
 }
 .wm-modal-btn:hover {
-  background: var(--color-surface, #f5f5f5);
+  background: var(--wm-color-surface);
 }
 .wm-modal-btn-primary {
-  background: var(--color-primary, #222);
-  border-color: var(--color-primary, #222);
-  color: var(--color-background, #fff);
+  background: var(--wm-color-primary);
+  border-color: var(--wm-color-primary);
+  color: var(--wm-color-bg);
 }
 .wm-modal-btn-primary:hover {
-  background: color-mix(in srgb, var(--color-primary, #222) 85%, #000 15%);
-  border-color: color-mix(in srgb, var(--color-primary, #222) 85%, #000 15%);
+  background: color-mix(in srgb, var(--wm-color-primary) 85%, #000 15%);
+  border-color: color-mix(in srgb, var(--wm-color-primary) 85%, #000 15%);
 }
 .wm-modal-btn-danger {
-  background: var(--color-error, #b42318);
-  border-color: var(--color-error, #b42318);
-  color: var(--color-background, #fff);
+  background: var(--wm-color-error);
+  border-color: var(--wm-color-error);
+  color: var(--wm-color-bg);
 }
 .wm-modal-btn-danger:hover {
-  background: color-mix(in srgb, var(--color-error, #b42318) 85%, #000 15%);
-  border-color: color-mix(in srgb, var(--color-error, #b42318) 85%, #000 15%);
+  background: color-mix(in srgb, var(--wm-color-error) 85%, #000 15%);
+  border-color: color-mix(in srgb, var(--wm-color-error) 85%, #000 15%);
 }
 `;
 

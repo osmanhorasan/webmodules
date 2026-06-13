@@ -35,12 +35,16 @@ const BLOCKS_CSS = `
   overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text);
 }
 .${BLOCKS_LIST_CLASS} {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
+  gap: var(--wm-gap-md, 16px);
+  padding: var(--wm-gap-md, 16px);
+  box-sizing: border-box;
 }
 .${BLOCKS_SECTION_CLASS} {
   display: flex;
@@ -49,12 +53,12 @@ const BLOCKS_CSS = `
 }
 .wm-blocks-section-title {
   margin: 0;
-  font-size: 0.6875rem;
+  font-size: var(--wm-font-size-sm);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--color-textMuted, #888);
-  border-bottom: 1px solid var(--color-border, #eee);
+  color: var(--wm-color-text-muted);
+  border-bottom: 1px solid var(--wm-color-border);
   padding-bottom: 0.375rem;
 }
 .wm-blocks-section-items {
@@ -68,19 +72,21 @@ const BLOCKS_CSS = `
   gap: 0.5rem;
   width: 100%;
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border, #ddd);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
-  background: var(--color-background, #fff);
-  color: var(--color-text, #222);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
   cursor: grab;
   text-align: left;
-  font: inherit;
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
   box-sizing: border-box;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .${BLOCKS_ITEM_CLASS}:hover {
-  border-color: color-mix(in srgb, var(--color-primary, #6366f1) 45%, var(--color-border, #ddd));
-  background: color-mix(in srgb, var(--color-surface, #f5f5f5) 85%, var(--color-primary, #6366f1) 15%);
+  border-color: color-mix(in srgb, var(--wm-color-primary) 45%, var(--wm-color-border));
+  background: color-mix(in srgb, var(--wm-color-surface) 85%, var(--wm-color-primary) 15%);
 }
 .${BLOCKS_ITEM_CLASS}:active {
   cursor: grabbing;
@@ -92,26 +98,26 @@ const BLOCKS_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
+  font-size: var(--wm-font-size-sm);
   font-weight: 700;
-  color: var(--color-primary, #6366f1);
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 12%, var(--color-surface, #eee));
+  color: var(--wm-color-primary);
+  background: color-mix(in srgb, var(--wm-color-primary) 12%, var(--wm-color-surface));
   border-radius: 4px;
 }
 .wm-block-label {
   flex: 1;
   min-width: 0;
-  font-size: 0.8125rem;
+  font-size: var(--wm-font-size-sm);
   font-weight: 500;
-  color: var(--color-text, #222);
+  color: var(--wm-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wm-blocks-empty {
   padding: 1.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: var(--color-textMuted, #888);
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text-muted);
   text-align: center;
 }
 `;

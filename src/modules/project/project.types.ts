@@ -17,7 +17,7 @@ import type { Theme } from "../theme/index";
 import type { Asset } from "../asset/index";
 import type { Component } from "../component/index";
 import type { Layout } from "../layout/index";
-import type { Page } from "../page/index";
+import type { Page, PageFolder } from "../page/index";
 import type { Route } from "../route/index";
 import type { Navigation } from "../navigation/index";
 import type { ProjectAPI } from "../api/index";
@@ -60,6 +60,10 @@ export interface ProjectSchema {
   readonly components?: readonly Component[];
   readonly layouts?: readonly Layout[];
   readonly pages?: readonly Page[];
+  /** Kök seviye sayfa/klasör sırası */
+  readonly pageTreeOrder?: readonly ID[];
+  /** Sayfa klasörleri */
+  readonly pageFolders?: readonly PageFolder[];
   readonly routes?: readonly Route[];
   readonly navigations?: readonly Navigation[];
   readonly api?: ProjectAPI;

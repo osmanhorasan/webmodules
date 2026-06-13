@@ -10,22 +10,41 @@ const PANEL_DEFS: Record<
   string,
   Omit<EditorPanel, "container"> & { zone: "left" | "right" | "center" | "top" }
 > = {
-  palette: { id: "palette", type: "palette", title: "Blocks", zone: "left", order: 0 },
+  palette: { id: "palette", type: "palette", title: "Bloklar", zone: "left", order: 0 },
   assets: { id: "assets", type: "assets", title: "Medya", zone: "left", order: 1 },
   layouts: { id: "layouts", type: "layouts", title: "Layout", zone: "left", order: 2 },
   components: {
     id: "components",
     type: "components",
-    title: "Components",
+    title: "Bileşenler",
     zone: "left",
     order: 3,
   },
-  layers: { id: "layers", type: "layers", title: "Pages", zone: "left", order: 4 },
-  routes: { id: "routes", type: "routes", title: "Routes", zone: "left", order: 5 },
+  layers: {
+    id: "layers",
+    type: "layers",
+    title: "Sayfalar",
+    zone: "left",
+    order: 4,
+    toolbar: {
+      actions: [
+        "add",
+        {
+          id: "folder",
+          label: "Klasör",
+          title: "Klasör oluştur",
+          icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 1.5H12.5A1.5 1.5 0 0 1 14 6v6.5A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5V4.5z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>`,
+        },
+        "edit",
+        "delete",
+      ],
+    },
+  },
+  routes: { id: "routes", type: "routes", title: "Rotalar", zone: "left", order: 5 },
   navigations: {
     id: "navigations",
     type: "navigations",
-    title: "Navigation",
+    title: "Navigasyon",
     zone: "left",
     order: 6,
   },

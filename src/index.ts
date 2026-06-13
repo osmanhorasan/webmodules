@@ -49,4 +49,6 @@ export * from "./controllers/project/index";
 export * from "./controllers/theme/index";
 export * from "./controllers/validation/index";
 export * from "./controllers/render/index";
-export * from "./controllers/editor/index"
+export * from "./modules/editor/persistence.types";
+export * from "./modules/editor/runtime-preferences.types";
+export * from "./controllers/editor/index";

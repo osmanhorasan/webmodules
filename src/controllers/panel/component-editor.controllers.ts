@@ -15,15 +15,15 @@ const CSS = `
   z-index: 55;
   display: flex;
   flex-direction: column;
-  background: var(--color-background, #fff);
-  border: 1px solid var(--color-border, #ddd);
+  background: var(--wm-color-bg);
+  border: 1px solid var(--wm-color-border);
 }
 .wm-component-editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  border-bottom: 1px solid var(--wm-color-border);
 }
 .wm-component-editor-canvas {
   flex: 1;

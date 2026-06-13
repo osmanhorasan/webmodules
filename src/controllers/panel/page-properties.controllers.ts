@@ -64,8 +64,8 @@ const PAGE_PROPERTIES_CSS = `
 }
 .${PAGE_PROPERTIES_EMPTY_CLASS} {
   padding: 1.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: var(--color-textMuted, #888);
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text-muted);
   text-align: center;
 }
 `;

@@ -10,7 +10,7 @@ export const CANVAS_ELEMENT_SELECTED_CLASS = "wm-element-selected" as const;
 
 const CANVAS_SELECTION_CSS = `
 .${CANVAS_ELEMENT_SELECTED_CLASS} {
-  outline: 2px solid var(--color-primary, #2563eb) !important;
+  outline: 2px solid var(--wm-color-primary) !important;
   outline-offset: 2px;
 }
 `;

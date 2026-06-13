@@ -31,11 +31,11 @@ const CANVAS_REORDER_CSS = `
   left: 0;
   right: 0;
   height: 3px;
-  background: var(--color-primary, #2563eb);
+  background: var(--wm-color-primary);
   border-radius: 2px;
   pointer-events: none;
   z-index: 40;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary, #2563eb) 35%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wm-color-primary) 35%, transparent);
 }
 `;
 

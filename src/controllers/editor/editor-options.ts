@@ -27,6 +27,7 @@ import type {
   ResolvedRoutesPanel,
   ResolvedTopBar,
 } from "../../modules/editor/editor.types";
+import { mergeEditorOptionsWithStoredPreferences } from "./editor-runtime-preferences.helpers";
 
 function resolvePanelMount<T extends PanelMountOptions>(
   value: boolean | T | undefined,
@@ -170,6 +171,12 @@ function resolveTopBar(
       showUndoRedo: true,
       showPreview: true,
       showSettings: true,
+      showSave: true,
+      showExport: true,
+      showImport: true,
+      showPageSelector: true,
+      showPublishToggle: true,
+      saveDownloadsJson: false,
     };
   }
   if (value.enabled === false) return null;
@@ -178,6 +185,15 @@ function resolveTopBar(
     showUndoRedo: value.showUndoRedo ?? true,
     showPreview: value.showPreview ?? true,
     showSettings: value.showSettings ?? true,
+    showSave: value.showSave ?? true,
+    showExport: value.showExport ?? true,
+    showImport: value.showImport ?? true,
+    showPageSelector: value.showPageSelector ?? true,
+    showPublishToggle: value.showPublishToggle ?? true,
+    saveDownloadsJson: value.saveDownloadsJson ?? false,
+    onSave: value.onSave,
+    onExport: value.onExport,
+    onImport: value.onImport,
   };
 }
 
@@ -236,18 +252,20 @@ function resolveUi(ui: EditorOptions["ui"]): ResolvedEditorUi {
 export function normalizeEditorOptions(
   options: EditorOptions,
 ): ResolvedEditorOptions {
+  const merged = mergeEditorOptionsWithStoredPreferences(options);
   const project =
+    merged.project ??
     options.project ??
     ProjectControllers.create(
       ProjectControllers.createMetadata("Yeni Proje", "1.0.0"),
     );
 
   return {
-    container: options.container,
+    container: merged.container,
     project: ProjectControllers.ensureTheme(
       JSON.parse(JSON.stringify(project)),
     ),
-    features: resolveFeatures(options.features),
-    ui: resolveUi(options.ui),
+    features: resolveFeatures(merged.features),
+    ui: resolveUi(merged.ui),
   };
 }

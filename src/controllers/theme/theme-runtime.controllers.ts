@@ -4,10 +4,13 @@
  */
 import type { Theme } from "../../modules/theme/index";
 import { ThemeControllers } from "./theme.controllers";
-import { EDITOR_ROOT_CLASS, EDITOR_PANEL_CANVAS_CLASS } from "../panel/panel.shell";
+import {
+  buildEditorThemeUiScopeCss,
+  THEME_SCOPE_CLASS,
+} from "./editor-theme-ui.styles";
 
 export const THEME_RUNTIME_STYLE_ID = "wm-theme-runtime-styles" as const;
-export const THEME_SCOPE_CLASS = "wm-theme-scope" as const;
+export { THEME_SCOPE_CLASS };
 
 function prefersDark(doc: Document): boolean {
   return doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
@@ -18,13 +21,7 @@ function buildScopeCss(variables: Readonly<Record<string, string>>): string {
     .map(([key, value]) => `  ${key}: ${value};`)
     .join("\n");
 
-  const selectors = [
-    `.${EDITOR_ROOT_CLASS}`,
-    `.${EDITOR_PANEL_CANVAS_CLASS}`,
-    `.${THEME_SCOPE_CLASS}`,
-  ].join(",\n");
-
-  return `${selectors} {\n${declarations}\n}`;
+  return buildEditorThemeUiScopeCss(declarations);
 }
 
 export namespace ThemeRuntimeController {
@@ -37,7 +34,8 @@ export namespace ThemeRuntimeController {
   }
 
   export function injectThemeStyleTag(doc: Document, theme: Theme): void {
-    const variables = theme.variables ?? ThemeControllers.toVariables(theme);
+    const resolved = ThemeControllers.refreshVariables(theme);
+    const variables = resolved.variables ?? ThemeControllers.toVariables(resolved);
     let style = doc.getElementById(THEME_RUNTIME_STYLE_ID);
 
     if (!style) {

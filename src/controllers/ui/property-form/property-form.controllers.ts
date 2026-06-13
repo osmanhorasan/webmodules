@@ -43,58 +43,66 @@ const PROPERTY_FORM_CSS = `
 .${PROPERTY_FORM_CLASS} {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: 0.75rem;
+  gap: var(--wm-gap-md, 16px);
+  padding: var(--wm-gap-md, 16px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size);
+  line-height: var(--wm-line-height);
+  box-sizing: border-box;
 }
 .wm-prop-section {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: var(--wm-gap-sm, 10px);
 }
 .wm-prop-section-title {
   margin: 0;
-  font-size: 0.6875rem;
-  font-weight: 700;
+  font-family: var(--wm-font-heading);
+  font-size: var(--wm-font-size-sm);
+  font-weight: var(--wm-font-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--color-textMuted, #888);
-  border-bottom: 1px solid var(--color-border, #eee);
-  padding-bottom: 0.375rem;
+  color: var(--wm-color-text-muted);
+  border-bottom: 1px solid var(--wm-color-border);
+  padding-bottom: var(--wm-gap-sm, 8px);
 }
 .wm-prop-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--wm-gap-xs, 6px);
 }
 .wm-prop-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-textMuted, #444);
+  font-size: var(--wm-font-size-sm, 12px);
+  font-weight: var(--wm-font-weight-bold);
+  color: var(--wm-color-text-muted);
+  line-height: 1.3;
 }
 .wm-prop-input,
 .wm-prop-textarea,
 .wm-prop-select {
   width: 100%;
-  border: 1px solid var(--color-border, #ddd);
-  border-radius: 5px;
-  padding: 0.4375rem 0.5rem;
-  font: inherit;
-  font-size: 0.8125rem;
-  color: var(--color-text, #222);
-  background: var(--color-background, #fff);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm, 4px);
+  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
+  color: var(--wm-color-text);
+  background: var(--wm-color-bg);
   box-sizing: border-box;
+  transition: border-color var(--wm-motion-fast, 120ms ease), box-shadow var(--wm-motion-fast, 120ms ease);
 }
 .wm-prop-input:focus,
 .wm-prop-textarea:focus,
 .wm-prop-select:focus {
   outline: none;
-  border-color: var(--color-primary, #6366f1);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #6366f1) 18%, transparent);
+  border-color: var(--wm-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
 }
 .wm-prop-input[readonly],
 .wm-prop-textarea[readonly] {
-  background: var(--color-surface, #f5f5f5);
-  color: var(--color-textMuted, #666);
+  background: var(--wm-color-surface);
+  color: var(--wm-color-text-muted);
 }
 .wm-prop-textarea {
   min-height: 4rem;
@@ -104,8 +112,10 @@ const PROPERTY_FORM_CSS = `
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.8125rem;
-  color: var(--color-text, #333);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
+  color: var(--wm-color-text);
 }
 .wm-prop-checkbox-row input {
   width: 0.9375rem;
@@ -120,8 +130,8 @@ const PROPERTY_FORM_CSS = `
   width: 2.25rem;
   height: 2rem;
   padding: 0;
-  border: 1px solid var(--color-border, #ddd);
-  border-radius: 5px;
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
   background: transparent;
   cursor: pointer;
   flex-shrink: 0;
@@ -141,27 +151,30 @@ const PROPERTY_FORM_CSS = `
 }
 .wm-prop-asset-btn {
   flex-shrink: 0;
-  border: 1px solid var(--color-border, #ddd);
-  border-radius: 5px;
-  padding: 0.4375rem 0.625rem;
-  font: inherit;
-  font-size: 0.75rem;
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  padding: var(--wm-gap-xs) var(--wm-gap-sm);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
   font-weight: 600;
-  color: var(--color-primary, #6366f1);
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 8%, var(--color-background, #fff));
+  color: var(--wm-color-primary);
+  background: color-mix(in srgb, var(--wm-color-primary) 8%, var(--wm-color-bg));
   cursor: pointer;
 }
 .wm-prop-asset-btn:hover {
-  background: color-mix(in srgb, var(--color-primary, #6366f1) 14%, var(--color-background, #fff));
+  background: color-mix(in srgb, var(--wm-color-primary) 14%, var(--wm-color-bg));
 }
 `;
 
 function ensureStyles(doc: Document): void {
-  if (doc.getElementById(PROPERTY_FORM_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = PROPERTY_FORM_STYLES_ID;
+  let style = doc.getElementById(PROPERTY_FORM_STYLES_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = PROPERTY_FORM_STYLES_ID;
+    doc.head.appendChild(style);
+  }
   style.textContent = PROPERTY_FORM_CSS;
-  doc.head.appendChild(style);
 }
 
 function getColorTextInput(control: HTMLElement): HTMLInputElement {

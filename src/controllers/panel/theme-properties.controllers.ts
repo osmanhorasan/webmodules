@@ -128,23 +128,26 @@ const GLOBAL_STYLES_CSS = `
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--color-background, #fff);
-  color: var(--color-text, #1f2937);
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size);
+  line-height: var(--wm-line-height);
 }
 .wm-gs-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--color-border, #ececf1);
+  gap: var(--wm-gap-sm, 8px);
+  padding: var(--wm-gap-md, 14px) var(--wm-gap-md, 16px);
+  border-bottom: 1px solid var(--wm-color-border);
   flex-shrink: 0;
 }
 .wm-gs-title {
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 650;
+  font-family: var(--wm-font-heading);
+  font-size: var(--wm-font-size-lg);
+  font-weight: var(--wm-font-weight-bold);
   letter-spacing: -0.01em;
 }
 .wm-gs-header-tools {
@@ -154,13 +157,14 @@ const GLOBAL_STYLES_CSS = `
 }
 .wm-gs-theme-select {
   max-width: 6.5rem;
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 0.5rem;
-  padding: 0.3125rem 0.5rem;
-  font: inherit;
-  font-size: 0.75rem;
-  background: var(--color-background, #fff);
-  color: var(--color-text, #374151);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-md, 8px);
+  padding: var(--wm-gap-xs, 5px) var(--wm-gap-sm, 8px);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
 }
 .wm-gs-icon-btn {
   display: inline-flex;
@@ -168,20 +172,20 @@ const GLOBAL_STYLES_CSS = `
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 0.5rem;
-  background: var(--color-background, #fff);
-  color: var(--color-textMuted, #6b7280);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-md, 8px);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text-muted);
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  transition: border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease), background var(--wm-motion-fast, 120ms ease);
 }
 .wm-gs-icon-btn:hover {
-  border-color: var(--color-primary, #6366f1);
-  color: var(--color-primary, #6366f1);
+  border-color: var(--wm-color-primary);
+  color: var(--wm-color-primary);
 }
 .wm-gs-icon-btn-danger:hover {
-  border-color: var(--color-error, #ef4444);
-  color: var(--color-error, #ef4444);
+  border-color: var(--wm-color-error);
+  color: var(--wm-color-error);
 }
 .wm-gs-icon-btn svg {
   width: 0.875rem;
@@ -195,7 +199,7 @@ const GLOBAL_STYLES_CSS = `
   overscroll-behavior: contain;
 }
 .wm-gs-section {
-  border-bottom: 1px solid var(--color-border, #f0f0f3);
+  border-bottom: 1px solid var(--wm-color-border);
 }
 .wm-gs-section-toggle {
   display: flex;
@@ -205,20 +209,20 @@ const GLOBAL_STYLES_CSS = `
   padding: 0.75rem 1rem;
   border: none;
   background: transparent;
-  color: var(--color-text, #111827);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  color: var(--wm-color-text);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  font-weight: var(--wm-font-weight-bold);
   cursor: pointer;
   text-align: left;
 }
 .wm-gs-section-toggle:hover {
-  background: color-mix(in srgb, var(--color-surface, #f9fafb) 80%, transparent);
+  background: color-mix(in srgb, var(--wm-color-surface) 80%, transparent);
 }
 .wm-gs-chevron {
   width: 0.875rem;
   height: 0.875rem;
-  color: var(--color-textMuted, #9ca3af);
+  color: var(--wm-color-text-muted);
   transition: transform 0.2s ease;
 }
 .wm-gs-section.is-open .wm-gs-chevron {
@@ -240,9 +244,9 @@ const GLOBAL_STYLES_CSS = `
   gap: 0.625rem;
 }
 .wm-gs-label {
-  font-size: 0.75rem;
+  font-size: var(--wm-font-size-sm);
   font-weight: 500;
-  color: var(--color-textMuted, #6b7280);
+  color: var(--wm-color-text-muted);
 }
 .wm-gs-color-wrap {
   display: flex;
@@ -254,31 +258,32 @@ const GLOBAL_STYLES_CSS = `
   width: 1.75rem;
   height: 1.75rem;
   flex-shrink: 0;
-  border: 1px solid color-mix(in srgb, var(--color-border, #d1d5db) 80%, #000 5%);
-  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--wm-color-border) 80%, #000 5%);
+  border-radius: var(--wm-radius-sm);
   padding: 0;
   cursor: pointer;
-  background: var(--color-background, #fff);
+  background: var(--wm-color-bg);
 }
 .wm-gs-input,
 .wm-gs-select {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 0.5rem;
-  padding: 0.4375rem 0.5625rem;
-  font: inherit;
-  font-size: 0.8125rem;
-  color: var(--color-text, #111827);
-  background: var(--color-background, #fff);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-md);
+  padding: var(--wm-gap-xs) var(--wm-gap-sm);
+  font-family: var(--wm-font-body);
+  font-size: var(--wm-font-size-sm);
+  line-height: var(--wm-line-height);
+  color: var(--wm-color-text);
+  background: var(--wm-color-bg);
   box-sizing: border-box;
 }
 .wm-gs-input:focus,
 .wm-gs-select:focus,
 .wm-gs-theme-select:focus {
   outline: none;
-  border-color: var(--color-primary, #6366f1);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #6366f1) 18%, transparent);
+  border-color: var(--wm-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
 }
 .wm-gs-input-unit {
   display: flex;
@@ -287,8 +292,8 @@ const GLOBAL_STYLES_CSS = `
   min-width: 0;
 }
 .wm-gs-unit {
-  font-size: 0.6875rem;
-  color: var(--color-textMuted, #9ca3af);
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text-muted);
   flex-shrink: 0;
 }
 `;
@@ -299,11 +304,13 @@ const ICON_CODE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4L2 8
 const ICON_CHEVRON = `<svg class="wm-gs-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 function ensureStyles(doc: Document): void {
-  if (doc.getElementById(THEME_PROPERTIES_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = THEME_PROPERTIES_STYLES_ID;
+  let style = doc.getElementById(THEME_PROPERTIES_STYLES_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = THEME_PROPERTIES_STYLES_ID;
+    doc.head.appendChild(style);
+  }
   style.textContent = GLOBAL_STYLES_CSS;
-  doc.head.appendChild(style);
 }
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {

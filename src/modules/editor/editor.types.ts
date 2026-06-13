@@ -69,6 +69,15 @@ export interface EditorTopBarOptions {
   readonly showUndoRedo?: boolean;
   readonly showPreview?: boolean;
   readonly showSettings?: boolean;
+  readonly showSave?: boolean;
+  readonly showExport?: boolean;
+  readonly showImport?: boolean;
+  readonly showPageSelector?: boolean;
+  readonly showPublishToggle?: boolean;
+  readonly saveDownloadsJson?: boolean;
+  readonly onSave?: (project: ProjectSchema) => void | Promise<void>;
+  readonly onExport?: (project: ProjectSchema) => void;
+  readonly onImport?: (project: ProjectSchema) => void;
 }
 
 /** Editör davranış bayrakları */
@@ -175,6 +184,12 @@ export interface ResolvedTopBar extends EditorTopBarOptions {
   readonly showUndoRedo: boolean;
   readonly showPreview: boolean;
   readonly showSettings: boolean;
+  readonly showSave: boolean;
+  readonly showExport: boolean;
+  readonly showImport: boolean;
+  readonly showPageSelector: boolean;
+  readonly showPublishToggle: boolean;
+  readonly saveDownloadsJson: boolean;
 }
 
 export interface ResolvedEditorUi {

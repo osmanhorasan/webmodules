@@ -65,6 +65,58 @@ export const PAGE_EDIT_MODAL: ModalConfig = {
   ],
 };
 
+export const PAGE_FOLDER_CREATE_MODAL: ModalConfig = {
+  id: "page-folder-create",
+  mode: "create",
+  title: "Yeni Klasör",
+  description: "Sayfaları gruplamak için bir klasör oluşturun.",
+  confirmLabel: "Oluştur",
+  cancelLabel: "İptal",
+  fields: [
+    {
+      name: "name",
+      label: "Klasör adı",
+      type: "string",
+      required: true,
+      placeholder: "About",
+    },
+  ],
+};
+
+export const PAGE_FOLDER_EDIT_MODAL: ModalConfig = {
+  id: "page-folder-edit",
+  mode: "edit",
+  title: "Klasörü Düzenle",
+  confirmLabel: "Kaydet",
+  cancelLabel: "İptal",
+  fields: [
+    {
+      name: "name",
+      label: "Klasör adı",
+      type: "string",
+      required: true,
+    },
+  ],
+};
+
+export const PAGE_FOLDER_DELETE_MODAL: ModalConfig = {
+  id: "page-folder-delete",
+  mode: "delete",
+  title: "Klasörü Sil",
+  description: "Klasör silinir; içindeki sayfalar kök listeye taşınır.",
+  confirmLabel: "Sil",
+  cancelLabel: "İptal",
+  destructive: true,
+  fields: [
+    {
+      name: "name",
+      label: "Klasör",
+      type: "string",
+      readOnly: true,
+    },
+  ],
+};
+
 export const PAGE_DELETE_MODAL: ModalConfig = {
   id: "page-delete",
   mode: "delete",

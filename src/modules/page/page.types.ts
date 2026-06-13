@@ -33,6 +33,14 @@ export interface SEOConfig {
   readonly changefreq?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
 }
 
+/** Sayfa listesinde gruplama için klasör */
+export interface PageFolder {
+  readonly id: ID;
+  readonly name: string;
+  readonly childOrder: readonly ID[];
+  readonly collapsed?: boolean;
+}
+
 export interface Page {
   readonly id: ID;
   readonly name: string;

@@ -24,7 +24,7 @@ import {
 import { findEditableElement } from "../layout/layout-element-resolution.helpers";
 import { normalizeProjectLayoutEditorIds } from "../layout/layout-editor-id.helpers";
 import { Navigation } from "../../modules/navigation/navigation.types";
-import { Page } from "../../modules/page/page.types";
+import { Page, type PageFolder } from "../../modules/page/page.types";
 import { ProjectSchema, ProjectMetadata } from "../../modules/project/project.types";
 import { RenderConfig, RenderResult } from "../../modules/render/render.types";
 import { Route } from "../../modules/route/route.types";
@@ -42,6 +42,16 @@ import { ComponentBuilder, ComponentControllers } from "../component/component.c
 import { RenderControllers } from "../render/render.controllers";
 import { HTMLElementBuilder } from "../html/html_element.controllers";
 import { PageBuilder, PageControllers } from "../page/page.controllers";
+import {
+  addFolderToTree,
+  addPageToTree,
+  movePageTreeNode,
+  removeIdFromTree,
+  resolvePageTree,
+  toggleFolderCollapsed,
+  updateFolderInTree,
+} from "../page/page-tree.helpers";
+import type { PageTreeInsertPosition } from "../page/page-tree.helpers";
 import type {
   AssetPickerOptions,
   EditorOptions,
@@ -54,6 +64,17 @@ import type {
 } from "../../modules/editor/editor.types";
 import type { ElementCategory } from "../../modules/element/index";
 import { normalizeEditorOptions } from "./editor-options";
+import {
+  LEFT_PANEL_PREFERENCE_KEYS,
+  loadEditorUiPreferences,
+  panelPreferenceKeyFromPanelId,
+  resolvePanelIdForPreference,
+  saveEditorUiPreferences,
+} from "./editor-runtime-preferences.helpers";
+import type {
+  EditorPanelPreferenceKey,
+  EditorUiPreferences,
+} from "../../modules/editor/runtime-preferences.types";
 import type {
   BlockInsertOptions,
   BlockLibrary,
@@ -70,7 +91,17 @@ import {
   type PanelZone,
 } from "../../modules/panel/index";
 import { RouteControllers } from "../route/route.controllers";
+import {
+  findRouteInTree,
+  moveRoute,
+  type RouteInsertPosition,
+} from "../route/route-tree.helpers";
 import { NavigationControllers } from "../navigation/navigation.controllers";
+import {
+  findNavigationItem,
+  moveNavigationItem,
+  type NavInsertPosition,
+} from "../navigation/nav-tree.helpers";
 import { PanelControllers } from "../panel/panel.controllers";
 import {
   PageListController,
@@ -135,6 +166,9 @@ import {
   PAGE_CREATE_MODAL,
   PAGE_DELETE_MODAL,
   PAGE_EDIT_MODAL,
+  PAGE_FOLDER_CREATE_MODAL,
+  PAGE_FOLDER_DELETE_MODAL,
+  PAGE_FOLDER_EDIT_MODAL,
   ASSET_EDIT_MODAL,
   ASSET_DELETE_MODAL,
   LAYOUT_CREATE_MODAL,
@@ -158,6 +192,7 @@ import {
   type AssetLibraryMountResult,
 } from "../panel/asset-library.controllers";
 import {
+  createElementFromAsset,
   getAssetTypesForMediaTag,
   getMediaAttributeForTag,
   resolveAssetUrl,
@@ -200,12 +235,22 @@ import {
 } from "../panel/api-endpoints.controllers";
 import { TopBarController, type TopBarMountResult } from "../panel/top-bar.controllers";
 import { ProjectSettingsController } from "../panel/project-settings.controllers";
+import { PersistenceSettingsController } from "../panel/persistence-settings.controllers";
+import { EditorUiSettingsController } from "../panel/editor-ui-settings.controllers";
+import { ZONE_RAIL_BTN_CLASS } from "../panel/panel-zone-rail.controllers";
+import {
+  loadPersistencePreferences,
+  loadProjectFromDatabase,
+  persistProject,
+  resolveInitialProject,
+  validateDatabaseConfig,
+} from "./project-persistence.helpers";
 import {
   EDITOR_ROOT_CLASS,
   PanelShell,
   resolvePanelSelector,
 } from "../panel/panel.shell";
-import { PanelZoneRail } from "../panel/panel-zone-rail.controllers";
+import { PanelZoneRail, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.controllers";
 
 export type {
   BlockManagerBlockInput,
@@ -258,6 +303,8 @@ export class Editor {
   private autoMounted: HTMLElement[] = [];
   private addedRootClass = false;
   private pageListMount?: PageListMountResult;
+  private pageCreateTargetFolderId?: ID;
+  private pageFolderCreateTargetId?: ID;
   private inspectorMount?: InspectorMountResult;
   private themeMount?: ThemePropertiesMountResult;
   private blocksMount?: BlocksMountResult;
@@ -290,10 +337,16 @@ export class Editor {
   private assetPickerClose?: () => void;
   private settingsOverlayClose?: () => void;
   private previewOverlayClose?: () => void;
+  private topBarKeyDownHandler?: (event: KeyboardEvent) => void;
+  private lastSaveError?: string;
+  private uiPreferences: EditorUiPreferences;
 
   constructor(options: EditorOptions) {
+    this.uiPreferences = loadEditorUiPreferences();
     this.options = normalizeEditorOptions(options);
-    this.project = this.prepareProject(this.options.project);
+    const initialProject =
+      resolveInitialProject(this.options.project) ?? this.options.project;
+    this.project = this.prepareProject(initialProject);
     this.rootContainer = this.resolveContainer(this.options.container);
     this.panelLayout = this.initializePanelLayout();
     this.mountPanelShell();
@@ -337,6 +390,53 @@ export class Editor {
     }
 
     this.emit('editor:initialized', { editor: this });
+    void this.tryLoadFromDatabaseIfConfigured();
+    this.syncPanelDomFromPreferences();
+  }
+
+  private async tryLoadFromDatabaseIfConfigured(): Promise<void> {
+    const prefs = loadPersistencePreferences();
+    if (prefs.backend !== "database" || !prefs.database?.apiUrl) {
+      return;
+    }
+
+    const validationError = validateDatabaseConfig(prefs.database);
+    if (validationError) {
+      return;
+    }
+
+    try {
+      const loaded = await loadProjectFromDatabase(prefs.database);
+      if (!loaded) return;
+      this.applyExternalProject(loaded);
+    } catch (error) {
+      console.warn("[Editor] Veritabanından proje yüklenemedi:", error);
+    }
+  }
+
+  private applyExternalProject(project: ProjectSchema): void {
+    this.importProject(project);
+    const pages = this.project.pages ?? [];
+    const currentExists = pages.some(
+      (page) => page.id === this.state.currentPage,
+    );
+    if (!currentExists && pages.length > 0) {
+      this.renderPage(pages[0]!.id);
+    } else {
+      this.refreshCurrentPageCanvas();
+    }
+    this.syncPageList();
+    this.routesMount?.update();
+    this.navigationsMount?.update();
+    this.assetsMount?.update();
+    this.layoutsMount?.update();
+    this.componentsMount?.update();
+    this.apiMount?.update();
+    if (this.options.features.history) {
+      this.clearHistory();
+      this.saveToHistory();
+    }
+    this.markSaved();
   }
 
   /**
@@ -381,6 +481,8 @@ export class Editor {
       onClose: () => this.exitLayoutEditMode(),
     });
     this.inspectorMount?.refresh();
+    const layout = this.project.layouts?.find((entry) => entry.id === layoutId);
+    this.topBarMount?.updateLayoutModeBanner(layout?.name ?? layoutId);
   }
 
   exitLayoutEditMode(): void {
@@ -388,6 +490,7 @@ export class Editor {
     this.layoutEditorMount = undefined;
     this.updateState({ layoutEditMode: undefined });
     this.inspectorMount?.refresh();
+    this.topBarMount?.updateLayoutModeBanner(undefined);
   }
 
   setCanvasViewport(preset: CanvasViewportPreset): void {
@@ -697,9 +800,23 @@ export class Editor {
   /**
    * Sayfa ekler
    */
-  addPage(page: Page): void {
+  addPage(page: Page, folderId?: ID): void {
     const pages = [...(this.project.pages || []), page];
-    this.commitProject({ ...this.project, pages });
+    const targetFolder = folderId ?? this.pageCreateTargetFolderId;
+    const tree = resolvePageTree(this.project);
+    const nextTree = addPageToTree(
+      tree.treeOrder,
+      tree.folders,
+      page.id,
+      targetFolder,
+    );
+    this.pageCreateTargetFolderId = undefined;
+    this.commitProject({
+      ...this.project,
+      pages,
+      pageTreeOrder: nextTree.treeOrder,
+      pageFolders: nextTree.folders,
+    });
     this.emit('page:created', { page });
     this.afterPageDependentsChanged(page.id);
   }
@@ -736,11 +853,97 @@ export class Editor {
    */
   removePage(pageId: ID): void {
     const { items } = this.removeFromCollection(this.project.pages, pageId, `Sayfa bulunamadı: ${pageId}`);
-    this.commitProject({ ...this.project, pages: items });
+    const tree = resolvePageTree(this.project);
+    const nextTree = removeIdFromTree(tree.treeOrder, tree.folders, pageId);
+    this.commitProject({
+      ...this.project,
+      pages: items,
+      pageTreeOrder: nextTree.treeOrder,
+      pageFolders: nextTree.folders,
+    });
     this.emit('page:deleted', { pageId });
     removePageDependents(this, pageId);
     this.routesMount?.update();
     this.navigationsMount?.update();
+  }
+
+  addPageFolder(name: string, parentFolderId?: ID): void {
+    const folder: PageFolder = {
+      id: `folder-${Date.now()}` as ID,
+      name,
+      childOrder: [],
+      collapsed: false,
+    };
+    const tree = resolvePageTree(this.project);
+    const targetParent = parentFolderId ?? this.pageFolderCreateTargetId;
+    const nextTree = addFolderToTree(
+      tree.treeOrder,
+      tree.folders,
+      folder,
+      targetParent,
+    );
+    this.pageFolderCreateTargetId = undefined;
+    this.commitProject({
+      ...this.project,
+      pageTreeOrder: nextTree.treeOrder,
+      pageFolders: nextTree.folders,
+    });
+    this.syncPageList();
+  }
+
+  updatePageFolder(folderId: ID, updates: Partial<PageFolder>): void {
+    const tree = resolvePageTree(this.project);
+    this.commitProject({
+      ...this.project,
+      pageFolders: updateFolderInTree(tree.folders, folderId, updates),
+    });
+    this.syncPageList();
+  }
+
+  removePageFolder(folderId: ID): void {
+    const tree = resolvePageTree(this.project);
+    const nextTree = removeIdFromTree(tree.treeOrder, tree.folders, folderId);
+    this.commitProject({
+      ...this.project,
+      pageTreeOrder: nextTree.treeOrder,
+      pageFolders: nextTree.folders,
+    });
+    this.syncPageList();
+  }
+
+  togglePageFolder(folderId: ID): void {
+    const tree = resolvePageTree(this.project);
+    this.commitProject({
+      ...this.project,
+      pageFolders: toggleFolderCollapsed(tree.folders, folderId),
+    });
+    this.syncPageList();
+  }
+
+  reorderPageTree(
+    sourceId: ID,
+    targetId: ID,
+    position: PageTreeInsertPosition,
+  ): void {
+    const tree = resolvePageTree(this.project);
+    const next = movePageTreeNode(tree, sourceId, targetId, position);
+    if (!next) {
+      return;
+    }
+
+    let folders = next.folders;
+    if (position === "inside") {
+      folders = folders.map((folder) =>
+        folder.id === targetId ? { ...folder, collapsed: false } : folder,
+      );
+    }
+
+    this.commitProject({
+      ...this.project,
+      pageTreeOrder: next.treeOrder,
+      pageFolders: folders,
+    });
+    this.syncPageList();
   }
 
   /**
@@ -1283,6 +1486,320 @@ export class Editor {
     return this.cloneProject(this.project);
   }
 
+  exportProjectJson(pretty = true): string {
+    return JSON.stringify(this.exportProject(), null, pretty ? 2 : undefined);
+  }
+
+  canUndo(): boolean {
+    return this.options.features.history && this.historyIndex > 0;
+  }
+
+  canRedo(): boolean {
+    return (
+      this.options.features.history &&
+      this.historyIndex < this.history.length - 1
+    );
+  }
+
+  async saveProject(options?: { download?: boolean }): Promise<void> {
+    const project = this.exportProject();
+    const config = this.options.ui.topBar;
+    this.lastSaveError = undefined;
+
+    try {
+      const prefs = loadPersistencePreferences();
+      if (prefs.backend === "database") {
+        const validationError = validateDatabaseConfig(prefs.database);
+        if (validationError) {
+          throw new Error(validationError);
+        }
+      }
+
+      await persistProject(project, prefs);
+      void config?.onSave?.(project);
+      if (options?.download) {
+        config?.onExport?.(project);
+        this.downloadProjectJson();
+      }
+      this.markSaved();
+    } catch (error) {
+      this.lastSaveError =
+        error instanceof Error ? error.message : String(error);
+      this.topBarMount?.refresh();
+      throw error;
+    }
+  }
+
+  getLastSaveError(): string | undefined {
+    return this.lastSaveError;
+  }
+
+  getPersistencePreferences() {
+    return loadPersistencePreferences();
+  }
+
+  getEditorUiPreferences(): EditorUiPreferences {
+    return JSON.parse(JSON.stringify(this.uiPreferences)) as EditorUiPreferences;
+  }
+
+  applyEditorUiPreferences(prefs: EditorUiPreferences): void {
+    this.uiPreferences = {
+      ...prefs,
+      features: {
+        ...prefs.features,
+        autoSaveInterval: Math.max(5_000, prefs.features.autoSaveInterval),
+      },
+    };
+    saveEditorUiPreferences(this.uiPreferences);
+
+    const mutable = this.options as {
+      features: ResolvedEditorOptions["features"];
+      ui: ResolvedEditorOptions["ui"] & {
+        topBar?: ResolvedEditorOptions["ui"] extends { topBar: infer T }
+          ? T | null
+          : null;
+        routes?: { syncWithPages: boolean } | null;
+        layouts?: { enableVisualEditor: boolean } | null;
+        pages?: { autoRenderFirstPage: boolean } | null;
+        blocks?: {
+          includeBuiltins: boolean;
+          includeProjectComponents: boolean;
+        } | null;
+      };
+    };
+
+    mutable.features = {
+      ...mutable.features,
+      ...this.uiPreferences.features,
+    };
+
+    if (mutable.ui.enabled) {
+      this.ensureTopBarConfigFromPreferences();
+
+      if (mutable.ui.routes) {
+        mutable.ui.routes.syncWithPages = this.uiPreferences.advanced.syncWithPages;
+      }
+      if (mutable.ui.layouts) {
+        mutable.ui.layouts.enableVisualEditor =
+          this.uiPreferences.advanced.enableVisualEditor;
+      }
+      if (mutable.ui.pages) {
+        mutable.ui.pages.autoRenderFirstPage =
+          this.uiPreferences.advanced.autoRenderFirstPage;
+      }
+      if (mutable.ui.blocks) {
+        mutable.ui.blocks.includeBuiltins =
+          this.uiPreferences.advanced.includeBuiltins;
+        mutable.ui.blocks.includeProjectComponents =
+          this.uiPreferences.advanced.includeProjectComponents;
+        this.blocksMount?.update(this.blockLibrary);
+      }
+    }
+
+    this.syncPanelDomFromPreferences();
+    this.stopAutoSave();
+    if (mutable.features.autoSave) {
+      this.startAutoSave();
+    }
+    this.remountTopBar();
+    this.topBarMount?.refresh();
+    this.topBarMount?.updateHistoryState();
+  }
+
+  private ensureTopBarConfigFromPreferences(): void {
+    if (!this.options.ui.enabled) return;
+
+    const mutable = this.options as {
+      ui: ResolvedEditorOptions["ui"] & {
+        topBar?: NonNullable<ResolvedEditorOptions["ui"] extends { topBar: infer T } ? T : never> | null;
+      };
+    };
+
+    if (!this.uiPreferences.topBar.enabled) {
+      mutable.ui.topBar = null;
+      return;
+    }
+
+    const previous = mutable.ui.topBar;
+    mutable.ui.topBar = {
+      enabled: true,
+      showUndoRedo: this.uiPreferences.topBar.showUndoRedo,
+      showPreview: this.uiPreferences.topBar.showPreview,
+      showSettings: this.uiPreferences.topBar.showSettings,
+      showSave: this.uiPreferences.topBar.showSave,
+      showExport: this.uiPreferences.topBar.showExport,
+      showImport: this.uiPreferences.topBar.showImport,
+      showPageSelector: this.uiPreferences.topBar.showPageSelector,
+      showPublishToggle: this.uiPreferences.topBar.showPublishToggle,
+      saveDownloadsJson: this.uiPreferences.topBar.saveDownloadsJson,
+      onSave: previous?.onSave,
+      onExport: previous?.onExport,
+      onImport: previous?.onImport,
+    };
+  }
+
+  private isPanelPreferenceEnabled(panelId: ID): boolean {
+    const key = panelPreferenceKeyFromPanelId(this.panelLayout, panelId);
+    if (!key) return true;
+    return this.uiPreferences.panels[key];
+  }
+
+  private reconcileActivePanelsAfterVisibilityChange(): void {
+    for (const zone of ["left", "right"] as const) {
+      const panelIds = this.panelLayout.zones[zone]?.panels ?? [];
+      const visibleIds = panelIds.filter((panelId) =>
+        this.isPanelPreferenceEnabled(panelId),
+      );
+      if (visibleIds.length === 0) continue;
+
+      const activeId = this.state.panels?.activePanelByZone?.[zone];
+      if (!activeId || !visibleIds.includes(activeId)) {
+        const nextId = visibleIds[0]!;
+        this.setActivePanel(zone, nextId);
+        if (zone === "left") {
+          this.leftRailMount?.setActive(nextId);
+        } else {
+          this.rightRailMount?.setActive(nextId);
+        }
+      }
+    }
+  }
+
+  private syncZoneVisibilityFromPreferences(): void {
+    const leftZone = this.rootContainer.querySelector(
+      '[data-wm-zone="left"]',
+    ) as HTMLElement | null;
+    const rightZone = this.rootContainer.querySelector(
+      '[data-wm-zone="right"]',
+    ) as HTMLElement | null;
+
+    if (leftZone) {
+      const anyLeftVisible = LEFT_PANEL_PREFERENCE_KEYS.some(
+        (key) => this.uiPreferences.panels[key],
+      );
+      leftZone.hidden = !anyLeftVisible;
+    }
+
+    if (rightZone) {
+      const anyRightVisible =
+        this.uiPreferences.panels.properties || this.uiPreferences.panels.api;
+      rightZone.hidden = !anyRightVisible;
+    }
+  }
+
+  private syncPanelDomFromPreferences(): void {
+    if (!this.options.ui.enabled) return;
+
+    for (const key of Object.keys(this.uiPreferences.panels) as EditorPanelPreferenceKey[]) {
+      const enabled = this.uiPreferences.panels[key];
+      const panelId = resolvePanelIdForPreference(
+        this.options.ui,
+        key,
+        this.panelLayout,
+      );
+      if (!panelId) continue;
+
+      const railBtn = this.rootContainer.querySelector(
+        `.${ZONE_RAIL_BTN_CLASS}[data-panel-id="${panelId}"]`,
+      ) as HTMLElement | null;
+      if (railBtn) {
+        railBtn.hidden = !enabled;
+        railBtn.style.display = enabled ? "" : "none";
+      }
+
+      const panelEl = this.rootContainer.querySelector(
+        `[${EDITOR_PANEL_ATTR}="${panelId}"]`,
+      ) as HTMLElement | null;
+      if (panelEl) {
+        panelEl.hidden = !enabled;
+        if (!enabled) {
+          panelEl.classList.remove(ZONE_RAIL_PANEL_CLASS);
+          panelEl.style.display = "none";
+        } else {
+          panelEl.style.removeProperty("display");
+        }
+      }
+    }
+
+    this.reconcileActivePanelsAfterVisibilityChange();
+    this.syncZoneVisibilityFromPreferences();
+
+    const topBarHost = this.rootContainer.querySelector(
+      "[data-wm-topbar]",
+    ) as HTMLElement | null;
+    if (topBarHost) {
+      topBarHost.hidden = !this.uiPreferences.topBar.enabled;
+      topBarHost.style.display = this.uiPreferences.topBar.enabled ? "" : "none";
+    }
+  }
+
+  private remountTopBar(): void {
+    if (!this.options.ui.enabled) return;
+
+    const centerZone = this.rootContainer.querySelector(
+      '[data-wm-zone="center"]',
+    ) as HTMLElement | null;
+    if (!centerZone) return;
+
+    if (this.topBarKeyDownHandler) {
+      this.rootContainer.ownerDocument.removeEventListener(
+        "keydown",
+        this.topBarKeyDownHandler,
+      );
+      this.topBarKeyDownHandler = undefined;
+    }
+
+    this.topBarMount?.destroy();
+    this.topBarMount = undefined;
+    centerZone.querySelector("[data-wm-topbar]")?.remove();
+
+    if (!this.uiPreferences.topBar.enabled) {
+      return;
+    }
+
+    this.ensureTopBarConfigFromPreferences();
+    if (!this.options.ui.topBar) {
+      return;
+    }
+
+    this.mountTopBar();
+  }
+
+  exportProjectToFile(): void {
+    const project = this.exportProject();
+    const config = this.options.ui.topBar;
+    config?.onExport?.(project);
+    this.downloadProjectJson();
+  }
+
+  async importProjectFromFile(file: File): Promise<void> {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as ProjectSchema;
+    this.importProject(parsed);
+    const pages = this.project.pages ?? [];
+    const currentExists = pages.some((page) => page.id === this.state.currentPage);
+    if (!currentExists && pages.length > 0) {
+      this.renderPage(pages[0]!.id);
+    } else {
+      this.refreshCurrentPageCanvas();
+    }
+    this.syncPageList();
+    this.routesMount?.update();
+    this.navigationsMount?.update();
+    this.assetsMount?.update();
+    this.layoutsMount?.update();
+    this.componentsMount?.update();
+    this.apiMount?.update();
+    this.options.ui.topBar?.onImport?.(this.project);
+  }
+
+  toggleCurrentPagePublished(): void {
+    const pageId = this.state.currentPage;
+    if (!pageId) return;
+    const page = this.getPageOrThrow(pageId);
+    this.updatePage(pageId, { published: page.published !== true });
+  }
+
   /**
    * Projeyi yükler
    */
@@ -1303,6 +1820,7 @@ export class Editor {
     this.project = this.cloneProject(this.history[this.historyIndex]);
     this.markDirty();
     this.emit('history:undo', { project: this.project });
+    this.syncAfterHistoryChange();
     return true;
   }
 
@@ -1318,6 +1836,7 @@ export class Editor {
     this.project = this.cloneProject(this.history[this.historyIndex]);
     this.markDirty();
     this.emit('history:redo', { project: this.project });
+    this.syncAfterHistoryChange();
     return true;
   }
 
@@ -1354,6 +1873,7 @@ export class Editor {
    */
   private markDirty(): void {
     this.updateState({ isDirty: true });
+    this.topBarMount?.refresh();
   }
 
   /**
@@ -1362,6 +1882,7 @@ export class Editor {
   markSaved(): void {
     this.updateState({ isDirty: false, lastSaved: this.now() });
     this.emit('project:saved', { project: this.project });
+    this.topBarMount?.refresh();
   }
 
   /**
@@ -1451,6 +1972,107 @@ export class Editor {
   private refreshCurrentPageCanvas(): void {
     const pageId = this.state.currentPage;
     if (pageId) this.renderPage(pageId);
+  }
+
+  private downloadProjectJson(pretty = true): void {
+    const json = this.exportProjectJson(pretty);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const safeName = (this.project.metadata.name || "proje")
+      .trim()
+      .replace(/[^\w\-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "") || "proje";
+    anchor.href = url;
+    anchor.download = `${safeName}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private syncAfterHistoryChange(): void {
+    const activeThemeId = ThemeLibraryController.getActiveThemeId(this.project);
+    this.applyTheme(activeThemeId);
+
+    this.refreshCurrentPageCanvas();
+    this.syncPageList();
+    this.inspectorMount?.refresh();
+    this.themeMount?.refresh();
+    this.syncBlocksFromProject();
+    this.routesMount?.update();
+    this.navigationsMount?.update();
+    this.assetsMount?.update();
+    this.layoutsMount?.update();
+    this.componentsMount?.update();
+    this.apiMount?.update();
+    this.topBarMount?.refresh();
+    this.topBarMount?.updateHistoryState();
+  }
+
+  private isEditorShortcutBlocked(): boolean {
+    if (
+      this.settingsOverlayClose ||
+      this.previewOverlayClose ||
+      this.assetPickerClose
+    ) {
+      return true;
+    }
+    return Boolean(this.rootContainer.querySelector(".wm-modal-overlay"));
+  }
+
+  private mountTopBarKeyboardShortcuts(): void {
+    const doc = this.rootContainer.ownerDocument;
+    this.topBarKeyDownHandler = (event: KeyboardEvent) => {
+      if (this.isEditorShortcutBlocked()) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+
+      if (event.key === "s" || event.key === "S") {
+        event.preventDefault();
+        if (event.shiftKey) {
+          this.exportProjectToFile();
+          return;
+        }
+        const config = this.options.ui.topBar;
+        void this.saveProject({
+          download: config?.saveDownloadsJson ?? false,
+        }).catch(() => {});
+        return;
+      }
+
+      if (event.key === "z" || event.key === "Z") {
+        event.preventDefault();
+        if (event.shiftKey) {
+          this.redo();
+        } else {
+          this.undo();
+        }
+        return;
+      }
+
+      if (event.key === "y" || event.key === "Y") {
+        event.preventDefault();
+        this.redo();
+      }
+    };
+    doc.addEventListener("keydown", this.topBarKeyDownHandler);
+  }
+
+  private openPreviewInNewTab(): void {
+    const pageId = this.state.currentPage;
+    if (!pageId) return;
+    const page = this.getPageOrThrow(pageId);
+    const renderResult = RenderControllers.renderPage(page);
+    if (renderResult.status !== "completed") {
+      console.warn("[Editor] Önizleme HTML üretilemedi", renderResult.errors);
+      return;
+    }
+    const themeCss = this.exportThemeCss();
+    const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${themeCss}</style></head><body>${renderResult.output}</body></html>`;
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener,noreferrer");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   // ============================================
@@ -1712,6 +2334,42 @@ export class Editor {
     this.emit('route:deleted', { routeId });
   }
 
+  reorderRoute(
+    sourceId: ID,
+    targetId: ID,
+    position: RouteInsertPosition,
+  ): void {
+    const routes = this.project.routes ?? [];
+    const next = moveRoute(routes, sourceId, targetId, position);
+    if (!next) {
+      return;
+    }
+
+    this.commitProject({ ...this.project, routes: next });
+    this.routesMount?.update();
+  }
+
+  insertRouteLinkToPage(routeId: ID, pageId?: ID): void {
+    const route = findRouteInTree(this.project.routes ?? [], routeId);
+    if (!route) {
+      return;
+    }
+
+    this.addElement(
+      {
+        tag: "a",
+        innerHTML: "",
+        attributes: {
+          href: route.path,
+          "data-route-id": route.id,
+          class: "route-link",
+        },
+        content: route.name,
+      } as HTMLElementTypes,
+      pageId,
+    );
+  }
+
   /**
    * Route'a göre sayfayı render eder
    */
@@ -1755,6 +2413,40 @@ export class Editor {
 
     this.commitProject({ ...this.project, navigations: items });
     this.emit('navigation:updated', { navigation: updated });
+  }
+
+  reorderNavigationItem(
+    navigationId: ID,
+    sourceId: ID,
+    targetId: ID,
+    position: NavInsertPosition,
+  ): void {
+    const navigation = this.getNavigationOrThrow(navigationId);
+    const items = moveNavigationItem(navigation.items, sourceId, targetId, position);
+    if (!items) {
+      return;
+    }
+
+    this.updateNavigation(navigationId, { items });
+  }
+
+  insertNavigationToPage(navigationId: ID, pageId?: ID): void {
+    const navigation = this.getNavigationOrThrow(navigationId);
+    this.addElement(this.createNavigationElement(navigation), pageId);
+  }
+
+  insertNavigationItemToPage(
+    navigationId: ID,
+    itemId: ID,
+    pageId?: ID,
+  ): void {
+    const navigation = this.getNavigationOrThrow(navigationId);
+    const item = findNavigationItem(navigation.items, itemId);
+    if (!item) {
+      return;
+    }
+
+    this.addElement(this.createNavigationItemElement(item), pageId);
   }
 
   /**
@@ -1866,6 +2558,15 @@ export class Editor {
    */
   getAsset(assetId: ID): Asset | undefined {
     return this.project.assets?.find((a: { id: any; }) => a.id === assetId);
+  }
+
+  insertAssetToPage(assetId: ID, pageId?: ID): void {
+    const asset = this.getAsset(assetId);
+    if (!asset) {
+      return;
+    }
+
+    this.addElement(createElementFromAsset(asset), pageId);
   }
 
   /**
@@ -2326,6 +3027,13 @@ export class Editor {
     this.rightRailMount = undefined;
     this.topBarMount?.destroy();
     this.topBarMount = undefined;
+    if (this.topBarKeyDownHandler) {
+      this.rootContainer.ownerDocument.removeEventListener(
+        "keydown",
+        this.topBarKeyDownHandler,
+      );
+      this.topBarKeyDownHandler = undefined;
+    }
     this.assetsMount?.destroy();
     this.assetsMount = undefined;
     this.layoutsMount?.destroy();
@@ -2488,6 +3196,10 @@ export class Editor {
     this.options.ui.onToolbarAction?.({ panelId: panel.id, action });
 
     if (panel.type === "layers") {
+      if (action === "folder") {
+        this.handlePageFolderToolbarAdd();
+        return;
+      }
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
           this.handlePageToolbarAdd();
@@ -2499,7 +3211,7 @@ export class Editor {
           this.handlePageToolbarEdit();
           break;
         case "refresh":
-          this.syncPageListFromToolbar();
+          this.syncPageList();
           break;
       }
       return;
@@ -2662,7 +3374,9 @@ export class Editor {
       .replace(/[^a-z0-9-/]/g, "");
   }
 
-  private handlePageToolbarAdd(): void {
+  private handlePageToolbarAdd(folderId?: ID): void {
+    this.pageCreateTargetFolderId = folderId;
+
     this.openEditorModal<{
       title: string;
       name: string;
@@ -2688,8 +3402,107 @@ export class Editor {
           },
         ]);
 
-        this.addPage(page);
+        this.addPage(page, folderId);
         this.renderPage(id);
+      },
+    });
+  }
+
+  private handlePageFolderToolbarAdd(parentFolderId?: ID): void {
+    this.pageFolderCreateTargetId = parentFolderId;
+    this.openEditorModal<{ name: string }>({
+      config: PAGE_FOLDER_CREATE_MODAL,
+      initialValues: { name: "" },
+      onSubmit: ({ values }) => {
+        const name = String(values.name ?? "").trim();
+        if (!name) return;
+        this.addPageFolder(name, parentFolderId);
+      },
+    });
+  }
+
+  private handlePageFolderAddToFolder(folderId: ID): void {
+    this.handlePageFolderToolbarAdd(folderId);
+  }
+
+  private handlePageEditById(pageId: ID): void {
+    const page = this.getPageOrThrow(pageId);
+
+    this.openEditorModal<{
+      title: string;
+      name: string;
+      route: string;
+    }>({
+      config: PAGE_EDIT_MODAL,
+      initialValues: {
+        title: page.title,
+        name: page.name,
+        route: page.route,
+      },
+      onSubmit: ({ values }) => {
+        const title = String(values.title ?? "").trim();
+        const name = String(values.name ?? "").trim();
+        const route = String(values.route ?? "").trim() as Path;
+
+        this.updatePage(pageId, { title, name, route });
+        if (this.state.currentPage === pageId) {
+          this.syncPageList();
+        }
+      },
+    });
+  }
+
+  private handlePageDeleteById(pageId: ID): void {
+    const pages = this.project.pages ?? [];
+    if (pages.length <= 1) {
+      console.warn("[Editor] Son sayfa silinemez");
+      return;
+    }
+
+    const page = this.getPageOrThrow(pageId);
+
+    this.openEditorModal({
+      config: PAGE_DELETE_MODAL,
+      initialValues: {
+        title: page.title,
+        route: page.route,
+      },
+      onSubmit: () => {
+        this.removePage(pageId);
+        if (this.state.currentPage === pageId) {
+          const next = this.project.pages?.[0];
+          if (next) {
+            this.renderPage(next.id);
+          }
+        }
+      },
+    });
+  }
+
+  private handlePageFolderEditById(folderId: ID): void {
+    const folder = this.project.pageFolders?.find((item) => item.id === folderId);
+    if (!folder) return;
+
+    this.openEditorModal<{ name: string }>({
+      config: PAGE_FOLDER_EDIT_MODAL,
+      initialValues: { name: folder.name },
+      onSubmit: ({ values }) => {
+        const name = String(values.name ?? "").trim();
+        if (!name) return;
+        this.updatePageFolder(folderId, { name });
+      },
+    });
+  }
+
+  private handlePageFolderDeleteById(folderId: ID): void {
+    const folder = this.project.pageFolders?.find((item) => item.id === folderId);
+    if (!folder) return;
+
+    this.openEditorModal({
+      config: PAGE_FOLDER_DELETE_MODAL,
+      initialValues: { name: folder.name },
+      onSubmit: () => {
+        this.removePageFolder(folderId);
       },
     });
   }
@@ -2749,11 +3562,12 @@ export class Editor {
     });
   }
 
-  private syncPageListFromToolbar(): void {
-    this.pageListMount?.update(
-      this.project.pages ?? [],
-      this.state.currentPage,
-    );
+  private syncPageList(): void {
+    const tree = resolvePageTree(this.project);
+    this.pageListMount?.update({
+      ...tree,
+      currentPageId: this.state.currentPage,
+    });
   }
 
   private syncPagePropertiesFromToolbar(): void {
@@ -3203,34 +4017,36 @@ export class Editor {
       return;
     }
 
-    const pages = this.project.pages ?? [];
-    const layersPanel = this.panelLayout.panels.find(
-      (panel) => panel.id === (config.panelId ?? "layers"),
-    );
+    const tree = resolvePageTree(this.project);
+    const pages = tree.pages;
 
     this.pageListMount = PageListController.mount({
       container,
-      pages,
+      ...tree,
       currentPageId: this.state.currentPage,
-      title: layersPanel?.title ?? "Pages",
       onSelect: (pageId) => {
         this.renderPage(pageId);
       },
+      onEditPage: (pageId) => this.handlePageEditById(pageId),
+      onDeletePage: (pageId) => this.handlePageDeleteById(pageId),
+      onAddPageToFolder: (folderId) => this.handlePageToolbarAdd(folderId),
+      onAddFolderToFolder: (folderId) => this.handlePageFolderAddToFolder(folderId),
+      onEditFolder: (folderId) => this.handlePageFolderEditById(folderId),
+      onDeleteFolder: (folderId) => this.handlePageFolderDeleteById(folderId),
+      onToggleFolder: (folderId) => this.togglePageFolder(folderId),
+      onReorder: (sourceId, targetId, position) =>
+        this.reorderPageTree(sourceId, targetId, position),
     });
-
-    const syncPageList = () => {
-      this.pageListMount?.update(
-        this.project.pages ?? [],
-        this.state.currentPage,
-      );
-    };
 
     this.on("page:rendered", ({ data }) => {
-      this.pageListMount?.update(this.project.pages ?? [], data.pageId);
+      this.pageListMount?.update({
+        ...resolvePageTree(this.project),
+        currentPageId: data.pageId,
+      });
     });
-    this.on("page:created", syncPageList);
-    this.on("page:deleted", syncPageList);
-    this.on("page:updated", syncPageList);
+    this.on("page:created", () => this.syncPageList());
+    this.on("page:deleted", () => this.syncPageList());
+    this.on("page:updated", () => this.syncPageList());
 
     if (config.autoRenderFirstPage && pages.length > 0 && !this.state.currentPage) {
       this.renderPage(pages[0].id);
@@ -3286,9 +4102,30 @@ export class Editor {
       onViewportChange: (preset) => this.setCanvasViewport(preset),
       onSettings: () => this.openProjectSettings(),
       onPreview: () => this.openPreviewOverlay(),
+      onSave: () => {
+        void this.saveProject({ download: config.saveDownloadsJson }).catch(
+          () => {},
+        );
+      },
+      onExport: () => this.exportProjectToFile(),
+      onImport: (file) => {
+        void this.importProjectFromFile(file);
+      },
+      onPageSelect: (pageId) => {
+        this.renderPage(pageId);
+      },
+      onPublishToggle: () => this.toggleCurrentPagePublished(),
+      onExitLayoutEdit: () => this.exitLayoutEditMode(),
     });
 
+    this.mountTopBarKeyboardShortcuts();
+
     this.on("project:imported", () => this.topBarMount?.refresh());
+    this.on("project:updated", () => this.topBarMount?.refresh());
+    this.on("project:saved", () => this.topBarMount?.refresh());
+    this.on("project:autosaved", () => this.topBarMount?.refresh());
+    this.on("page:updated", () => this.topBarMount?.refresh());
+    this.on("page:rendered", () => this.topBarMount?.refresh());
     this.on("history:undo", () => this.topBarMount?.refresh());
     this.on("history:redo", () => this.topBarMount?.refresh());
   }
@@ -3300,15 +4137,15 @@ export class Editor {
     const overlay = doc.createElement("div");
     overlay.className = "wm-settings-overlay wm-theme-scope";
     overlay.style.cssText =
-      "position:absolute;inset:0;z-index:1100;background:color-mix(in srgb,var(--color-text,#000) 35%,transparent);display:flex;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;";
+      "position:absolute;inset:0;z-index:1100;background:color-mix(in srgb,var(--wm-color-text) 35%,transparent);display:flex;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;";
 
     const dialog = doc.createElement("div");
     dialog.style.cssText =
-      "width:min(520px,100%);max-height:min(90vh,720px);display:flex;flex-direction:column;background:var(--color-background,#fff);border:1px solid var(--color-border,#ddd);border-radius:12px;box-shadow:0 16px 48px color-mix(in srgb,var(--color-text,#000) 18%,transparent);overflow:hidden;";
+      "width:min(680px,100%);max-height:min(90vh,720px);display:flex;flex-direction:column;background:var(--wm-color-bg);border:1px solid var(--wm-color-border);border-radius:12px;box-shadow:0 16px 48px color-mix(in srgb,var(--wm-color-text) 18%,transparent);overflow:hidden;";
 
     const header = doc.createElement("div");
     header.style.cssText =
-      "display:flex;justify-content:space-between;align-items:center;padding:1rem 1rem 0.75rem;border-bottom:1px solid var(--color-border,#e5e5e5);flex-shrink:0;";
+      "display:flex;justify-content:space-between;align-items:center;padding:1rem 1rem 0.75rem;border-bottom:1px solid var(--wm-color-border);flex-shrink:0;";
     const title = doc.createElement("strong");
     title.textContent = "Proje Ayarları";
     const closeBtn = doc.createElement("button");
@@ -3320,9 +4157,17 @@ export class Editor {
     body.style.cssText = "flex:1;min-height:280px;overflow-y:auto;";
 
     let settings: ReturnType<typeof ProjectSettingsController.mount> | undefined;
+    let editorUiSettings:
+      | ReturnType<typeof EditorUiSettingsController.mount>
+      | undefined;
+    let persistenceSettings:
+      | ReturnType<typeof PersistenceSettingsController.mount>
+      | undefined;
 
     const close = () => {
       settings?.destroy();
+      editorUiSettings?.destroy();
+      persistenceSettings?.destroy();
       overlay.remove();
       doc.removeEventListener("keydown", onKeyDown);
       this.settingsOverlayClose = undefined;
@@ -3353,6 +4198,21 @@ export class Editor {
         this.refreshCurrentPageCanvas();
       },
     });
+
+    editorUiSettings = EditorUiSettingsController.mount({
+      container: body,
+      editor: this,
+      onChange: () => {
+        this.topBarMount?.refresh();
+      },
+    });
+
+    persistenceSettings = PersistenceSettingsController.mount({
+      container: body,
+      onChange: () => {
+        this.topBarMount?.refresh();
+      },
+    });
   }
 
   private openPreviewOverlay(): void {
@@ -3368,12 +4228,21 @@ export class Editor {
     const overlay = doc.createElement("div");
     overlay.className = "wm-preview-overlay wm-theme-scope";
     overlay.style.cssText =
-      "position:absolute;inset:0;z-index:1090;background:color-mix(in srgb,var(--color-text,#000) 40%,transparent);display:flex;flex-direction:column;box-sizing:border-box;";
+      "position:absolute;inset:0;z-index:1090;background:color-mix(in srgb,var(--wm-color-text) 40%,transparent);display:flex;flex-direction:column;box-sizing:border-box;";
 
     const bar = doc.createElement("div");
     bar.style.cssText =
-      "display:flex;justify-content:space-between;align-items:center;padding:0.75rem 1rem;background:var(--color-background,#fff);border-bottom:1px solid var(--color-border,#ddd);flex-shrink:0;";
+      "display:flex;justify-content:space-between;align-items:center;padding:0.75rem 1rem;background:var(--wm-color-bg);border-bottom:1px solid var(--wm-color-border);flex-shrink:0;";
     bar.innerHTML = `<span><strong>Önizleme:</strong> ${page.title} · ${preset}</span>`;
+
+    const barActions = doc.createElement("div");
+    barActions.style.cssText = "display:flex;align-items:center;gap:0.5rem;";
+
+    const newTabBtn = doc.createElement("button");
+    newTabBtn.type = "button";
+    newTabBtn.className = "wm-top-bar-btn";
+    newTabBtn.textContent = "Yeni sekmede aç";
+    newTabBtn.addEventListener("click", () => this.openPreviewInNewTab());
 
     const closeBtn = doc.createElement("button");
     closeBtn.type = "button";
@@ -3385,7 +4254,7 @@ export class Editor {
       "flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:1.5rem;box-sizing:border-box;";
 
     const inner = doc.createElement("div");
-    inner.style.cssText = `width:${width};max-width:100%;min-height:12rem;background:var(--color-background,#fff);border:1px solid var(--color-border,#ddd);border-radius:8px;padding:1rem;box-sizing:border-box;`;
+    inner.style.cssText = `width:${width};max-width:100%;min-height:12rem;background:var(--wm-color-bg);border:1px solid var(--wm-color-border);border-radius:8px;padding:1rem;box-sizing:border-box;`;
 
     const close = () => {
       overlay.remove();
@@ -3402,7 +4271,8 @@ export class Editor {
       if (event.target === overlay) close();
     });
 
-    bar.appendChild(closeBtn);
+    barActions.append(newTabBtn, closeBtn);
+    bar.appendChild(barActions);
     frame.appendChild(inner);
     overlay.append(bar, frame);
     this.rootContainer.appendChild(overlay);
@@ -3472,6 +4342,9 @@ export class Editor {
       onSelect: (id) => {
         this.selectedRouteId = id;
       },
+      onReorder: (sourceId, targetId, position) => {
+        this.reorderRoute(sourceId, targetId, position);
+      },
     });
   }
 
@@ -3490,6 +4363,17 @@ export class Editor {
       editor: this,
       onNavigationSelect: (id) => {
         this.selectedNavigationId = id;
+      },
+      onReorder: (sourceId, targetId, position) => {
+        if (!this.selectedNavigationId) {
+          return;
+        }
+        this.reorderNavigationItem(
+          this.selectedNavigationId,
+          sourceId,
+          targetId,
+          position,
+        );
       },
     });
   }

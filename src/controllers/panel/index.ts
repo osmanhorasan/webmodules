@@ -26,3 +26,5 @@ export * from "./component-editor.controllers.js";
 export * from "./api-endpoints.controllers.js";
 export * from "./top-bar.controllers.js";
 export * from "./project-settings.controllers.js";
+export * from "./persistence-settings.controllers.js";
+export * from "./editor-ui-settings.controllers.js";

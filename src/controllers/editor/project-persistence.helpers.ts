@@ -1,0 +1,243 @@
+/**
+ * @fileoverview Proje kaydetme — localStorage ve veritabanı (API) adaptörleri
+ * @module editor/project-persistence
+ */
+import type { ProjectSchema } from "../../modules/project/project.types";
+import type {
+  DatabaseConnectionConfig,
+  ProjectPersistencePreferences,
+  ProjectPersistenceSavePayload,
+  ProjectSaveBackend,
+} from "../../modules/editor/persistence.types";
+
+export const PERSISTENCE_PREFS_STORAGE_KEY = "wm-editor-persistence-prefs" as const;
+export const DEFAULT_LOCAL_STORAGE_PROJECT_KEY = "wm-editor-project" as const;
+
+const DEFAULT_PREFS: ProjectPersistencePreferences = {
+  backend: "localStorage",
+  localStorageKey: DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
+};
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isProjectSchema(value: unknown): value is ProjectSchema {
+  return (
+    isObject(value) &&
+    isObject(value.metadata) &&
+    typeof value.metadata.name === "string"
+  );
+}
+
+export function getDefaultPersistencePreferences(): ProjectPersistencePreferences {
+  return { ...DEFAULT_PREFS };
+}
+
+export function loadPersistencePreferences(): ProjectPersistencePreferences {
+  if (typeof localStorage === "undefined") {
+    return getDefaultPersistencePreferences();
+  }
+
+  try {
+    const raw = localStorage.getItem(PERSISTENCE_PREFS_STORAGE_KEY);
+    if (!raw) return getDefaultPersistencePreferences();
+    const parsed = JSON.parse(raw) as Partial<ProjectPersistencePreferences>;
+    const backend: ProjectSaveBackend =
+      parsed.backend === "database" ? "database" : "localStorage";
+    return {
+      backend,
+      localStorageKey:
+        typeof parsed.localStorageKey === "string" && parsed.localStorageKey.trim()
+          ? parsed.localStorageKey.trim()
+          : DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
+      database: parsed.database
+        ? normalizeDatabaseConfig(parsed.database)
+        : undefined,
+    };
+  } catch {
+    return getDefaultPersistencePreferences();
+  }
+}
+
+export function savePersistencePreferences(
+  prefs: ProjectPersistencePreferences,
+): void {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(PERSISTENCE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+}
+
+function normalizeDatabaseConfig(
+  input: Partial<DatabaseConnectionConfig>,
+): DatabaseConnectionConfig {
+  return {
+    host: String(input.host ?? "").trim(),
+    port: Number(input.port) || 5432,
+    database: String(input.database ?? "").trim(),
+    username: String(input.username ?? "").trim(),
+    password: String(input.password ?? ""),
+    apiUrl: String(input.apiUrl ?? "").trim().replace(/\/+$/, ""),
+    apiKey: input.apiKey ? String(input.apiKey).trim() : undefined,
+  };
+}
+
+export function validateDatabaseConfig(
+  config?: DatabaseConnectionConfig,
+): string | null {
+  if (!config) {
+    return "Veritabanı bağlantı bilgileri eksik.";
+  }
+  if (!config.apiUrl) {
+    return "API adresi (apiUrl) zorunludur.";
+  }
+  if (!config.host) return "Sunucu (host) zorunludur.";
+  if (!config.database) return "Veritabanı adı zorunludur.";
+  if (!config.username) return "Kullanıcı adı zorunludur.";
+  return null;
+}
+
+export function loadProjectFromLocalStorage(
+  key: string = DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
+): ProjectSchema | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ProjectSchema;
+    return isProjectSchema(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveProjectToLocalStorage(
+  project: ProjectSchema,
+  key: string = DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
+): void {
+  if (typeof localStorage === "undefined") {
+    throw new Error("localStorage kullanılamıyor.");
+  }
+  localStorage.setItem(key, JSON.stringify(project));
+}
+
+async function saveProjectToDatabase(
+  project: ProjectSchema,
+  config: DatabaseConnectionConfig,
+): Promise<void> {
+  const validationError = validateDatabaseConfig(config);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const payload: ProjectPersistenceSavePayload = {
+    project,
+    savedAt: new Date().toISOString(),
+    connection: {
+      host: config.host,
+      port: config.port,
+      database: config.database,
+      username: config.username,
+      password: config.password,
+      apiUrl: config.apiUrl,
+    },
+  };
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+
+  const response = await fetch(config.apiUrl, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      detail || `Veritabanı kaydı başarısız (HTTP ${response.status}).`,
+    );
+  }
+}
+
+export async function loadProjectFromDatabase(
+  config: DatabaseConnectionConfig,
+): Promise<ProjectSchema | null> {
+  const validationError = validateDatabaseConfig(config);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+
+  const url = `${config.apiUrl}/project`;
+  const response = await fetch(url, { method: "GET", headers });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      detail || `Veritabanı okuma başarısız (HTTP ${response.status}).`,
+    );
+  }
+
+  const body = (await response.json()) as { project?: unknown };
+  if (body.project && isProjectSchema(body.project)) {
+    return body.project;
+  }
+  if (isProjectSchema(body)) {
+    return body;
+  }
+  return null;
+}
+
+export async function persistProject(
+  project: ProjectSchema,
+  prefs: ProjectPersistencePreferences,
+): Promise<void> {
+  if (prefs.backend === "localStorage") {
+    saveProjectToLocalStorage(project, prefs.localStorageKey);
+    return;
+  }
+
+  const db = prefs.database ?? normalizeDatabaseConfig({});
+  await saveProjectToDatabase(project, db);
+}
+
+export async function loadPersistedProject(
+  prefs: ProjectPersistencePreferences,
+  fallback?: ProjectSchema,
+): Promise<ProjectSchema | null> {
+  if (prefs.backend === "localStorage") {
+    return loadProjectFromLocalStorage(prefs.localStorageKey) ?? fallback ?? null;
+  }
+
+  const db = prefs.database;
+  if (!db?.apiUrl) {
+    return fallback ?? null;
+  }
+
+  try {
+    const loaded = await loadProjectFromDatabase(db);
+    return loaded ?? fallback ?? null;
+  } catch {
+    return fallback ?? null;
+  }
+}
+
+export function resolveInitialProject(
+  seed?: ProjectSchema,
+): ProjectSchema | undefined {
+  const prefs = loadPersistencePreferences();
+  if (prefs.backend === "localStorage") {
+    return loadProjectFromLocalStorage(prefs.localStorageKey) ?? seed;
+  }
+  return seed;
+}

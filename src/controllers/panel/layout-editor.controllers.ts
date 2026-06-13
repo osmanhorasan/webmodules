@@ -16,15 +16,15 @@ const CSS = `
   z-index: 50;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--color-background, #fff) 95%, transparent);
-  border: 1px solid var(--color-border, #ddd);
+  background: color-mix(in srgb, var(--wm-color-bg) 95%, transparent);
+  border: 1px solid var(--wm-color-border);
 }
 .wm-layout-editor-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  border-bottom: 1px solid var(--wm-color-border);
   flex-shrink: 0;
 }
 .wm-layout-editor-body {
@@ -38,37 +38,37 @@ const CSS = `
 .wm-layout-preview {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--color-border, #ddd);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
   padding: 0.5rem;
   overflow: auto;
-  background: var(--color-surface, #fafafa);
+  background: var(--wm-color-surface);
 }
 .wm-layout-slot {
   min-height: 3rem;
   margin: 0.25rem 0;
   padding: 0.5rem;
-  border: 2px dashed var(--color-border, #94a3b8);
+  border: 2px dashed var(--wm-color-border);
   border-radius: 6px;
   cursor: pointer;
-  font-size: 0.75rem;
-  color: var(--color-textMuted, #666);
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text-muted);
   transition: border-color 0.15s ease;
 }
 .wm-layout-slot:hover,
 .wm-layout-slot.is-active {
-  border-color: var(--color-primary, #6366f1);
-  color: var(--color-primary, #6366f1);
+  border-color: var(--wm-color-primary);
+  color: var(--wm-color-primary);
 }
 .wm-layout-tree {
   width: 12rem;
   flex-shrink: 0;
-  border: 1px solid var(--color-border, #ddd);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
   padding: 0.5rem;
   overflow-y: auto;
-  font-size: 0.75rem;
-  font-family: ui-monospace, monospace;
+  font-size: var(--wm-font-size-sm);
+  font-family: var(--wm-font-body);
 }
 `;
 
