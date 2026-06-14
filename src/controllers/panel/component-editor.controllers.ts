@@ -5,33 +5,9 @@
 import type { ID } from "../../modules/common/index";
 import type Editor from "../editor/editor.controllers";
 import { RenderControllers } from "../render/render.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const COMPONENT_EDITOR_OVERLAY_CLASS = "wm-component-editor-overlay" as const;
-
-const CSS = `
-.${COMPONENT_EDITOR_OVERLAY_CLASS} {
-  position: absolute;
-  inset: 0;
-  z-index: 55;
-  display: flex;
-  flex-direction: column;
-  background: var(--wm-color-bg);
-  border: 1px solid var(--wm-color-border);
-}
-.wm-component-editor-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--wm-color-border);
-}
-.wm-component-editor-canvas {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 1rem;
-}
-`;
 
 export interface ComponentEditorMountOptions {
   readonly container: HTMLElement;
@@ -55,12 +31,7 @@ export namespace ComponentEditorController {
     }
 
     const doc = options.container.ownerDocument;
-    if (!doc.getElementById("wm-component-editor-styles")) {
-      const style = doc.createElement("style");
-      style.id = "wm-component-editor-styles";
-      style.textContent = CSS;
-      doc.head.appendChild(style);
-    }
+    ensureWebmodulesStyles(doc);
 
     const overlay = doc.createElement("div");
     overlay.className = COMPONENT_EDITOR_OVERLAY_CLASS;

@@ -11,25 +11,13 @@ import {
 import { WM_ELEMENT_DRAG_TYPE } from "../../modules/dragdrop/dragdrop.types";
 import type { ElementMovePosition } from "../editor/element-tree";
 import { resolveCanvasDropPlacement } from "../canvas/canvas-reorder.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export { WM_ELEMENT_DRAG_TYPE };
 export const CANVAS_DROP_ZONE_ID = "canvas-root" as const;
 export const CANVAS_DROP_ACTIVE_CLASS = "wm-canvas-drop-active" as const;
 export const CANVAS_NESTED_DROP_CLASS = "wm-canvas-nested-drop" as const;
 export const DRAGDROP_DOM_STYLES_ID = "wm-dragdrop-dom-styles" as const;
-
-const DRAGDROP_DOM_CSS = `
-.${CANVAS_DROP_ACTIVE_CLASS} {
-  outline: 2px dashed var(--wm-color-primary);
-  outline-offset: -4px;
-  background: color-mix(in srgb, var(--wm-color-primary) 8%, transparent);
-}
-.${CANVAS_NESTED_DROP_CLASS} {
-  outline: 2px solid var(--wm-color-primary);
-  outline-offset: -2px;
-  background: color-mix(in srgb, var(--wm-color-primary) 6%, transparent);
-}
-`;
 
 export interface DragDropDomHandlers {
   readonly onDrop: (payload: {
@@ -56,14 +44,6 @@ export interface DragDropDomMountOptions {
 
 export interface DragDropDomMountResult {
   readonly cleanup: () => void;
-}
-
-function ensureDragDropStyles(doc: Document): void {
-  if (doc.getElementById(DRAGDROP_DOM_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = DRAGDROP_DOM_STYLES_ID;
-  style.textContent = DRAGDROP_DOM_CSS;
-  doc.head.appendChild(style);
 }
 
 function findDroppableTarget(
@@ -109,7 +89,7 @@ function readDraggedElementId(event: DragEvent): ID | undefined {
 export namespace DragDropDomBridge {
   export function mount(options: DragDropDomMountOptions): DragDropDomMountResult {
     const doc = options.canvas.ownerDocument;
-    ensureDragDropStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const dropZoneId = options.dropZoneId ?? CANVAS_DROP_ZONE_ID;
     const canvas = options.canvas;

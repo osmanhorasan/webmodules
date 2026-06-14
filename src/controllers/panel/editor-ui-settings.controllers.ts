@@ -175,8 +175,6 @@ export namespace EditorUiSettingsController {
 
     const hint = options.container.ownerDocument.createElement("p");
     hint.className = "wm-editor-ui-settings-hint";
-    hint.style.cssText =
-      "margin:0;padding:0 var(--wm-gap-md,16px);font-size:var(--wm-font-size-sm);color:var(--wm-color-text-muted);";
     hint.textContent =
       "Paneller ve üst bar anında uygulanır. Tüm panellerin görünmesi için sayfayı bir kez yenileyin.";
     options.container.appendChild(hint);

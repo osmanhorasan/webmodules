@@ -4,16 +4,10 @@
  */
 import { BLOCK_ELEMENT_ATTR } from "../../modules/block/index";
 import type Editor from "../editor/editor.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const CANVAS_SELECTION_STYLES_ID = "wm-canvas-selection-styles" as const;
 export const CANVAS_ELEMENT_SELECTED_CLASS = "wm-element-selected" as const;
-
-const CANVAS_SELECTION_CSS = `
-.${CANVAS_ELEMENT_SELECTED_CLASS} {
-  outline: 2px solid var(--wm-color-primary) !important;
-  outline-offset: 2px;
-}
-`;
 
 export interface CanvasSelectionMountOptions {
   readonly canvas: HTMLElement;
@@ -27,14 +21,6 @@ export interface CanvasSelectionMountResult {
   refreshHighlight(): void;
 }
 
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(CANVAS_SELECTION_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = CANVAS_SELECTION_STYLES_ID;
-  style.textContent = CANVAS_SELECTION_CSS;
-  doc.head.appendChild(style);
-}
-
 function isFormControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName.toLowerCase();
@@ -46,7 +32,7 @@ export namespace CanvasSelectionController {
     options: CanvasSelectionMountOptions,
   ): CanvasSelectionMountResult {
     const doc = options.canvas.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const canvas = options.canvas;
     let highlighted: HTMLElement | null = null;

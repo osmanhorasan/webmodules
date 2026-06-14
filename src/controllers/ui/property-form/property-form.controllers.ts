@@ -3,6 +3,7 @@
  * @module ui/property-form
  */
 import type { ModalFieldType } from "../../../modules/ui/modal/modal.types";
+import { ensureWebmodulesStyles } from "../../../styles/inject-styles";
 
 export const PROPERTY_FORM_CLASS = "wm-property-form" as const;
 export const PROPERTY_FORM_STYLES_ID = "wm-property-form-styles" as const;
@@ -39,143 +40,6 @@ export interface PropertyFormMountResult {
   destroy(): void;
 }
 
-const PROPERTY_FORM_CSS = `
-.${PROPERTY_FORM_CLASS} {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-md, 16px);
-  padding: var(--wm-gap-md, 16px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size);
-  line-height: var(--wm-line-height);
-  box-sizing: border-box;
-}
-.wm-prop-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-sm, 10px);
-}
-.wm-prop-section-title {
-  margin: 0;
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--wm-color-text-muted);
-  border-bottom: 1px solid var(--wm-color-border);
-  padding-bottom: var(--wm-gap-sm, 8px);
-}
-.wm-prop-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-xs, 6px);
-}
-.wm-prop-label {
-  font-size: var(--wm-font-size-sm, 12px);
-  font-weight: var(--wm-font-weight-bold);
-  color: var(--wm-color-text-muted);
-  line-height: 1.3;
-}
-.wm-prop-input,
-.wm-prop-textarea,
-.wm-prop-select {
-  width: 100%;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-sm, 4px);
-  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  color: var(--wm-color-text);
-  background: var(--wm-color-bg);
-  box-sizing: border-box;
-  transition: border-color var(--wm-motion-fast, 120ms ease), box-shadow var(--wm-motion-fast, 120ms ease);
-}
-.wm-prop-input:focus,
-.wm-prop-textarea:focus,
-.wm-prop-select:focus {
-  outline: none;
-  border-color: var(--wm-color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
-}
-.wm-prop-input[readonly],
-.wm-prop-textarea[readonly] {
-  background: var(--wm-color-surface);
-  color: var(--wm-color-text-muted);
-}
-.wm-prop-textarea {
-  min-height: 4rem;
-  resize: vertical;
-}
-.wm-prop-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  color: var(--wm-color-text);
-}
-.wm-prop-checkbox-row input {
-  width: 0.9375rem;
-  height: 0.9375rem;
-}
-.wm-prop-color-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.wm-prop-color-picker {
-  width: 2.25rem;
-  height: 2rem;
-  padding: 0;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-sm);
-  background: transparent;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.wm-prop-color-text {
-  flex: 1;
-  min-width: 0;
-}
-.wm-prop-asset-row {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-.wm-prop-asset-input {
-  flex: 1;
-  min-width: 0;
-}
-.wm-prop-asset-btn {
-  flex-shrink: 0;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-sm);
-  padding: var(--wm-gap-xs) var(--wm-gap-sm);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  font-weight: 600;
-  color: var(--wm-color-primary);
-  background: color-mix(in srgb, var(--wm-color-primary) 8%, var(--wm-color-bg));
-  cursor: pointer;
-}
-.wm-prop-asset-btn:hover {
-  background: color-mix(in srgb, var(--wm-color-primary) 14%, var(--wm-color-bg));
-}
-`;
-
-function ensureStyles(doc: Document): void {
-  let style = doc.getElementById(PROPERTY_FORM_STYLES_ID) as HTMLStyleElement | null;
-  if (!style) {
-    style = doc.createElement("style");
-    style.id = PROPERTY_FORM_STYLES_ID;
-    doc.head.appendChild(style);
-  }
-  style.textContent = PROPERTY_FORM_CSS;
-}
 
 function getColorTextInput(control: HTMLElement): HTMLInputElement {
   return control.querySelector(".wm-prop-color-text") as HTMLInputElement;
@@ -347,7 +211,7 @@ function createControl(
 export namespace PropertyFormController {
   export function mount(options: PropertyFormMountOptions): PropertyFormMountResult {
     const doc = options.container.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const root = doc.createElement("div");
     root.className = PROPERTY_FORM_CLASS;

@@ -4136,16 +4136,12 @@ export class Editor {
 
     const overlay = doc.createElement("div");
     overlay.className = "wm-settings-overlay wm-theme-scope";
-    overlay.style.cssText =
-      "position:absolute;inset:0;z-index:1100;background:color-mix(in srgb,var(--wm-color-text) 35%,transparent);display:flex;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;";
 
     const dialog = doc.createElement("div");
-    dialog.style.cssText =
-      "width:min(680px,100%);max-height:min(90vh,720px);display:flex;flex-direction:column;background:var(--wm-color-bg);border:1px solid var(--wm-color-border);border-radius:12px;box-shadow:0 16px 48px color-mix(in srgb,var(--wm-color-text) 18%,transparent);overflow:hidden;";
+    dialog.className = "wm-settings-dialog";
 
     const header = doc.createElement("div");
-    header.style.cssText =
-      "display:flex;justify-content:space-between;align-items:center;padding:1rem 1rem 0.75rem;border-bottom:1px solid var(--wm-color-border);flex-shrink:0;";
+    header.className = "wm-settings-header";
     const title = doc.createElement("strong");
     title.textContent = "Proje Ayarları";
     const closeBtn = doc.createElement("button");
@@ -4154,7 +4150,7 @@ export class Editor {
     closeBtn.textContent = "Kapat";
 
     const body = doc.createElement("div");
-    body.style.cssText = "flex:1;min-height:280px;overflow-y:auto;";
+    body.className = "wm-settings-body";
 
     let settings: ReturnType<typeof ProjectSettingsController.mount> | undefined;
     let editorUiSettings:
@@ -4227,16 +4223,13 @@ export class Editor {
 
     const overlay = doc.createElement("div");
     overlay.className = "wm-preview-overlay wm-theme-scope";
-    overlay.style.cssText =
-      "position:absolute;inset:0;z-index:1090;background:color-mix(in srgb,var(--wm-color-text) 40%,transparent);display:flex;flex-direction:column;box-sizing:border-box;";
 
     const bar = doc.createElement("div");
-    bar.style.cssText =
-      "display:flex;justify-content:space-between;align-items:center;padding:0.75rem 1rem;background:var(--wm-color-bg);border-bottom:1px solid var(--wm-color-border);flex-shrink:0;";
+    bar.className = "wm-preview-bar";
     bar.innerHTML = `<span><strong>Önizleme:</strong> ${page.title} · ${preset}</span>`;
 
     const barActions = doc.createElement("div");
-    barActions.style.cssText = "display:flex;align-items:center;gap:0.5rem;";
+    barActions.className = "wm-preview-bar-actions";
 
     const newTabBtn = doc.createElement("button");
     newTabBtn.type = "button";
@@ -4250,11 +4243,11 @@ export class Editor {
     closeBtn.textContent = "Kapat";
 
     const frame = doc.createElement("div");
-    frame.style.cssText =
-      "flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:1.5rem;box-sizing:border-box;";
+    frame.className = "wm-preview-frame";
 
     const inner = doc.createElement("div");
-    inner.style.cssText = `width:${width};max-width:100%;min-height:12rem;background:var(--wm-color-bg);border:1px solid var(--wm-color-border);border-radius:8px;padding:1rem;box-sizing:border-box;`;
+    inner.className = "wm-preview-inner";
+    inner.style.width = width;
 
     const close = () => {
       overlay.remove();

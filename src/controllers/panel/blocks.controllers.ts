@@ -7,6 +7,7 @@ import type { ElementCategory } from "../../modules/element/index";
 import type { BlockDefinition, BlockLibrary } from "../../modules/block/index";
 import { BlockControllers } from "../block/block.controllers";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const BLOCKS_ROOT_CLASS = "wm-blocks-root" as const;
 export const BLOCKS_LIST_CLASS = "wm-blocks-list" as const;
@@ -25,102 +26,6 @@ const CATEGORY_LABELS: Record<ElementCategory, string> = {
   custom: "Custom",
 };
 
-const BLOCKS_CSS = `
-.${BLOCKS_ROOT_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text);
-}
-.${BLOCKS_LIST_CLASS} {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-md, 16px);
-  padding: var(--wm-gap-md, 16px);
-  box-sizing: border-box;
-}
-.${BLOCKS_SECTION_CLASS} {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-.wm-blocks-section-title {
-  margin: 0;
-  font-size: var(--wm-font-size-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--wm-color-text-muted);
-  border-bottom: 1px solid var(--wm-color-border);
-  padding-bottom: 0.375rem;
-}
-.wm-blocks-section-items {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-.${BLOCKS_ITEM_CLASS} {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--wm-color-border);
-  border-radius: 6px;
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text);
-  cursor: grab;
-  text-align: left;
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.${BLOCKS_ITEM_CLASS}:hover {
-  border-color: color-mix(in srgb, var(--wm-color-primary) 45%, var(--wm-color-border));
-  background: color-mix(in srgb, var(--wm-color-surface) 85%, var(--wm-color-primary) 15%);
-}
-.${BLOCKS_ITEM_CLASS}:active {
-  cursor: grabbing;
-}
-.wm-block-icon {
-  flex-shrink: 0;
-  width: 1.25rem;
-  height: 1.25rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--wm-font-size-sm);
-  font-weight: 700;
-  color: var(--wm-color-primary);
-  background: color-mix(in srgb, var(--wm-color-primary) 12%, var(--wm-color-surface));
-  border-radius: 4px;
-}
-.wm-block-label {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--wm-font-size-sm);
-  font-weight: 500;
-  color: var(--wm-color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wm-blocks-empty {
-  padding: 1.5rem 0.75rem;
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text-muted);
-  text-align: center;
-}
-`;
 
 export interface BlocksMountOptions {
   readonly container: HTMLElement;
@@ -135,13 +40,6 @@ export interface BlocksMountResult {
   destroy(): void;
 }
 
-function ensureBlocksStyles(doc: Document): void {
-  if (doc.getElementById(BLOCKS_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = BLOCKS_STYLES_ID;
-  style.textContent = BLOCKS_CSS;
-  doc.head.appendChild(style);
-}
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
   const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
@@ -246,7 +144,7 @@ function renderLibrary(
 export namespace BlocksController {
   export function mount(options: BlocksMountOptions): BlocksMountResult {
     const doc = options.container.ownerDocument;
-    ensureBlocksStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const target = resolveMountTarget(options.container);
     const root = doc.createElement("div");

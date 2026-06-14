@@ -11,6 +11,7 @@ import type {
   PanelToolbarCustomAction,
   PanelType,
 } from "../../modules/panel/index";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import {
   EDITOR_PANEL_HEADER_CLASS,
   EDITOR_PANEL_TITLE_CLASS,
@@ -52,68 +53,6 @@ const BUILTIN_ICONS: Record<PanelToolbarBuiltinAction, string> = {
   refresh: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.45-3.52M13 3v3h-3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
-const TOOLBAR_CSS = `
-.${EDITOR_PANEL_HEADER_CLASS} {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--wm-gap-sm, 8px);
-}
-.${EDITOR_PANEL_TITLE_CLASS} {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.${EDITOR_PANEL_TOOLBAR_CLASS} {
-  display: flex;
-  align-items: center;
-  gap: var(--wm-gap-xs, 4px);
-  flex-shrink: 0;
-}
-.wm-panel-toolbar-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: none;
-  border-radius: var(--wm-radius-sm, 4px);
-  background: transparent;
-  color: var(--wm-color-text-muted);
-  font-family: var(--wm-font-body);
-  cursor: pointer;
-  transition: background var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease);
-}
-.wm-panel-toolbar-btn:hover {
-  background: color-mix(in srgb, var(--wm-color-surface) 80%, var(--wm-color-primary) 20%);
-  color: var(--wm-color-text);
-}
-.wm-panel-toolbar-btn svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.wm-zone-rail-zone .wm-panel-toolbar-btn {
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md, 8px);
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text-muted);
-  transition: border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease), background var(--wm-motion-fast, 120ms ease);
-}
-.wm-zone-rail-zone .wm-panel-toolbar-btn:hover {
-  border-color: var(--wm-color-primary);
-  color: var(--wm-color-primary);
-  background: var(--wm-color-bg);
-}
-.wm-zone-rail-zone .wm-panel-toolbar-btn[data-action="delete"]:hover {
-  border-color: var(--wm-color-error);
-  color: var(--wm-color-error);
-}
-`;
 
 export type PanelToolbarHandler = (
   action: PanelToolbarBuiltinAction | ID,
@@ -133,14 +72,6 @@ export interface PanelToolbarMountResult {
   destroy(): void;
 }
 
-function ensureToolbarStyles(doc: Document): void {
-  if (doc.getElementById(PANEL_TOOLBAR_STYLES_ID)) return;
-
-  const style = doc.createElement("style");
-  style.id = PANEL_TOOLBAR_STYLES_ID;
-  style.textContent = TOOLBAR_CSS;
-  doc.head.appendChild(style);
-}
 
 function isCustomAction(action: PanelToolbarAction): action is PanelToolbarCustomAction {
   return typeof action === "object" && "id" in action;
@@ -254,7 +185,7 @@ export namespace PanelToolbarController {
     }
 
     const doc = options.panelElement.ownerDocument;
-    ensureToolbarStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const toolbar = resolveToolbarElement(
       options.panel,

@@ -17,6 +17,7 @@ import {
   type ElementPropertiesMountResult,
 } from "./element-properties.controllers";
 import { InspectorContextController } from "./inspector-context.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const INSPECTOR_ROOT_CLASS = "wm-inspector-root" as const;
 
@@ -54,24 +55,20 @@ export namespace InspectorController {
   export function mount(options: InspectorMountOptions): InspectorMountResult {
     const target = resolveMountTarget(options.container);
     const doc = target.ownerDocument;
+    ensureWebmodulesStyles(doc);
 
     const root = doc.createElement("div");
     root.className = INSPECTOR_ROOT_CLASS;
-    root.style.display = "flex";
-    root.style.flexDirection = "column";
-    root.style.flex = "1 1 0";
-    root.style.minHeight = "0";
-    root.style.overflow = "hidden";
     target.appendChild(root);
 
     const pageSlot = doc.createElement("div");
-    pageSlot.style.display = "contents";
+    pageSlot.className = "wm-inspector-slot";
 
     const elementSlot = doc.createElement("div");
-    elementSlot.style.display = "contents";
+    elementSlot.className = "wm-inspector-slot";
 
     const contextSlot = doc.createElement("div");
-    contextSlot.style.display = "contents";
+    contextSlot.className = "wm-inspector-slot";
 
     root.append(pageSlot, elementSlot, contextSlot);
 

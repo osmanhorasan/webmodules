@@ -10,176 +10,16 @@ import type {
   ModalOpenOptions,
 } from "../../../modules/ui/modal/index";
 import { THEME_SCOPE_CLASS } from "../../theme/theme-runtime.controllers";
+import { ensureWebmodulesStyles } from "../../../styles/inject-styles";
 
 export const MODAL_ROOT_CLASS = "wm-modal-root" as const;
 export const MODAL_OVERLAY_CLASS = "wm-modal-overlay" as const;
 export const MODAL_DIALOG_CLASS = "wm-modal-dialog" as const;
 export const MODAL_STYLES_ID = "wm-modal-styles" as const;
 
-const MODAL_CSS = `
-.${MODAL_ROOT_CLASS} {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--wm-gap-md, 16px);
-  color: var(--wm-color-text);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size);
-  line-height: var(--wm-line-height);
-}
-.${MODAL_OVERLAY_CLASS} {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--wm-color-text) 50%, transparent);
-}
-.${MODAL_DIALOG_CLASS} {
-  position: relative;
-  z-index: 1;
-  width: min(100%, 28rem);
-  max-height: min(90vh, 40rem);
-  overflow: auto;
-  background: var(--wm-color-bg);
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md, 8px);
-  box-shadow: var(--wm-shadow-lg);
-  display: flex;
-  flex-direction: column;
-}
-.wm-modal-header {
-  padding: var(--wm-gap-md, 16px) var(--wm-gap-lg, 20px) var(--wm-gap-sm, 8px);
-  border-bottom: 1px solid var(--wm-color-border);
-}
-.wm-modal-title {
-  margin: 0;
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-lg, 18px);
-  font-weight: var(--wm-font-weight-bold);
-  color: var(--wm-color-text);
-}
-.wm-modal-description {
-  margin: var(--wm-gap-sm, 8px) 0 0;
-  font-size: var(--wm-font-size-sm, 14px);
-  color: var(--wm-color-text-muted);
-}
-.wm-modal-body {
-  padding: var(--wm-gap-md, 14px) var(--wm-gap-lg, 20px) var(--wm-gap-md, 16px);
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-md, 14px);
-}
-.wm-modal-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-.wm-modal-label {
-  font-size: var(--wm-font-size-sm, 13px);
-  font-weight: var(--wm-font-weight-bold);
-  color: var(--wm-color-text-muted);
-}
-.wm-modal-hint {
-  font-size: var(--wm-font-size-sm, 12px);
-  color: var(--wm-color-text-muted);
-}
-.wm-modal-input,
-.wm-modal-textarea,
-.wm-modal-select {
-  width: 100%;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-sm, 4px);
-  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  color: var(--wm-color-text);
-  background: var(--wm-color-bg);
-  box-sizing: border-box;
-  transition: border-color var(--wm-motion-fast, 120ms ease), box-shadow var(--wm-motion-fast, 120ms ease);
-}
-.wm-modal-input:focus,
-.wm-modal-textarea:focus,
-.wm-modal-select:focus {
-  outline: none;
-  border-color: var(--wm-color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
-}
-.wm-modal-input[readonly],
-.wm-modal-textarea[readonly] {
-  background: var(--wm-color-surface);
-  color: var(--wm-color-text-muted);
-}
-.wm-modal-textarea {
-  min-height: 5rem;
-  resize: vertical;
-}
-.wm-modal-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--wm-color-text);
-}
-.wm-modal-checkbox-row input {
-  width: 1rem;
-  height: 1rem;
-}
-.wm-modal-error {
-  font-size: var(--wm-font-size-sm, 12px);
-  color: var(--wm-color-error);
-}
-.wm-modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--wm-gap-sm, 8px);
-  padding: 0 var(--wm-gap-lg, 20px) var(--wm-gap-lg, 20px);
-}
-.wm-modal-btn {
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-sm, 4px);
-  padding: var(--wm-gap-sm, 8px) var(--wm-gap-md, 14px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  cursor: pointer;
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text);
-  transition: background var(--wm-motion-fast, 120ms ease), border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease);
-}
-.wm-modal-btn:hover {
-  background: var(--wm-color-surface);
-}
-.wm-modal-btn-primary {
-  background: var(--wm-color-primary);
-  border-color: var(--wm-color-primary);
-  color: var(--wm-color-bg);
-}
-.wm-modal-btn-primary:hover {
-  background: color-mix(in srgb, var(--wm-color-primary) 85%, #000 15%);
-  border-color: color-mix(in srgb, var(--wm-color-primary) 85%, #000 15%);
-}
-.wm-modal-btn-danger {
-  background: var(--wm-color-error);
-  border-color: var(--wm-color-error);
-  color: var(--wm-color-bg);
-}
-.wm-modal-btn-danger:hover {
-  background: color-mix(in srgb, var(--wm-color-error) 85%, #000 15%);
-  border-color: color-mix(in srgb, var(--wm-color-error) 85%, #000 15%);
-}
-`;
 
 let activeModal: HTMLElement | null = null;
 
-function ensureModalStyles(doc: Document): void {
-  if (doc.getElementById(MODAL_STYLES_ID)) return;
-
-  const style = doc.createElement("style");
-  style.id = MODAL_STYLES_ID;
-  style.textContent = MODAL_CSS;
-  doc.head.appendChild(style);
-}
 
 function resolveMountTarget(
   doc: Document,
@@ -400,7 +240,7 @@ export namespace ModalController {
       options.mountTarget,
     );
     const doc = mountTarget.ownerDocument;
-    ensureModalStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const { config } = options;
     const controls = new Map<string, HTMLElement>();

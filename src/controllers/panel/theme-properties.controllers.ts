@@ -6,6 +6,7 @@ import type Editor from "../editor/editor.controllers";
 import { ThemeSchemaController } from "../theme/theme-schema.controllers";
 import type { ThemePropertyField } from "../../modules/theme/theme-schema.types";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const THEME_PROPERTIES_ROOT_CLASS = "wm-global-styles" as const;
 export const THEME_PROPERTIES_STYLES_ID = "wm-global-styles-styles" as const;
@@ -121,197 +122,11 @@ const UI_SECTIONS: readonly UiSection[] = [
   },
 ];
 
-const GLOBAL_STYLES_CSS = `
-.${THEME_PROPERTIES_ROOT_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size);
-  line-height: var(--wm-line-height);
-}
-.wm-gs-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--wm-gap-sm, 8px);
-  padding: var(--wm-gap-md, 14px) var(--wm-gap-md, 16px);
-  border-bottom: 1px solid var(--wm-color-border);
-  flex-shrink: 0;
-}
-.wm-gs-title {
-  margin: 0;
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-lg);
-  font-weight: var(--wm-font-weight-bold);
-  letter-spacing: -0.01em;
-}
-.wm-gs-header-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-.wm-gs-theme-select {
-  max-width: 6.5rem;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md, 8px);
-  padding: var(--wm-gap-xs, 5px) var(--wm-gap-sm, 8px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text);
-}
-.wm-gs-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md, 8px);
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text-muted);
-  cursor: pointer;
-  transition: border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease), background var(--wm-motion-fast, 120ms ease);
-}
-.wm-gs-icon-btn:hover {
-  border-color: var(--wm-color-primary);
-  color: var(--wm-color-primary);
-}
-.wm-gs-icon-btn-danger:hover {
-  border-color: var(--wm-color-error);
-  color: var(--wm-color-error);
-}
-.wm-gs-icon-btn svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.wm-gs-scroll {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-}
-.wm-gs-section {
-  border-bottom: 1px solid var(--wm-color-border);
-}
-.wm-gs-section-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: none;
-  background: transparent;
-  color: var(--wm-color-text);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  cursor: pointer;
-  text-align: left;
-}
-.wm-gs-section-toggle:hover {
-  background: color-mix(in srgb, var(--wm-color-surface) 80%, transparent);
-}
-.wm-gs-chevron {
-  width: 0.875rem;
-  height: 0.875rem;
-  color: var(--wm-color-text-muted);
-  transition: transform 0.2s ease;
-}
-.wm-gs-section.is-open .wm-gs-chevron {
-  transform: rotate(180deg);
-}
-.wm-gs-section-body {
-  display: none;
-  padding: 0 1rem 0.875rem;
-  gap: 0.625rem;
-}
-.wm-gs-section.is-open .wm-gs-section-body {
-  display: flex;
-  flex-direction: column;
-}
-.wm-gs-row {
-  display: grid;
-  grid-template-columns: minmax(4.5rem, 5.5rem) 1fr;
-  align-items: center;
-  gap: 0.625rem;
-}
-.wm-gs-label {
-  font-size: var(--wm-font-size-sm);
-  font-weight: 500;
-  color: var(--wm-color-text-muted);
-}
-.wm-gs-color-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.wm-gs-swatch {
-  width: 1.75rem;
-  height: 1.75rem;
-  flex-shrink: 0;
-  border: 1px solid color-mix(in srgb, var(--wm-color-border) 80%, #000 5%);
-  border-radius: var(--wm-radius-sm);
-  padding: 0;
-  cursor: pointer;
-  background: var(--wm-color-bg);
-}
-.wm-gs-input,
-.wm-gs-select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md);
-  padding: var(--wm-gap-xs) var(--wm-gap-sm);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  line-height: var(--wm-line-height);
-  color: var(--wm-color-text);
-  background: var(--wm-color-bg);
-  box-sizing: border-box;
-}
-.wm-gs-input:focus,
-.wm-gs-select:focus,
-.wm-gs-theme-select:focus {
-  outline: none;
-  border-color: var(--wm-color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-color-primary) 18%, transparent);
-}
-.wm-gs-input-unit {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-}
-.wm-gs-unit {
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text-muted);
-  flex-shrink: 0;
-}
-`;
 
 const ICON_COPY = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M3 11V3h8" fill="none" stroke="currentColor" stroke-width="1.25"/></svg>`;
 const ICON_TRASH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M6 7v5M10 7v5M4 4l.5 9a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9L12 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_CODE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M9 3l-2 10" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_CHEVRON = `<svg class="wm-gs-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-
-function ensureStyles(doc: Document): void {
-  let style = doc.getElementById(THEME_PROPERTIES_STYLES_ID) as HTMLStyleElement | null;
-  if (!style) {
-    style = doc.createElement("style");
-    style.id = THEME_PROPERTIES_STYLES_ID;
-    doc.head.appendChild(style);
-  }
-  style.textContent = GLOBAL_STYLES_CSS;
-}
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
   const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
@@ -357,7 +172,7 @@ export namespace ThemePropertiesController {
     options: ThemePropertiesMountOptions,
   ): ThemePropertiesMountResult {
     const doc = options.container.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const target = resolveMountTarget(options.container);
     const root = doc.createElement("div");

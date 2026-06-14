@@ -4,6 +4,7 @@
  */
 import { BLOCK_ELEMENT_ATTR } from "../../modules/block/index";
 import type Editor from "../editor/editor.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import {
   applyElementBox,
   buildSizeStylePatch,
@@ -53,50 +54,6 @@ const CURSOR_BY_HANDLE: Record<ResizeHandle, string> = {
   se: "nwse-resize",
 };
 
-const CANVAS_RESIZE_CSS = `
-.${CANVAS_RESIZE_LAYER_CLASS} {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 30;
-  overflow: visible;
-}
-.${CANVAS_RESIZE_BOX_CLASS} {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1px dashed var(--wm-color-primary);
-  pointer-events: none;
-}
-.${CANVAS_RESIZE_HANDLE_CLASS} {
-  position: absolute;
-  background: var(--wm-color-bg);
-  border: 2px solid var(--wm-color-primary);
-  border-radius: 3px;
-  pointer-events: auto;
-  box-sizing: border-box;
-  padding: 0;
-  transform: translate(-50%, -50%);
-}
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="n"],
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="s"] {
-  width: 28px;
-  height: 8px;
-}
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="e"],
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="w"] {
-  width: 8px;
-  height: 28px;
-}
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="nw"],
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="ne"],
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="sw"],
-.${CANVAS_RESIZE_HANDLE_CLASS}[data-handle="se"] {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-`;
-
 export interface CanvasResizeMountOptions {
   readonly canvas: HTMLElement;
   readonly editor: Editor;
@@ -110,14 +67,6 @@ export interface CanvasResizeMountResult {
   isResizeModeActive(): boolean;
   enterResizeMode(): void;
   exitResizeMode(): void;
-}
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(CANVAS_RESIZE_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = CANVAS_RESIZE_STYLES_ID;
-  style.textContent = CANVAS_RESIZE_CSS;
-  doc.head.appendChild(style);
 }
 
 function relativeRect(canvas: HTMLElement, target: HTMLElement): DOMRect {
@@ -142,7 +91,7 @@ export namespace CanvasResizeController {
     options: CanvasResizeMountOptions,
   ): CanvasResizeMountResult {
     const doc = options.canvas.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const canvas = options.canvas;
     const layer = doc.createElement("div");

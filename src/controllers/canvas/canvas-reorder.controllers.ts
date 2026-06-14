@@ -9,35 +9,13 @@ import {
 import type { ID } from "../../modules/common/index";
 import type { ElementMovePosition } from "../editor/element-tree";
 import type Editor from "../editor/editor.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const CANVAS_REORDER_STYLES_ID = "wm-canvas-reorder-styles" as const;
 export const CANVAS_DROP_INDICATOR_CLASS = "wm-canvas-drop-indicator" as const;
 export const CANVAS_DRAGGING_CLASS = "wm-canvas-element-dragging" as const;
 
 const DRAG_THRESHOLD_PX = 6;
-
-const CANVAS_REORDER_CSS = `
-.wm-element-selected:not(.wm-resize-mode-active) {
-  cursor: grab;
-}
-.wm-element-selected:not(.wm-resize-mode-active):active {
-  cursor: grabbing;
-}
-.${CANVAS_DRAGGING_CLASS} {
-  opacity: 0.45;
-}
-.${CANVAS_DROP_INDICATOR_CLASS} {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--wm-color-primary);
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 40;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wm-color-primary) 35%, transparent);
-}
-`;
 
 export interface CanvasReorderMountOptions {
   readonly canvas: HTMLElement;
@@ -49,14 +27,6 @@ export interface CanvasReorderMountOptions {
 export interface CanvasReorderMountResult {
   readonly cleanup: () => void;
   isReordering(): boolean;
-}
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(CANVAS_REORDER_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = CANVAS_REORDER_STYLES_ID;
-  style.textContent = CANVAS_REORDER_CSS;
-  doc.head.appendChild(style);
 }
 
 function isLayoutRootId(elementId: string): boolean {
@@ -137,7 +107,7 @@ export namespace CanvasReorderController {
     options: CanvasReorderMountOptions,
   ): CanvasReorderMountResult {
     const doc = options.canvas.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const canvas = options.canvas;
     let indicator: HTMLElement | null = null;

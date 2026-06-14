@@ -5,8 +5,10 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
+    "build": "node scripts/embed-css.mjs && tsc",
+    "dev": "node scripts/embed-css.mjs && tsc --watch",
+    "styles:extract": "node scripts/extract-css.mjs",
+    "styles:embed": "node scripts/embed-css.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [],

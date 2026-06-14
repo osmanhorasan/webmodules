@@ -52,3 +52,9 @@ export * from "./controllers/render/index";
 export * from "./modules/editor/persistence.types";
 export * from "./modules/editor/runtime-preferences.types";
 export * from "./controllers/editor/index";
+export {
+  ensureWebmodulesStyles,
+  ensureDefaultStyles,
+  WEBMODULES_STYLES_ID,
+  EDITOR_STYLES_ID,
+} from "./styles/inject-styles";

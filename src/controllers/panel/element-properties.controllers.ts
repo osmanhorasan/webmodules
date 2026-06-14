@@ -10,6 +10,7 @@ import {
   resolveAssetUrl,
 } from "../asset/media-asset.helpers";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import {
   PropertyFormController,
   type PropertyFormMountResult,
@@ -20,102 +21,6 @@ export const ELEMENT_PROPERTIES_HEADER_CLASS = "wm-element-properties-header" as
 export const ELEMENT_PROPERTIES_ACTIONS_CLASS = "wm-element-properties-actions" as const;
 export const ELEMENT_PROPERTIES_STYLES_ID = "wm-element-properties-styles" as const;
 
-const ELEMENT_PROPERTIES_CSS = `
-.${ELEMENT_PROPERTIES_ROOT_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size);
-  line-height: var(--wm-line-height);
-}
-.${ELEMENT_PROPERTIES_HEADER_CLASS} {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--wm-gap-sm, 8px);
-  padding: var(--wm-gap-md, 14px) var(--wm-gap-md, 16px);
-  border-bottom: 1px solid var(--wm-color-border);
-  flex-shrink: 0;
-}
-.wm-element-properties-title {
-  margin: 0;
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-sm, 13px);
-  font-weight: var(--wm-font-weight-bold);
-  color: var(--wm-color-text);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  line-height: 1.3;
-}
-.wm-element-properties-subtitle {
-  margin: var(--wm-gap-xs, 4px) 0 0;
-  font-size: var(--wm-font-size-sm, 11px);
-  color: var(--wm-color-text-muted);
-  font-family: var(--wm-font-body);
-  line-height: 1.35;
-  word-break: break-all;
-}
-.${ELEMENT_PROPERTIES_ACTIONS_CLASS} {
-  display: flex;
-  gap: var(--wm-gap-sm, 8px);
-  flex-shrink: 0;
-}
-.wm-element-delete-btn {
-  border: 1px solid color-mix(in srgb, var(--wm-color-error) 35%, transparent);
-  background: color-mix(in srgb, var(--wm-color-error) 8%, var(--wm-color-bg));
-  color: var(--wm-color-error);
-  border-radius: var(--wm-radius-sm, 4px);
-  padding: var(--wm-gap-xs, 5px) var(--wm-gap-sm, 10px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  line-height: var(--wm-line-height);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.wm-element-delete-btn:hover {
-  background: color-mix(in srgb, var(--wm-color-error) 14%, var(--wm-color-bg));
-}
-.wm-element-promote-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--wm-gap-sm, 8px);
-  padding: var(--wm-gap-sm, 10px) var(--wm-gap-md, 16px);
-  border-bottom: 1px solid var(--wm-color-border);
-  flex-shrink: 0;
-}
-.wm-element-promote-btn {
-  flex: 1 1 calc(50% - var(--wm-gap-sm, 8px));
-  min-width: 0;
-  border: 1px solid var(--wm-color-border);
-  background: var(--wm-color-bg);
-  color: var(--wm-color-text);
-  border-radius: var(--wm-radius-sm, 4px);
-  padding: var(--wm-gap-sm, 8px) var(--wm-gap-sm, 10px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  line-height: var(--wm-line-height);
-  cursor: pointer;
-  text-align: center;
-  transition: border-color var(--wm-motion-fast, 120ms ease), color var(--wm-motion-fast, 120ms ease);
-}
-.wm-element-promote-btn:hover {
-  border-color: var(--wm-color-primary);
-  color: var(--wm-color-primary);
-  background: color-mix(in srgb, var(--wm-color-primary) 6%, var(--wm-color-bg));
-}
-.wm-element-properties-body {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-}
-`;
 
 export interface ElementPropertiesMountOptions {
   readonly container: HTMLElement;
@@ -126,14 +31,6 @@ export interface ElementPropertiesMountResult {
   readonly root: HTMLElement;
   refresh(): void;
   destroy(): void;
-}
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(ELEMENT_PROPERTIES_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = ELEMENT_PROPERTIES_STYLES_ID;
-  style.textContent = ELEMENT_PROPERTIES_CSS;
-  doc.head.appendChild(style);
 }
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
@@ -156,7 +53,7 @@ export namespace ElementPropertiesController {
     options: ElementPropertiesMountOptions,
   ): ElementPropertiesMountResult {
     const doc = options.container.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const target = resolveMountTarget(options.container);
     const root = doc.createElement("div");

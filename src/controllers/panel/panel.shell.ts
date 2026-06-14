@@ -10,6 +10,7 @@ import type {
   PanelZone,
 } from "../../modules/panel/index";
 import { EDITOR_PANEL_ATTR, EDITOR_ZONE_ATTR } from "../../modules/panel/index";
+import { ensureWebmodulesStyles, EDITOR_STYLES_ID } from "../../styles/inject-styles";
 
 export const EDITOR_ROOT_CLASS = "wm-editor" as const;
 export const EDITOR_ZONE_CLASS = "wm-zone" as const;
@@ -20,7 +21,7 @@ export const EDITOR_PANEL_TOOLBAR_CLASS = "wm-panel-toolbar" as const;
 export const EDITOR_PANEL_TOOLBAR_ATTR = "data-wm-panel-toolbar" as const;
 export const EDITOR_PANEL_BODY_CLASS = "wm-panel-body" as const;
 export const EDITOR_PANEL_CANVAS_CLASS = "wm-panel-canvas" as const;
-export const EDITOR_STYLES_ID = "wm-editor-default-styles" as const;
+export { EDITOR_STYLES_ID };
 
 const ZONE_ORDER: readonly PanelZone[] = [
   "left",
@@ -30,164 +31,6 @@ const ZONE_ORDER: readonly PanelZone[] = [
   "right",
 ];
 
-const DEFAULT_SHELL_CSS = `
-.${EDITOR_ROOT_CLASS} {
-  position: relative;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  width: 100%;
-  height: 100vh;
-  max-height: 100vh;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--wm-color-surface);
-  color: var(--wm-color-text);
-  box-sizing: border-box;
-}
-.${EDITOR_ZONE_CLASS} {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  box-sizing: border-box;
-}
-.${EDITOR_ZONE_CLASS}-left,
-.${EDITOR_ZONE_CLASS}-right {
-  overflow: hidden;
-  max-height: 100%;
-  align-self: stretch;
-}
-.${EDITOR_ZONE_CLASS}-left {
-  width: var(--wm-zone-left-size, 280px);
-  flex-shrink: 0;
-  border-right: 1px solid var(--wm-color-border);
-  background: var(--wm-color-surface);
-}
-.${EDITOR_ZONE_CLASS}-right {
-  width: var(--wm-zone-right-size, 320px);
-  flex-shrink: 0;
-  border-left: 1px solid var(--wm-color-border);
-  background: var(--wm-color-surface);
-}
-.${EDITOR_ZONE_CLASS}-top,
-.${EDITOR_ZONE_CLASS}-bottom {
-  width: 100%;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--wm-color-border);
-  background: var(--wm-color-surface);
-}
-.${EDITOR_ZONE_CLASS}-bottom {
-  border-bottom: none;
-  border-top: 1px solid var(--wm-color-border);
-}
-.${EDITOR_ZONE_CLASS}-center {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  max-height: 100%;
-  overflow: hidden;
-  background: var(--wm-color-bg);
-}
-.${EDITOR_PANEL_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--wm-color-border);
-  box-sizing: border-box;
-}
-.${EDITOR_ZONE_CLASS}-left .${EDITOR_PANEL_CLASS}:last-child,
-.${EDITOR_ZONE_CLASS}-right .${EDITOR_PANEL_CLASS}:last-child {
-  border-bottom: none;
-}
-.${EDITOR_PANEL_CANVAS_CLASS} {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  border-bottom: none;
-  padding: var(--wm-gap-md, var(--space-md, 16px));
-}
-.${EDITOR_PANEL_HEADER_CLASS} {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--wm-gap-sm, var(--space-sm, 8px));
-  padding: var(--wm-gap-sm, var(--space-sm, 8px)) var(--wm-gap-md, var(--space-md, 16px));
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold, var(--font-fontWeightBold, 600));
-  color: var(--wm-color-text-muted);
-  background: var(--wm-color-surface);
-  border-bottom: 1px solid var(--wm-color-border);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.${EDITOR_PANEL_TITLE_CLASS} {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.${EDITOR_PANEL_TOOLBAR_CLASS} {
-  display: flex;
-  align-items: center;
-  gap: var(--wm-gap-xs, var(--space-xs, 4px));
-  flex-shrink: 0;
-}
-.${EDITOR_PANEL_BODY_CLASS} {
-  padding: var(--wm-gap-md, var(--space-md, 16px));
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-}
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="properties"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="theme"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="palette"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="assets"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="layouts"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="routes"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="navigations"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="components"] .${EDITOR_PANEL_BODY_CLASS},
-.${EDITOR_PANEL_CLASS}[${EDITOR_PANEL_ATTR}="api"] .${EDITOR_PANEL_BODY_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.wm-editor-block {
-  display: block;
-  min-height: 2rem;
-  min-width: 2rem;
-  padding: var(--wm-gap-xs, var(--space-xs, 4px));
-  margin: var(--wm-gap-xs, var(--space-xs, 4px)) 0;
-  border: 1px dashed color-mix(in srgb, var(--wm-color-border) 55%, var(--wm-color-text-muted) 45%);
-  border-radius: var(--wm-radius-sm, var(--wm-radius-sm));
-  box-sizing: border-box;
-  transition: border-color var(--wm-motion-fast, 120ms ease);
-}
-.wm-editor-block:hover {
-  border-color: color-mix(in srgb, var(--wm-color-primary) 55%, var(--wm-color-border) 45%);
-}
-.wm-editor-block:is(input, textarea, button, img, video, a) {
-  width: auto;
-  max-width: 100%;
-}
-.wm-block-just-added {
-  outline: 2px solid var(--wm-color-primary);
-  outline-offset: 2px;
-}
-`;
 
 export interface PanelShellMountResult {
   readonly containers: Readonly<Record<ID, HTMLElement>>;
@@ -236,7 +79,7 @@ function ensureEditorRootLayout(
   root: HTMLElement,
   layout: EditorPanelLayout,
 ): void {
-  ensureDefaultStyles(root.ownerDocument);
+  ensureWebmodulesStyles(root.ownerDocument);
 
   if (!root.classList.contains(EDITOR_ROOT_CLASS)) {
     root.classList.add(EDITOR_ROOT_CLASS);
@@ -264,14 +107,6 @@ function zoneSelector(zone: PanelZone): string {
   return `[${EDITOR_ZONE_ATTR}="${zone}"]`;
 }
 
-function ensureDefaultStyles(doc: Document): void {
-  if (doc.getElementById(EDITOR_STYLES_ID)) return;
-
-  const style = doc.createElement("style");
-  style.id = EDITOR_STYLES_ID;
-  style.textContent = DEFAULT_SHELL_CSS;
-  doc.head.appendChild(style);
-}
 
 function applyZoneSize(
   root: HTMLElement,

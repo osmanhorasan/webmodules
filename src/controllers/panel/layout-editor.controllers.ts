@@ -5,80 +5,10 @@
 import type { ID } from "../../modules/common/index";
 import type { Layout } from "../../modules/layout/index";
 import type Editor from "../editor/editor.controllers";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const LAYOUT_EDITOR_OVERLAY_CLASS = "wm-layout-editor-overlay" as const;
 export const LAYOUT_EDITOR_STYLES_ID = "wm-layout-editor-styles" as const;
-
-const CSS = `
-.${LAYOUT_EDITOR_OVERLAY_CLASS} {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  background: color-mix(in srgb, var(--wm-color-bg) 95%, transparent);
-  border: 1px solid var(--wm-color-border);
-}
-.wm-layout-editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--wm-color-border);
-  flex-shrink: 0;
-}
-.wm-layout-editor-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  overflow: hidden;
-}
-.wm-layout-preview {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--wm-color-border);
-  border-radius: 8px;
-  padding: 0.5rem;
-  overflow: auto;
-  background: var(--wm-color-surface);
-}
-.wm-layout-slot {
-  min-height: 3rem;
-  margin: 0.25rem 0;
-  padding: 0.5rem;
-  border: 2px dashed var(--wm-color-border);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text-muted);
-  transition: border-color 0.15s ease;
-}
-.wm-layout-slot:hover,
-.wm-layout-slot.is-active {
-  border-color: var(--wm-color-primary);
-  color: var(--wm-color-primary);
-}
-.wm-layout-tree {
-  width: 12rem;
-  flex-shrink: 0;
-  border: 1px solid var(--wm-color-border);
-  border-radius: 8px;
-  padding: 0.5rem;
-  overflow-y: auto;
-  font-size: var(--wm-font-size-sm);
-  font-family: var(--wm-font-body);
-}
-`;
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(LAYOUT_EDITOR_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = LAYOUT_EDITOR_STYLES_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 export interface LayoutEditorMountOptions {
   readonly canvasContainer: HTMLElement;
@@ -117,7 +47,7 @@ export namespace LayoutEditorController {
     }
 
     const doc = options.canvasContainer.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const overlay = doc.createElement("div");
     overlay.className = LAYOUT_EDITOR_OVERLAY_CLASS;

@@ -3,6 +3,7 @@
  * @module canvas/viewport
  */
 import { EDITOR_PANEL_CANVAS_CLASS } from "../panel/panel.shell";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const CANVAS_VIEWPORT_STYLES_ID = "wm-canvas-viewport-styles" as const;
 export const CANVAS_VIEWPORT_HOST_CLASS = "wm-canvas-viewport-host" as const;
@@ -22,53 +23,6 @@ export const CANVAS_VIEWPORT_WIDTHS: Readonly<
   full: null,
 };
 
-const CSS = `
-.${CANVAS_VIEWPORT_HOST_CLASS} {
-  display: flex !important;
-  flex-direction: column !important;
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-}
-.${CANVAS_VIEWPORT_SCROLLER_CLASS} {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 1rem;
-  background: color-mix(in srgb, var(--wm-color-surface) 80%, var(--wm-color-border) 20%);
-  box-sizing: border-box;
-}
-.${CANVAS_VIEWPORT_FRAME_CLASS} {
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  min-height: 12rem;
-  background: var(--wm-color-bg);
-  border: 1px solid var(--wm-color-border);
-  border-radius: 8px;
-  box-shadow: 0 4px 24px color-mix(in srgb, var(--wm-color-text) 8%, transparent);
-  transition: width 0.2s ease, max-width 0.2s ease;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-.${CANVAS_VIEWPORT_INNER_CLASS} {
-  min-height: 8rem;
-  padding: 10px;
-  box-sizing: border-box;
-}
-`;
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(CANVAS_VIEWPORT_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = CANVAS_VIEWPORT_STYLES_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 export interface CanvasViewportMountResult {
   readonly host: HTMLElement;
@@ -82,7 +36,7 @@ export interface CanvasViewportMountResult {
 export namespace CanvasViewportController {
   export function wrap(canvasPanel: HTMLElement): CanvasViewportMountResult {
     const doc = canvasPanel.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     if (canvasPanel.classList.contains(CANVAS_VIEWPORT_HOST_CLASS)) {
       const existingInner = canvasPanel.querySelector(

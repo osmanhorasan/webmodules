@@ -5,6 +5,7 @@
 import type { ID } from "../../modules/common/index";
 import type { Page, PageMeta, SEOConfig } from "../../modules/page/index";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import {
   PropertyFormController,
   type PropertyField,
@@ -51,25 +52,6 @@ const PAGE_PROPERTY_FIELDS: readonly PropertyField[] = [
   },
 ];
 
-const PAGE_PROPERTIES_CSS = `
-.${PAGE_PROPERTIES_ROOT_CLASS} {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-.${PAGE_PROPERTIES_EMPTY_CLASS} {
-  padding: 1.5rem 0.75rem;
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text-muted);
-  text-align: center;
-}
-`;
-
 export interface PagePropertiesMountOptions {
   readonly container: HTMLElement;
   readonly page?: Page;
@@ -81,14 +63,6 @@ export interface PagePropertiesMountResult {
   readonly root: HTMLElement;
   update(page?: Page): void;
   destroy(): void;
-}
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(PAGE_PROPERTIES_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = PAGE_PROPERTIES_STYLES_ID;
-  style.textContent = PAGE_PROPERTIES_CSS;
-  doc.head.appendChild(style);
 }
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
@@ -157,7 +131,7 @@ export namespace PagePropertiesController {
     options: PagePropertiesMountOptions,
   ): PagePropertiesMountResult {
     const doc = options.container.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     const target = resolveMountTarget(options.container);
     const root = doc.createElement("div");

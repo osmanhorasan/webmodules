@@ -7,6 +7,7 @@ import type {
   ProjectPersistencePreferences,
   ProjectSaveBackend,
 } from "../../modules/editor/persistence.types";
+import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import {
   getDefaultPersistencePreferences,
   loadPersistencePreferences,
@@ -16,80 +17,6 @@ import {
 
 export const PERSISTENCE_SETTINGS_STYLES_ID =
   "wm-persistence-settings-styles" as const;
-
-const CSS = `
-.wm-persistence-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-md, 16px);
-  padding: var(--wm-gap-md, 16px);
-  border-top: 1px solid var(--wm-color-border);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size);
-  line-height: var(--wm-line-height);
-}
-.wm-persistence-title {
-  margin: 0;
-  font-family: var(--wm-font-heading);
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--wm-color-text-muted);
-}
-.wm-persistence-hint {
-  margin: 0;
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text-muted);
-}
-.wm-persistence-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wm-gap-xs, 6px);
-}
-.wm-persistence-label {
-  font-size: var(--wm-font-size-sm);
-  font-weight: var(--wm-font-weight-bold);
-  color: var(--wm-color-text-muted);
-}
-.wm-persistence-input,
-.wm-persistence-select {
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--wm-gap-xs, 6px) var(--wm-gap-sm, 10px);
-  border: 1px solid var(--wm-color-border);
-  border-radius: var(--wm-radius-md, 8px);
-  font-family: var(--wm-font-body);
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-text);
-  background: var(--wm-color-bg);
-}
-.wm-persistence-input:focus,
-.wm-persistence-select:focus {
-  outline: none;
-  border-color: var(--wm-color-primary);
-}
-.wm-persistence-db-grid {
-  display: grid;
-  grid-template-columns: 1fr 5rem;
-  gap: var(--wm-gap-sm, 10px);
-}
-.wm-persistence-status {
-  font-size: var(--wm-font-size-sm);
-  color: var(--wm-color-success, #15803d);
-}
-.wm-persistence-status.is-error {
-  color: var(--wm-color-error);
-}
-`;
-
-function ensureStyles(doc: Document): void {
-  if (doc.getElementById(PERSISTENCE_SETTINGS_STYLES_ID)) return;
-  const style = doc.createElement("style");
-  style.id = PERSISTENCE_SETTINGS_STYLES_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 function readDbFromForm(root: HTMLElement): DatabaseConnectionConfig {
   const read = (name: string) =>
@@ -142,7 +69,7 @@ export namespace PersistenceSettingsController {
     options: PersistenceSettingsMountOptions,
   ): PersistenceSettingsMountResult {
     const doc = options.container.ownerDocument;
-    ensureStyles(doc);
+    ensureWebmodulesStyles(doc);
 
     let prefs = loadPersistencePreferences();
 
