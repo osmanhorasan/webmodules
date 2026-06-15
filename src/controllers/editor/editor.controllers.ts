@@ -11,6 +11,12 @@
 import { Asset } from "../../modules/asset/asset.types";
 import { ID, Timestamp, Path, type Selector } from "../../modules/common/core.types";
 import { Component } from "../../modules/component/component.types";
+import { normalizeComponentGroup } from "../../modules/component/component-category.registry";
+import {
+  collectComponentGroups,
+  resolveComponentGroupChoice,
+  withComponentGroupField,
+} from "../../modules/component/component-group.helpers";
 import { DragDropState, DropZone } from "../../modules/dragdrop/dragdrop.types";
 import { EventType, EventHandler } from "../../modules/event/event.types";
 import { isHTMLElement, isComponent, isPage, isAsset } from "../../modules/guards/type-guards";
@@ -22,7 +28,7 @@ import {
   resolvePageLayoutId,
 } from "../layout/layout-compose.helpers";
 import { findEditableElement } from "../layout/layout-element-resolution.helpers";
-import { normalizeProjectLayoutEditorIds } from "../layout/layout-editor-id.helpers";
+import { normalizeProjectLayoutEditorIds, ensureLayoutStructureEditorIds } from "../layout/layout-editor-id.helpers";
 import { Navigation } from "../../modules/navigation/navigation.types";
 import { Page, type PageFolder } from "../../modules/page/page.types";
 import { ProjectSchema, ProjectMetadata } from "../../modules/project/project.types";
@@ -203,9 +209,7 @@ import {
   type LayoutListMountResult,
 } from "../panel/layout-list.controllers";
 import {
-  LayoutEditorController,
   createLayoutFromTemplate,
-  type LayoutEditorMountResult,
 } from "../panel/layout-editor.controllers";
 import {
   RouteListController,
@@ -225,9 +229,22 @@ import {
   type ComponentListMountResult,
 } from "../panel/component-list.controllers";
 import {
-  ComponentEditorController,
-  type ComponentEditorMountResult,
-} from "../panel/component-editor.controllers";
+  findElementInComponent,
+  getComponentOrThrow,
+  componentRootHasEditorIds,
+} from "../component/component-edit.helpers";
+import { syncComponentInstancesInProject } from "../component/component-instance-sync.helpers";
+import {
+  collectLayoutGroups,
+  resolveLayoutGroupChoice,
+  withLayoutGroupField,
+} from "../../modules/layout/layout-group.helpers";
+import {
+  collectSlotsFromStructure,
+  countPagesUsingLayout,
+  findElementInLayout,
+  getLayoutFromProject,
+} from "../layout/layout-edit.helpers";
 import {
   ApiEndpointsController,
   addApiEndpoint,
@@ -323,17 +340,17 @@ export class Editor {
   private topBarMount?: TopBarMountResult;
   private assetsMount?: AssetLibraryMountResult;
   private layoutsMount?: LayoutListMountResult;
-  private layoutEditorMount?: LayoutEditorMountResult;
+  private layoutEditorMount?: { destroy(): void };
   private routesMount?: RouteListMountResult;
   private navigationsMount?: NavigationListMountResult;
   private componentsMount?: ComponentListMountResult;
-  private componentEditorMount?: ComponentEditorMountResult;
   private apiMount?: ApiEndpointsMountResult;
   private selectedAssetId?: ID;
   private selectedRouteId?: ID;
   private selectedLayoutId?: ID;
   private selectedNavigationId?: ID;
   private selectedComponentId?: ID;
+  private leftPanelBeforeEditMode?: ID;
   private assetPickerClose?: () => void;
   private settingsOverlayClose?: () => void;
   private previewOverlayClose?: () => void;
@@ -472,25 +489,254 @@ export class Editor {
   }
 
   enterLayoutEditMode(layoutId: ID): void {
-    this.updateState({ layoutEditMode: layoutId, inspectorContext: { type: "layout", id: layoutId } });
-    this.layoutEditorMount?.destroy();
-    this.layoutEditorMount = LayoutEditorController.mount({
-      canvasContainer: this.canvasPanelHost,
-      editor: this,
-      layoutId,
-      onClose: () => this.exitLayoutEditMode(),
-    });
-    this.inspectorMount?.refresh();
+    this.exitComponentEditMode();
+
     const layout = this.project.layouts?.find((entry) => entry.id === layoutId);
-    this.topBarMount?.updateLayoutModeBanner(layout?.name ?? layoutId);
+    if (!layout) return;
+
+    let structure = layout.structure;
+    const idResult = ensureLayoutStructureEditorIds(structure, layoutId);
+    if (idResult.changed) {
+      structure = idResult.structure;
+      this.updateLayout(layoutId, { structure });
+    }
+
+    this.updateState({
+      layoutEditMode: layoutId,
+      selectedElement: undefined,
+      inspectorContext: { type: "layout", id: layoutId },
+    });
+
+    this.renderLayoutCanvas(layoutId);
+    this.topBarMount?.updateLayoutModeBanner(layout.name);
+    this.selectedLayoutId = layoutId;
+    this.layoutsMount?.update(undefined, layoutId);
+    this.prepareEditWorkspaceWithBlocksPanel();
+    this.inspectorMount?.refresh();
+    this.emit("layout:edit-started", { layoutId, layout });
   }
 
   exitLayoutEditMode(): void {
-    this.layoutEditorMount?.destroy();
-    this.layoutEditorMount = undefined;
-    this.updateState({ layoutEditMode: undefined });
+    const layoutId = this.state.layoutEditMode;
+    if (!layoutId) return;
+
+    const layout = this.project.layouts?.find((entry) => entry.id === layoutId);
+    if (layout) {
+      const stripped = cloneElementForTemplate(layout.structure);
+      const slots = collectSlotsFromStructure(stripped);
+      this.updateLayout(layoutId, { structure: stripped, slots });
+    }
+
+    const affectedPageCount = this.propagateLayoutToPages(layoutId);
+
+    this.updateState({
+      layoutEditMode: undefined,
+      selectedElement: undefined,
+      inspectorContext: undefined,
+    });
+
+    this.topBarMount?.updateLayoutModeBanner();
+    this.restoreLeftPanelAfterEdit();
+    const pageId = this.state.currentPage;
+    if (pageId) {
+      this.renderPage(pageId);
+    }
     this.inspectorMount?.refresh();
-    this.topBarMount?.updateLayoutModeBanner(undefined);
+    this.emit("layout:edit-ended", { layoutId, affectedPageCount });
+  }
+
+  /**
+   * Component içeriğini canvas üzerinde düzenleme moduna geçer
+   */
+  enterComponentEditMode(componentId: ID): void {
+    this.exitLayoutEditMode();
+
+    const component = this.project.components?.find((entry) => entry.id === componentId);
+    if (!component) return;
+
+    let element = component.element;
+    if (!componentRootHasEditorIds(component)) {
+      element = BlockControllers.prepareElementForEditor(
+        element,
+        `ced-${componentId}` as ID,
+        componentId,
+      );
+      this.updateComponent(componentId, { element });
+    }
+
+    this.updateState({
+      componentEditMode: componentId,
+      selectedElement: undefined,
+      inspectorContext: { type: "component", id: componentId },
+    });
+
+    this.renderComponentCanvas(componentId);
+    this.topBarMount?.updateLayoutModeBanner(undefined, component.name);
+    this.selectedComponentId = componentId;
+    this.componentsMount?.update(undefined, componentId);
+    this.prepareEditWorkspaceWithBlocksPanel();
+    this.inspectorMount?.refresh();
+    this.emit("component:edit-started", { componentId, component });
+  }
+
+  /**
+   * Component düzenleme modundan çıkar; şablon metadata'sını temizleyerek kaydeder
+   */
+  exitComponentEditMode(): void {
+    const componentId = this.state.componentEditMode;
+    if (!componentId) return;
+
+    const component = this.project.components?.find((entry) => entry.id === componentId);
+    if (component) {
+      const stripped = cloneElementForTemplate(component.element);
+      this.updateComponent(componentId, { element: stripped });
+    }
+
+    const syncedCount = this.propagateComponentInstances(componentId);
+
+    this.updateState({
+      componentEditMode: undefined,
+      selectedElement: undefined,
+      inspectorContext: undefined,
+    });
+
+    this.topBarMount?.updateLayoutModeBanner();
+    this.restoreLeftPanelAfterEdit();
+    const pageId = this.state.currentPage;
+    if (pageId) {
+      this.renderPage(pageId);
+    }
+    this.inspectorMount?.refresh();
+    this.emit("component:edit-ended", { componentId, syncedInstanceCount: syncedCount });
+  }
+
+  /**
+   * Master component güncellendiğinde sayfa ve layout'lardaki bağlı örnekleri senkronize eder.
+   */
+  private propagateComponentInstances(componentId: ID): number {
+    const component = this.project.components?.find((entry) => entry.id === componentId);
+    if (!component) return 0;
+
+    const { pages, layouts, syncedCount } = syncComponentInstancesInProject(
+      this.project.pages,
+      this.project.layouts,
+      componentId,
+      component,
+    );
+
+    if (syncedCount === 0) return 0;
+
+    this.commitProject({
+      ...this.project,
+      pages: [...pages],
+      layouts: [...layouts],
+    });
+
+    this.emit("component:instances-synced", { componentId, count: syncedCount });
+    return syncedCount;
+  }
+
+  /**
+   * Layout master güncellendiğinde bu layout'u kullanan sayfaları yeniden oluşturur.
+   */
+  private propagateLayoutToPages(layoutId: ID): number {
+    const count = countPagesUsingLayout(this.project, layoutId, resolvePageLayoutId);
+    if (count > 0) {
+      this.emit("layout:pages-synced", { layoutId, count });
+    }
+    return count;
+  }
+
+  private renderLayoutCanvas(layoutId: ID): void {
+    const layout = this.project.layouts?.find((entry) => entry.id === layoutId);
+    if (!layout) return;
+
+    JsonConverter.renderAll([layout.structure], this.canvasContainer);
+    this.syncSelectedElementAfterLayoutRender(layout);
+    this.canvasSelectionMount?.refreshHighlight();
+    this.canvasResizeMount?.refresh();
+    this.emit("layout:canvas-rendered", { layoutId, layout });
+  }
+
+  private commitLayoutStructure(
+    layoutId: ID,
+    structure: HTMLElementTypes,
+    createdElement?: HTMLElementTypes,
+    pageId?: ID,
+  ): void {
+    this.updateLayout(layoutId, { structure });
+
+    if (this.state.layoutEditMode === layoutId) {
+      this.renderLayoutCanvas(layoutId);
+      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
+      if (createdElement) {
+        this.emit("element:created", { element: createdElement, layoutId });
+      }
+      return;
+    }
+
+    const targetPageId = pageId ?? this.state.currentPage;
+    if (targetPageId) {
+      this.renderPage(targetPageId);
+      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
+    }
+
+    if (createdElement && targetPageId) {
+      this.emit("element:created", {
+        element: createdElement,
+        pageId: targetPageId,
+        layoutId,
+        source: "layout",
+      });
+    }
+  }
+
+  private addElementToLayout(layoutId: ID, element: HTMLElementTypes): void {
+    const layout = getLayoutFromProject(this.project, layoutId);
+    const root = layout.structure;
+    const tag = String(root.tag).toLowerCase();
+    const canAppendChild =
+      Boolean(root.children) ||
+      tag === "div" ||
+      tag === "section" ||
+      tag === "article" ||
+      tag === "main" ||
+      tag === "header" ||
+      tag === "footer" ||
+      tag === "nav" ||
+      tag === "aside" ||
+      tag === "form";
+
+    if (canAppendChild) {
+      const nextRoot: HTMLElementTypes = {
+        ...root,
+        children: [...(root.children ?? []), element],
+      };
+      this.commitLayoutStructure(layoutId, nextRoot, element);
+      return;
+    }
+
+    this.commitLayoutStructure(layoutId, element, element);
+  }
+
+  private syncSelectedElementAfterLayoutRender(layout: Layout): void {
+    const selectedId = this.state.selectedElement;
+    if (!selectedId) return;
+
+    const found = findElementInLayout(layout, selectedId);
+    if (!found) {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    this.emit("element:selected", {
+      elementId: selectedId,
+      element: found.element,
+      layoutId: layout.id,
+      source: "layout",
+    });
   }
 
   setCanvasViewport(preset: CanvasViewportPreset): void {
@@ -543,6 +789,51 @@ export class Editor {
       return;
     }
 
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = this.project.components?.find((entry) => entry.id === componentId);
+      if (!component) return;
+      const found = findElementInComponent(component, elementId);
+      if (!found) {
+        this.updateState({ selectedElement: undefined });
+        this.emit("element:selected", { elementId: null, element: null });
+        this.inspectorMount?.refresh();
+        return;
+      }
+
+      this.updateState({ selectedElement: elementId });
+      this.emit("element:selected", {
+        elementId,
+        element: found.element,
+        componentId,
+        source: "component",
+      });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = getLayoutFromProject(this.project, layoutEditId);
+      const found = findElementInLayout(layout, elementId);
+      if (!found) {
+        this.updateState({ selectedElement: undefined });
+        this.emit("element:selected", { elementId: null, element: null });
+        this.inspectorMount?.refresh();
+        return;
+      }
+
+      this.updateState({ selectedElement: elementId });
+      this.emit("element:selected", {
+        elementId,
+        element: found.element,
+        layoutId: layoutEditId,
+        source: "layout",
+      });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
     const pageId = this.state.currentPage;
     if (!pageId) return;
 
@@ -571,7 +862,23 @@ export class Editor {
    */
   getSelectedElement(): HTMLElementTypes | null {
     const elementId = this.state.selectedElement;
-    if (!elementId || !this.state.currentPage) return null;
+    if (!elementId) return null;
+
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = this.project.components?.find((entry) => entry.id === componentId);
+      if (!component) return null;
+      return findElementInComponent(component, elementId)?.element ?? null;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = this.project.layouts?.find((entry) => entry.id === layoutEditId);
+      if (!layout) return null;
+      return findElementInLayout(layout, elementId)?.element ?? null;
+    }
+
+    if (!this.state.currentPage) return null;
 
     const page = this.getPageOrThrow(this.state.currentPage);
     return findEditableElement(this.project, page, elementId)?.element ?? null;
@@ -608,17 +915,21 @@ export class Editor {
     const element = this.getSelectedElement();
     if (!element || !this.state.selectedElement) return;
 
+    const existingGroups = collectComponentGroups(this.getProject().components);
+
     this.openEditorModal({
-      config: SAVE_AS_COMPONENT_MODAL,
+      config: withComponentGroupField(SAVE_AS_COMPONENT_MODAL, existingGroups),
       initialValues: {
         name: suggestElementDisplayName(element),
         category: "custom",
+        group: "",
         replaceOnPage: true,
       },
       onSubmit: ({ values }) => {
         this.saveSelectedElementAsComponent({
           name: String(values.name ?? "Component"),
           category: (values.category as ElementCategory) ?? "custom",
+          group: resolveComponentGroupChoice(values.group, existingGroups),
           replaceOnPage: values.replaceOnPage !== false,
         });
       },
@@ -633,16 +944,23 @@ export class Editor {
     if (!element) return;
 
     this.openEditorModal({
-      config: SAVE_AS_LAYOUT_MODAL,
+      config: withLayoutGroupField(SAVE_AS_LAYOUT_MODAL, collectLayoutGroups(this.getProject().layouts)),
       initialValues: {
         name: suggestElementDisplayName(element),
         description: "",
+        category: "layout",
+        group: "",
         applyToCurrentPage: false,
       },
       onSubmit: ({ values }) => {
         this.saveSelectedElementAsLayout({
           name: String(values.name ?? "Layout"),
           description: values.description ? String(values.description) : undefined,
+          category: (values.category as ElementCategory) ?? "layout",
+          group: resolveLayoutGroupChoice(
+            values.group,
+            collectLayoutGroups(this.getProject().layouts),
+          ),
           applyToCurrentPage: Boolean(values.applyToCurrentPage),
         });
       },
@@ -667,6 +985,7 @@ export class Editor {
     const template = cloneElementForTemplate(found.element);
     const component = ComponentControllers.create(componentId, options.name, template, {
       category: options.category ?? "custom",
+      group: normalizeComponentGroup(options.group),
       metadata: {
         id: componentId,
         type: "component",
@@ -713,8 +1032,13 @@ export class Editor {
       options.name,
       options.description,
     );
+    const enriched: Layout = {
+      ...layout,
+      category: options.category ?? "layout",
+      group: normalizeComponentGroup(options.group),
+    };
 
-    this.addLayout(layout);
+    this.addLayout(enriched);
     this.layoutsMount?.update();
 
     if (options.applyToCurrentPage) {
@@ -724,7 +1048,7 @@ export class Editor {
 
     this.setInspectorContext({ type: "layout", id: layoutId });
 
-    return layout;
+    return enriched;
   }
 
   private replaceElementWithBlockInstance(elementId: ID, blockId: ID): void {
@@ -983,6 +1307,13 @@ export class Editor {
    * Sayfayı render eder
    */
   renderPage(pageId: ID, target?: HTMLElement | string): HTMLElement | null {
+    if (this.state.componentEditMode) {
+      this.exitComponentEditMode();
+    }
+    if (this.state.layoutEditMode) {
+      this.exitLayoutEditMode();
+    }
+
     const page = this.getPageOrThrow(pageId);
     const renderTarget = target
       ? this.resolveContainer(target)
@@ -1010,6 +1341,18 @@ export class Editor {
    * Element ekler (mevcut sayfaya)
    */
   addElement(element: HTMLElementTypes, pageId?: ID): void {
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      this.addElementToComponent(componentId, element);
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      this.addElementToLayout(layoutEditId, element);
+      return;
+    }
+
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
     const updatedContent = [...(page.content || []), element];
@@ -1031,6 +1374,26 @@ export class Editor {
     const instance = this.createBlockInstance(blockId, options);
     if (!instance) return;
 
+    if (this.state.componentEditMode) {
+      if (options?.targetElementId) {
+        this.insertElementAt(options.targetElementId, instance.element);
+      } else {
+        this.addElement(instance.element);
+      }
+      this.afterMediaBlockInserted(instance.element, blockId);
+      return;
+    }
+
+    if (this.state.layoutEditMode) {
+      if (options?.targetElementId) {
+        this.insertElementAt(options.targetElementId, instance.element);
+      } else {
+        this.addElement(instance.element);
+      }
+      this.afterMediaBlockInserted(instance.element, blockId);
+      return;
+    }
+
     if (options?.targetElementId) {
       this.insertElementAt(options.targetElementId, instance.element, options.pageId);
     } else {
@@ -1048,6 +1411,42 @@ export class Editor {
     element: HTMLElementTypes,
     pageId?: ID,
   ): void {
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = getComponentOrThrow(this.project, componentId);
+      const updatedRoot = this.insertElementIntoTree(
+        [component.element],
+        targetElementId,
+        element,
+      );
+
+      if (updatedRoot) {
+        this.commitComponentElement(componentId, updatedRoot[0]!, element);
+        return;
+      }
+
+      this.addElementToComponent(componentId, element);
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = getLayoutFromProject(this.project, layoutEditId);
+      const updatedRoot = this.insertElementIntoTree(
+        [layout.structure],
+        targetElementId,
+        element,
+      );
+
+      if (updatedRoot) {
+        this.commitLayoutStructure(layoutEditId, updatedRoot[0]!, element);
+        return;
+      }
+
+      this.addElementToLayout(layoutEditId, element);
+      return;
+    }
+
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
 
@@ -1099,6 +1498,42 @@ export class Editor {
     pageId?: ID,
   ): void {
     if (draggedId === targetId) return;
+
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = getComponentOrThrow(this.project, componentId);
+      const updated = moveElementInTree(
+        [component.element],
+        draggedId,
+        targetId,
+        position,
+      );
+      if (updated) {
+        this.commitComponentElement(componentId, updated[0]!);
+        this.selectElement(draggedId);
+        this.canvasSelectionMount?.refreshHighlight();
+      }
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = getLayoutFromProject(this.project, layoutEditId);
+      if (draggedId === this.layoutRootElementId(layoutEditId)) return;
+
+      const updated = moveElementInTree(
+        [layout.structure],
+        draggedId,
+        targetId,
+        position,
+      );
+      if (updated) {
+        this.commitLayoutStructure(layoutEditId, updated[0]!);
+        this.selectElement(draggedId);
+        this.canvasSelectionMount?.refreshHighlight();
+      }
+      return;
+    }
 
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
@@ -1216,6 +1651,90 @@ export class Editor {
    * Element günceller (ağaç içinde data-wm-element-id ile)
    */
   updateElement(elementId: string, updates: Partial<HTMLElementTypes>, pageId?: ID): void {
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = getComponentOrThrow(this.project, componentId);
+      const updatedRoot = updateElementInTree(
+        [component.element],
+        elementId,
+        (current) => ElementSchemaController.mergeElementPatch(current, updates),
+      );
+
+      if (!updatedRoot) {
+        throw new Error(`Element bulunamadı: ${elementId}`);
+      }
+
+      this.commitComponentElement(componentId, updatedRoot[0]!);
+
+      const found = findElementInComponent(
+        { ...component, element: updatedRoot[0]! },
+        elementId,
+      );
+      if (found) {
+        this.emit("element:updated", {
+          elementId,
+          element: found.element,
+          componentId,
+          source: "component",
+        });
+
+        if (this.state.selectedElement === elementId) {
+          this.emit("element:selected", {
+            elementId,
+            element: found.element,
+            componentId,
+            source: "component",
+          });
+          this.inspectorMount?.refresh();
+        }
+      }
+
+      this.canvasSelectionMount?.refreshHighlight();
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = getLayoutFromProject(this.project, layoutEditId);
+      const updatedStructure = updateElementInTree(
+        [layout.structure],
+        elementId,
+        (current) => ElementSchemaController.mergeElementPatch(current, updates),
+      );
+
+      if (!updatedStructure) {
+        throw new Error(`Element bulunamadı: ${elementId}`);
+      }
+
+      this.commitLayoutStructure(layoutEditId, updatedStructure[0]!);
+
+      const found = findElementInLayout(
+        { ...layout, structure: updatedStructure[0]! },
+        elementId,
+      );
+      if (found) {
+        this.emit("element:updated", {
+          elementId,
+          element: found.element,
+          layoutId: layoutEditId,
+          source: "layout",
+        });
+
+        if (this.state.selectedElement === elementId) {
+          this.emit("element:selected", {
+            elementId,
+            element: found.element,
+            layoutId: layoutEditId,
+            source: "layout",
+          });
+          this.inspectorMount?.refresh();
+        }
+      }
+
+      this.canvasSelectionMount?.refreshHighlight();
+      return;
+    }
+
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
 
@@ -1302,6 +1821,50 @@ export class Editor {
    * Element siler (nested dahil, data-wm-element-id ile)
    */
   removeElement(elementId: string, pageId?: ID): void {
+    const componentId = this.state.componentEditMode;
+    if (componentId) {
+      const component = getComponentOrThrow(this.project, componentId);
+      const updatedRoot = removeElementFromTree([component.element], elementId);
+      if (!updatedRoot?.length) {
+        return;
+      }
+
+      this.commitComponentElement(componentId, updatedRoot[0]!);
+      this.emit("element:deleted", { elementId, componentId });
+      if (this.state.selectedElement === elementId) {
+        this.selectElement(null);
+      } else {
+        this.inspectorMount?.refresh();
+      }
+      return;
+    }
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = getLayoutFromProject(this.project, layoutEditId);
+      if (elementId === this.layoutRootElementId(layoutEditId)) {
+        throw new Error("Layout kök öğesi silinemez");
+      }
+
+      const updatedStructure = removeElementFromTree([layout.structure], elementId);
+      if (!updatedStructure?.length) {
+        return;
+      }
+
+      this.commitLayoutStructure(layoutEditId, updatedStructure[0]!);
+      this.emit("element:deleted", {
+        elementId,
+        layoutId: layoutEditId,
+        source: "layout",
+      });
+      if (this.state.selectedElement === elementId) {
+        this.selectElement(null);
+      } else {
+        this.inspectorMount?.refresh();
+      }
+      return;
+    }
+
     const targetPageId = this.ensureCurrentPage(pageId);
     const page = this.getPageOrThrow(targetPageId);
 
@@ -1970,8 +2533,96 @@ export class Editor {
   }
 
   private refreshCurrentPageCanvas(): void {
+    if (this.state.componentEditMode) {
+      this.renderComponentCanvas(this.state.componentEditMode);
+      return;
+    }
+
+    if (this.state.layoutEditMode) {
+      this.renderLayoutCanvas(this.state.layoutEditMode);
+      return;
+    }
+
     const pageId = this.state.currentPage;
     if (pageId) this.renderPage(pageId);
+  }
+
+  private renderComponentCanvas(componentId: ID): void {
+    const component = this.project.components?.find((entry) => entry.id === componentId);
+    if (!component) return;
+
+    JsonConverter.renderAll([component.element], this.canvasContainer);
+    this.syncSelectedElementAfterComponentRender(component);
+    this.canvasSelectionMount?.refreshHighlight();
+    this.canvasResizeMount?.refresh();
+    this.emit("component:canvas-rendered", { componentId, component });
+  }
+
+  private commitComponentElement(
+    componentId: ID,
+    element: HTMLElementTypes,
+    createdElement?: HTMLElementTypes,
+  ): void {
+    this.updateComponent(componentId, { element });
+
+    if (this.state.componentEditMode === componentId) {
+      this.renderComponentCanvas(componentId);
+      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
+    }
+
+    this.syncBlocksFromProject();
+
+    if (createdElement) {
+      this.emit("element:created", { element: createdElement, componentId });
+    }
+  }
+
+  private addElementToComponent(componentId: ID, element: HTMLElementTypes): void {
+    const component = getComponentOrThrow(this.project, componentId);
+    const root = component.element;
+    const tag = String(root.tag).toLowerCase();
+    const canAppendChild =
+      Boolean(root.children) ||
+      tag === "div" ||
+      tag === "section" ||
+      tag === "article" ||
+      tag === "main" ||
+      tag === "header" ||
+      tag === "footer" ||
+      tag === "nav" ||
+      tag === "aside" ||
+      tag === "form";
+
+    if (canAppendChild) {
+      const nextRoot: HTMLElementTypes = {
+        ...root,
+        children: [...(root.children ?? []), element],
+      };
+      this.commitComponentElement(componentId, nextRoot, element);
+      return;
+    }
+
+    this.commitComponentElement(componentId, element, element);
+  }
+
+  private syncSelectedElementAfterComponentRender(component: Component): void {
+    const selectedId = this.state.selectedElement;
+    if (!selectedId) return;
+
+    const found = findElementInComponent(component, selectedId);
+    if (!found) {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    this.emit("element:selected", {
+      elementId: selectedId,
+      element: found.element,
+      componentId: component.id,
+      source: "component",
+    });
   }
 
   private downloadProjectJson(pretty = true): void {
@@ -2160,6 +2811,41 @@ export class Editor {
     );
     this.updateState({ panels: this.panelState });
     this.emit('panel:active:changed', { zone, panelId });
+  }
+
+  /**
+   * Sol panelde Bloklar sekmesini açar (component düzenleme sırasında element eklemek için)
+   */
+  focusBlocksPanel(): void {
+    this.activateLeftPanel(this.resolveBlocksPanelId());
+  }
+
+  private activateLeftPanel(panelId: ID): void {
+    if (!this.panelState.panels[panelId]) return;
+    this.setActivePanel("left", panelId);
+    this.leftRailMount?.setActive(panelId);
+  }
+
+  private prepareEditWorkspaceWithBlocksPanel(): void {
+    const blocksPanelId = this.resolveBlocksPanelId();
+    const currentLeft = this.state.panels?.activePanelByZone?.left;
+
+    if (currentLeft && currentLeft !== blocksPanelId) {
+      this.leftPanelBeforeEditMode = currentLeft;
+    }
+
+    this.activateLeftPanel(blocksPanelId);
+  }
+
+  private restoreLeftPanelAfterEdit(): void {
+    const restoreId = this.leftPanelBeforeEditMode;
+    this.leftPanelBeforeEditMode = undefined;
+
+    if (!restoreId || !this.panelState.panels[restoreId]) {
+      return;
+    }
+
+    this.activateLeftPanel(restoreId);
   }
 
   // ============================================
@@ -3046,8 +3732,6 @@ export class Editor {
     this.navigationsMount = undefined;
     this.componentsMount?.destroy();
     this.componentsMount = undefined;
-    this.componentEditorMount?.destroy();
-    this.componentEditorMount = undefined;
     this.apiMount?.destroy();
     this.apiMount = undefined;
     this.assetPickerClose?.();
@@ -3722,7 +4406,9 @@ export class Editor {
     this.on("page:updated", syncInspectorPage);
     this.on("page:created", syncInspectorPage);
     this.on("element:selected", () => {
-      this.updateState({ inspectorContext: undefined });
+      if (!this.state.componentEditMode && !this.state.layoutEditMode) {
+        this.updateState({ inspectorContext: undefined });
+      }
       this.inspectorMount?.refresh();
     });
     this.on("page:deleted", () => {
@@ -4112,10 +4798,17 @@ export class Editor {
         void this.importProjectFromFile(file);
       },
       onPageSelect: (pageId) => {
+        if (this.state.componentEditMode) {
+          this.exitComponentEditMode();
+        }
+        if (this.state.layoutEditMode) {
+          this.exitLayoutEditMode();
+        }
         this.renderPage(pageId);
       },
       onPublishToggle: () => this.toggleCurrentPagePublished(),
       onExitLayoutEdit: () => this.exitLayoutEditMode(),
+      onExitComponentEdit: () => this.exitComponentEditMode(),
     });
 
     this.mountTopBarKeyboardShortcuts();
@@ -4313,9 +5006,7 @@ export class Editor {
       onSelect: (id) => {
         this.selectedLayoutId = id;
       },
-      onEdit: (id) => {
-        if (config.enableVisualEditor) this.enterLayoutEditMode(id);
-      },
+      onDesign: (id) => this.enterLayoutEditMode(id),
     });
   }
 
@@ -4387,21 +5078,12 @@ export class Editor {
       onSelect: (id) => {
         this.selectedComponentId = id;
       },
-      onDesign: (id) => this.openComponentEditor(id),
+      onDesign: (id) => this.enterComponentEditMode(id),
     });
   }
 
   private openComponentEditor(componentId: ID): void {
-    this.componentEditorMount?.destroy();
-    this.componentEditorMount = ComponentEditorController.mount({
-      container: this.canvasPanelHost,
-      editor: this,
-      componentId,
-      onClose: () => {
-        this.componentEditorMount?.destroy();
-        this.componentEditorMount = undefined;
-      },
-    });
+    this.enterComponentEditMode(componentId);
   }
 
   private mountApiPanel(): void {
@@ -4448,7 +5130,17 @@ export class Editor {
     this.on("navigation:deleted", () => this.navigationsMount?.update());
 
     this.on("component:created", () => this.componentsMount?.update());
-    this.on("component:updated", () => this.componentsMount?.update());
+    this.on("component:updated", (event) => {
+      this.componentsMount?.update();
+      const componentId = event.data?.component?.id as ID | undefined;
+      if (componentId && this.state.componentEditMode === componentId) {
+        const name = event.data?.component?.name as string | undefined;
+        this.renderComponentCanvas(componentId);
+        if (name) {
+          this.topBarMount?.updateLayoutModeBanner(undefined, name);
+        }
+      }
+    });
     this.on("component:deleted", () => this.componentsMount?.update());
 
     this.on("project:imported", () => {
@@ -4518,9 +5210,11 @@ export class Editor {
   }
 
   private handleLayoutToolbarAdd(): void {
+    const existingGroups = collectLayoutGroups(this.getProject().layouts);
+
     this.openEditorModal({
-      config: LAYOUT_CREATE_MODAL,
-      initialValues: { name: "", description: "", template: "blank" },
+      config: withLayoutGroupField(LAYOUT_CREATE_MODAL, existingGroups),
+      initialValues: { name: "", description: "", category: "layout", group: "", template: "blank" },
       onSubmit: ({ values }) => {
         const id = `layout-${Date.now()}` as ID;
         const layout = createLayoutFromTemplate(
@@ -4528,11 +5222,13 @@ export class Editor {
           id,
           String(values.name ?? "Yeni Layout"),
         );
-        if (values.description) {
-          this.addLayout({ ...layout, description: String(values.description) });
-        } else {
-          this.addLayout(layout);
-        }
+        const enriched: Layout = {
+          ...layout,
+          description: values.description ? String(values.description) : layout.description,
+          category: (values.category as ElementCategory) ?? "layout",
+          group: resolveLayoutGroupChoice(values.group, existingGroups),
+        };
+        this.addLayout(enriched);
         this.layoutsMount?.update();
       },
     });
@@ -4664,9 +5360,11 @@ export class Editor {
   }
 
   private handleComponentToolbarAdd(): void {
+    const existingGroups = collectComponentGroups(this.getProject().components);
+
     this.openEditorModal({
-      config: COMPONENT_CREATE_MODAL,
-      initialValues: { name: "Yeni Component", category: "custom" },
+      config: withComponentGroupField(COMPONENT_CREATE_MODAL, existingGroups),
+      initialValues: { name: "Yeni Component", category: "custom", group: "" },
       onSubmit: ({ values }) => {
         const id = `comp-${Date.now()}` as ID;
         const component = ComponentControllers.create(id, String(values.name ?? "Component"), {
@@ -4675,6 +5373,7 @@ export class Editor {
           attributes: { class: "p-4 border rounded" },
         }, {
           category: values.category as Component["category"],
+          group: resolveComponentGroupChoice(values.group, existingGroups),
         });
         this.addComponent(component);
         this.componentsMount?.update();
@@ -4846,30 +5545,6 @@ export class Editor {
 
   private layoutRootElementId(layoutId: ID): ID {
     return `lyt-${layoutId}-root` as ID;
-  }
-
-  private commitLayoutStructure(
-    layoutId: ID,
-    structure: HTMLElementTypes,
-    createdElement?: HTMLElementTypes,
-    pageId?: ID,
-  ): void {
-    this.updateLayout(layoutId, { structure });
-
-    const targetPageId = pageId ?? this.state.currentPage;
-    if (targetPageId) {
-      this.renderPage(targetPageId);
-      this.highlightCanvasElement(this.resolveElementDomId(createdElement));
-    }
-
-    if (createdElement && targetPageId) {
-      this.emit("element:created", {
-        element: createdElement,
-        pageId: targetPageId,
-        layoutId,
-        source: "layout",
-      });
-    }
   }
 
   private updateState(partial: Partial<EditorState>): void {

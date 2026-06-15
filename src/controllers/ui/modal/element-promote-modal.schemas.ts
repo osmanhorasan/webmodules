@@ -1,4 +1,5 @@
 import type { ModalConfig } from "../../../modules/ui/modal/index";
+import { COMPONENT_CATEGORY_MODAL_OPTIONS } from "../../../modules/component/index";
 
 export const SAVE_AS_COMPONENT_MODAL: ModalConfig = {
   id: "element-save-component",
@@ -14,15 +15,17 @@ export const SAVE_AS_COMPONENT_MODAL: ModalConfig = {
       label: "Kategori",
       type: "select",
       defaultValue: "custom",
-      options: [
-        { label: "Custom", value: "custom" },
-        { label: "UI", value: "ui" },
-        { label: "Layout", value: "layout" },
-        { label: "İçerik", value: "content" },
-        { label: "Form", value: "form" },
-        { label: "Medya", value: "media" },
-        { label: "Navigasyon", value: "navigation" },
-      ],
+      options: COMPONENT_CATEGORY_MODAL_OPTIONS,
+    },
+    {
+      name: "group",
+      label: "Grup",
+      type: "creatable-select",
+      emptyOptionLabel: "Grup yok",
+      createOptionLabel: "+ Yeni grup oluştur…",
+      placeholder: "Yeni grup adı",
+      description: "Daha önce oluşturduğunuz bir grubu seçin veya yeni grup ekleyin (isteğe bağlı)",
+      options: [],
     },
     {
       name: "replaceOnPage",
@@ -43,6 +46,23 @@ export const SAVE_AS_LAYOUT_MODAL: ModalConfig = {
   fields: [
     { name: "name", label: "Layout adı", type: "string", required: true },
     { name: "description", label: "Açıklama", type: "textarea" },
+    {
+      name: "category",
+      label: "Kategori",
+      type: "select",
+      defaultValue: "layout",
+      options: COMPONENT_CATEGORY_MODAL_OPTIONS,
+    },
+    {
+      name: "group",
+      label: "Grup",
+      type: "creatable-select",
+      emptyOptionLabel: "Grup yok",
+      createOptionLabel: "+ Yeni grup oluştur…",
+      placeholder: "Yeni grup adı",
+      description: "Daha önce oluşturduğunuz bir grubu seçin veya yeni grup ekleyin (isteğe bağlı)",
+      options: [],
+    },
     {
       name: "applyToCurrentPage",
       label: "Mevcut sayfaya bu layout'u uygula",

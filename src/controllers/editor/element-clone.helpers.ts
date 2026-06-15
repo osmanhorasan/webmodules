@@ -10,9 +10,10 @@ import {
   BLOCK_INSTANCE_ATTR,
 } from "../../modules/block/index";
 import type { ID } from "../../modules/common/index";
-import type { Layout, LayoutSlot } from "../../modules/layout/index";
+import type { Layout } from "../../modules/layout/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import { HTMLElementControllers } from "../html/index";
+import { collectSlotsFromStructure } from "../layout/layout-edit.helpers";
 
 const STRIP_ATTRS = new Set([
   BLOCK_ELEMENT_ATTR,
@@ -67,20 +68,6 @@ export function suggestElementDisplayName(element: HTMLElementTypes): string {
   return tag;
 }
 
-function collectLayoutSlots(
-  node: HTMLElementTypes,
-  slots: Record<string, LayoutSlot>,
-): void {
-  const attrs = node.attributes as Record<string, unknown> | undefined;
-  const slotName = attrs?.["data-slot"];
-  if (typeof slotName === "string" && slotName.trim()) {
-    slots[slotName] = {
-      description: `${slotName} alanı`,
-      required: false,
-    };
-  }
-  node.children?.forEach((child) => collectLayoutSlots(child, slots));
-}
 
 export function buildLayoutFromElement(
   element: HTMLElementTypes,
@@ -89,15 +76,7 @@ export function buildLayoutFromElement(
   description?: string,
 ): Layout {
   const structure = cloneElementForTemplate(element);
-  const slots: Record<string, LayoutSlot> = {};
-  collectLayoutSlots(structure, slots);
-
-  if (Object.keys(slots).length === 0) {
-    slots.content = {
-      description: "Sayfa içeriği",
-      required: false,
-    };
-  }
+  const slots = collectSlotsFromStructure(structure);
 
   return {
     id,

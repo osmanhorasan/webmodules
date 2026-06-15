@@ -12,4 +12,5 @@
  * - controllers/project
  */
 export * from './layout.types.js';
+export * from './layout-group.helpers.js';
 

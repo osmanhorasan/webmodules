@@ -219,6 +219,7 @@ export interface ResolvedEditorOptions {
 export type InspectorContextType =
   | "page"
   | "element"
+  | "component"
   | "layout"
   | "layoutSlot"
   | "route"
@@ -240,6 +241,7 @@ export interface EditorState {
   readonly selectedElement?: ID;
   readonly inspectorContext?: InspectorContext;
   readonly layoutEditMode?: ID;
+  readonly componentEditMode?: ID;
   readonly viewport?: CanvasViewportPreset;
   readonly isDirty: boolean;
   readonly lastSaved?: Timestamp;
@@ -255,12 +257,15 @@ export interface AssetPickerOptions {
 export interface SaveElementAsComponentOptions {
   readonly name: string;
   readonly category?: ElementCategory;
+  readonly group?: string;
   readonly replaceOnPage?: boolean;
 }
 
 export interface SaveElementAsLayoutOptions {
   readonly name: string;
   readonly description?: string;
+  readonly category?: ElementCategory;
+  readonly group?: string;
   readonly applyToCurrentPage?: boolean;
 }
 

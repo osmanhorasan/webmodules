@@ -13,6 +13,7 @@
  */
 import type { ID, Timestamp } from "../common/index";
 import type { HTMLElementTypes } from "../html/index";
+import type { ElementCategory } from "../element/index";
 
 export interface LayoutSlot {
   readonly description?: string;
@@ -31,6 +32,9 @@ export interface Layout {
   readonly id: ID;
   readonly name: string;
   readonly description?: string;
+  readonly category?: ElementCategory;
+  /** Alt gruplama: Blog, Dashboard, Auth vb. */
+  readonly group?: string;
   readonly structure: HTMLElementTypes;
   readonly slots: Readonly<Record<string, LayoutSlot>>;
   readonly styles?: string;

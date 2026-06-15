@@ -12,3 +12,5 @@
  * - controllers/project
  */
 export * from "./component.types.js";
+export * from "./component-category.registry.js";
+export * from "./component-group.helpers.js";

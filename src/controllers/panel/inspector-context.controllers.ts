@@ -6,10 +6,23 @@ import type { ID } from "../../modules/common/index";
 import type { InspectorContext } from "../../modules/editor/editor.types";
 import type Editor from "../editor/editor.controllers";
 import {
+  COMPONENT_CATEGORY_MODAL_OPTIONS,
+  buildComponentGroupPropertyField,
+  collectComponentGroups,
+  resolveComponentGroupChoice,
+} from "../../modules/component/index";
+import {
+  buildLayoutGroupPropertyField,
+  collectLayoutGroups,
+  resolveLayoutGroupChoice,
+} from "../../modules/layout/index";
+import {
   PropertyFormController,
   type PropertyField,
   type PropertyFormMountResult,
 } from "../ui/property-form/property-form.controllers";
+import { ComponentInsertPaletteController } from "./component-insert-palette.controllers";
+import type { ComponentInsertPaletteMountResult } from "./component-insert-palette.controllers";
 
 const ASSET_FIELDS: readonly PropertyField[] = [
   { path: "name", label: "Ad", type: "string", section: "Medya" },
@@ -44,6 +57,39 @@ const API_ENDPOINT_FIELDS: readonly PropertyField[] = [
   { path: "method", label: "Method", type: "string", section: "API" },
   { path: "path", label: "Path", type: "string", section: "API" },
 ];
+
+const COMPONENT_BASE_FIELDS: readonly PropertyField[] = [
+  { path: "name", label: "Ad", type: "string", section: "Component" },
+  {
+    path: "category",
+    label: "Kategori",
+    type: "select",
+    section: "Component",
+    options: COMPONENT_CATEGORY_MODAL_OPTIONS,
+  },
+];
+
+function buildComponentInspectorFields(editor: Editor): readonly PropertyField[] {
+  const existingGroups = collectComponentGroups(editor.getProject().components);
+  return [...COMPONENT_BASE_FIELDS, buildComponentGroupPropertyField(existingGroups)];
+}
+
+const LAYOUT_BASE_FIELDS: readonly PropertyField[] = [
+  { path: "name", label: "Ad", type: "string", section: "Layout" },
+  { path: "description", label: "Açıklama", type: "textarea", section: "Layout" },
+  {
+    path: "category",
+    label: "Kategori",
+    type: "select",
+    section: "Layout",
+    options: COMPONENT_CATEGORY_MODAL_OPTIONS,
+  },
+];
+
+function buildLayoutInspectorFields(editor: Editor): readonly PropertyField[] {
+  const existingGroups = collectLayoutGroups(editor.getProject().layouts);
+  return [...LAYOUT_BASE_FIELDS, buildLayoutGroupPropertyField(existingGroups)];
+}
 
 export interface InspectorContextMountResult {
   readonly root: HTMLElement;
@@ -142,36 +188,119 @@ export namespace InspectorContextController {
     } else if (context.type === "layout" && context.id) {
       const layout = editor.getProject().layouts?.find((l) => l.id === context.id);
       if (!layout) return null;
-      fields = [
-        { path: "name", label: "Ad", type: "string", section: "Layout" },
-        { path: "description", label: "Açıklama", type: "textarea", section: "Layout" },
-      ];
-      values = { name: layout.name, description: layout.description ?? "" };
+      const existingGroups = collectLayoutGroups(editor.getProject().layouts);
+      fields = buildLayoutInspectorFields(editor);
+      values = {
+        name: layout.name,
+        description: layout.description ?? "",
+        category: layout.category ?? "layout",
+        group: layout.group ?? "",
+      };
       onChange = (path, value) => {
+        if (path === "group") {
+          editor.updateLayout(context.id!, {
+            group: resolveLayoutGroupChoice(value, existingGroups),
+          });
+          return;
+        }
+        if (path === "category") {
+          editor.updateLayout(context.id!, { category: value as typeof layout.category });
+          return;
+        }
         editor.updateLayout(context.id!, { [path]: value } as Partial<typeof layout>);
+      };
+    } else if (context.type === "component" && context.id) {
+      const component = editor.getProject().components?.find((c) => c.id === context.id);
+      if (!component) return null;
+      const existingGroups = collectComponentGroups(editor.getProject().components);
+      fields = buildComponentInspectorFields(editor);
+      values = {
+        name: component.name,
+        category: component.category,
+        group: component.group ?? "",
+      };
+      onChange = (path, value) => {
+        if (path === "group") {
+          editor.updateComponent(context.id!, {
+            group: resolveComponentGroupChoice(value, existingGroups),
+          });
+          return;
+        }
+        if (path === "category") {
+          editor.updateComponent(context.id!, { category: value as typeof component.category });
+          return;
+        }
+        editor.updateComponent(context.id!, { [path]: value } as Partial<typeof component>);
       };
     } else {
       return null;
     }
 
-    form = PropertyFormController.mount({
-      container,
-      fields,
-      values,
-      onChange: onChange!,
-    });
+    const isEditInsertPalette =
+      (context.type === "component" &&
+        context.id &&
+        editor.getState().componentEditMode === context.id) ||
+      (context.type === "layout" &&
+        context.id &&
+        editor.getState().layoutEditMode === context.id);
+
+    let paletteMount: ComponentInsertPaletteMountResult | undefined;
+    let mountRoot: HTMLElement;
+
+    if (isEditInsertPalette) {
+      const doc = container.ownerDocument;
+      mountRoot = doc.createElement("div");
+      mountRoot.className = "wm-inspector-context-root";
+      container.appendChild(mountRoot);
+
+      const formSlot = doc.createElement("div");
+      mountRoot.appendChild(formSlot);
+
+      form = PropertyFormController.mount({
+        container: formSlot,
+        fields,
+        values,
+        onChange: onChange!,
+      });
+
+      const paletteSlot = doc.createElement("div");
+      mountRoot.appendChild(paletteSlot);
+
+      paletteMount = ComponentInsertPaletteController.mount({
+        container: paletteSlot,
+        library: editor.getBlocks(),
+        onInsert: (blockId) => editor.insertBlock(blockId),
+        onOpenBlocksPanel: () => editor.focusBlocksPanel(),
+      });
+    } else {
+      form = PropertyFormController.mount({
+        container,
+        fields,
+        values,
+        onChange: onChange!,
+      });
+      mountRoot = form.root;
+    }
 
     return {
-      root: form.root,
+      root: mountRoot,
       refresh() {
+        paletteMount?.destroy();
         form?.destroy();
+        if (mountRoot.isConnected) {
+          mountRoot.remove();
+        }
         const remount = InspectorContextController.mount(container, editor, context);
         if (remount) {
           form = { root: remount.root, update: () => undefined, destroy: remount.destroy };
         }
       },
       destroy() {
+        paletteMount?.destroy();
         form?.destroy();
+        if (mountRoot.isConnected) {
+          mountRoot.remove();
+        }
       },
     };
   }

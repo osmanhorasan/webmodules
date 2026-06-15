@@ -45,6 +45,8 @@ export interface Component {
   readonly id: ID;
   readonly name: string;
   readonly category: ElementCategory;
+  /** Özel alt gruplama: Blog, Login, Kartlar vb. */
+  readonly group?: string;
   readonly element: HTMLElementTypes;
   readonly metadata: ElementMetadata;
   readonly props?: Readonly<Record<string, ComponentProp>>;

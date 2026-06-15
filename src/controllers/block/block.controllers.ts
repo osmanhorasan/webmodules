@@ -278,4 +278,18 @@ export namespace BlockControllers {
   export function getBuiltinDefinitions(): readonly BlockDefinition[] {
     return BUILTIN_BLOCK_DEFINITIONS;
   }
+
+  /** Component / şablon ağacını canvas düzenlemesi için editör metadata ile hazırlar */
+  export function prepareElementForEditor(
+    element: HTMLElementTypes,
+    rootId: ID,
+    componentId?: ID,
+  ): HTMLElementTypes {
+    return assignElementIds(
+      HTMLElementControllers.clone(element),
+      rootId,
+      true,
+      componentId,
+    );
+  }
 }

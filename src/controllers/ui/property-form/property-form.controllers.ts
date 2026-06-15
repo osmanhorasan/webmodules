@@ -4,6 +4,12 @@
  */
 import type { ModalFieldType } from "../../../modules/ui/modal/modal.types";
 import { ensureWebmodulesStyles } from "../../../styles/inject-styles";
+import {
+  bindCreatableSelectEvents,
+  createCreatableSelectControl,
+  readCreatableSelectValue,
+  writeCreatableSelectValue,
+} from "../creatable-select.helpers";
 
 export const PROPERTY_FORM_CLASS = "wm-property-form" as const;
 export const PROPERTY_FORM_STYLES_ID = "wm-property-form-styles" as const;
@@ -22,6 +28,8 @@ export interface PropertyField {
   readonly section: string;
   readonly readOnly?: boolean;
   readonly placeholder?: string;
+  readonly emptyOptionLabel?: string;
+  readonly createOptionLabel?: string;
   readonly options?: readonly PropertyFieldOption[];
 }
 
@@ -69,6 +77,10 @@ function readControlValue(field: PropertyField, control: HTMLElement): unknown {
     const value = (control as HTMLSelectElement).value;
     return value === "" ? undefined : value;
   }
+  if (field.type === "creatable-select") {
+    const value = readCreatableSelectValue(control);
+    return value === "" ? undefined : value;
+  }
   const raw = (control as HTMLInputElement | HTMLTextAreaElement).value;
   return raw === "" ? undefined : raw;
 }
@@ -111,6 +123,14 @@ function writeControlValue(
     (control as HTMLSelectElement).value = String(value ?? "");
     return;
   }
+  if (field.type === "creatable-select") {
+    writeCreatableSelectValue(
+      control,
+      value,
+      (field.options ?? []).map((option) => option.value),
+    );
+    return;
+  }
   (control as HTMLInputElement | HTMLTextAreaElement).value = String(value ?? "");
 }
 
@@ -146,6 +166,23 @@ function createControl(
       select.appendChild(opt);
     }
     return select;
+  }
+
+  if (field.type === "creatable-select") {
+    return createCreatableSelectControl(
+      doc,
+      {
+        emptyOptionLabel: field.emptyOptionLabel,
+        createOptionLabel: field.createOptionLabel,
+        placeholder: field.placeholder,
+        options: field.options,
+      },
+      {
+        wrap: "wm-prop-creatable-select",
+        select: "wm-prop-select",
+        input: "wm-prop-input wm-prop-creatable-select-custom",
+      },
+    );
   }
 
   if (field.type === "asset") {
@@ -288,7 +325,11 @@ export namespace PropertyFormController {
               ? "change"
               : "input";
 
-          if (field.type === "color" || field.type === "asset") {
+          if (field.type === "creatable-select") {
+            bindCreatableSelectEvents(control, () => {
+              scheduleChange(field.path, control);
+            });
+          } else if (field.type === "color" || field.type === "asset") {
             control.addEventListener("input", () => {
               scheduleChange(field.path, control);
             });

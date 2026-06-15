@@ -1,4 +1,5 @@
 import type { ModalConfig } from "../../../modules/ui/modal/index";
+import { COMPONENT_CATEGORY_MODAL_OPTIONS } from "../../../modules/component/index";
 
 export const LAYOUT_CREATE_MODAL: ModalConfig = {
   id: "layout-create",
@@ -9,6 +10,23 @@ export const LAYOUT_CREATE_MODAL: ModalConfig = {
   fields: [
     { name: "name", label: "Ad", type: "string", required: true, placeholder: "Ana Layout" },
     { name: "description", label: "Açıklama", type: "textarea" },
+    {
+      name: "category",
+      label: "Kategori",
+      type: "select",
+      defaultValue: "layout",
+      options: COMPONENT_CATEGORY_MODAL_OPTIONS,
+    },
+    {
+      name: "group",
+      label: "Grup",
+      type: "creatable-select",
+      emptyOptionLabel: "Grup yok",
+      createOptionLabel: "+ Yeni grup oluştur…",
+      placeholder: "Yeni grup adı",
+      description: "Daha önce oluşturduğunuz bir grubu seçin veya yeni grup ekleyin (isteğe bağlı)",
+      options: [],
+    },
     {
       name: "template",
       label: "Şablon",

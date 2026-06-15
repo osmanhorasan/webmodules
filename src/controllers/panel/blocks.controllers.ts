@@ -4,6 +4,7 @@
  */
 import type { ID } from "../../modules/common/index";
 import type { ElementCategory } from "../../modules/element/index";
+import { ELEMENT_CATEGORY_LABELS } from "../../modules/component/component-category.registry";
 import type { BlockDefinition, BlockLibrary } from "../../modules/block/index";
 import { BlockControllers } from "../block/block.controllers";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
@@ -15,16 +16,7 @@ export const BLOCKS_SECTION_CLASS = "wm-blocks-section" as const;
 export const BLOCKS_ITEM_CLASS = "wm-block-item" as const;
 export const BLOCKS_STYLES_ID = "wm-blocks-styles" as const;
 
-const CATEGORY_LABELS: Record<ElementCategory, string> = {
-  layout: "Layout",
-  content: "Content",
-  form: "Form",
-  media: "Media",
-  navigation: "Navigation",
-  ui: "UI",
-  utility: "Utility",
-  custom: "Custom",
-};
+const CATEGORY_LABELS = ELEMENT_CATEGORY_LABELS;
 
 
 export interface BlocksMountOptions {

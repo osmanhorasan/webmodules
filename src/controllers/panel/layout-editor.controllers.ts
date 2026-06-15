@@ -98,11 +98,8 @@ export namespace LayoutEditorController {
     options.canvasContainer.style.position = "relative";
     options.canvasContainer.appendChild(overlay);
 
-    options.editor.enterLayoutEditMode(layout.id);
-
     return {
       destroy() {
-        options.editor.exitLayoutEditMode();
         overlay.remove();
       },
     };

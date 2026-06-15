@@ -11,6 +11,12 @@ import type {
 } from "../../../modules/ui/modal/index";
 import { THEME_SCOPE_CLASS } from "../../theme/theme-runtime.controllers";
 import { ensureWebmodulesStyles } from "../../../styles/inject-styles";
+import {
+  bindCreatableSelectEvents,
+  createCreatableSelectControl,
+  readCreatableSelectValue,
+  writeCreatableSelectValue,
+} from "../creatable-select.helpers";
 
 export const MODAL_ROOT_CLASS = "wm-modal-root" as const;
 export const MODAL_OVERLAY_CLASS = "wm-modal-overlay" as const;
@@ -60,6 +66,10 @@ function getFieldValue(field: ModalField, input: HTMLElement): unknown {
     return option?.value ?? select.value;
   }
 
+  if (field.type === "creatable-select") {
+    return readCreatableSelectValue(input);
+  }
+
   return (input as HTMLInputElement | HTMLTextAreaElement).value;
 }
 
@@ -81,6 +91,15 @@ function setFieldValue(
 
   if (field.type === "select") {
     (input as HTMLSelectElement).value = String(value ?? "");
+    return;
+  }
+
+  if (field.type === "creatable-select") {
+    writeCreatableSelectValue(
+      input,
+      value,
+      (field.options ?? []).map((option) => String(option.value)),
+    );
     return;
   }
 
@@ -143,6 +162,29 @@ function createFieldControl(
       }
       wrapper.appendChild(select);
       control = select;
+      break;
+    }
+    case "creatable-select": {
+      const creatable = createCreatableSelectControl(
+        doc,
+        {
+          emptyOptionLabel: field.emptyOptionLabel,
+          createOptionLabel: field.createOptionLabel,
+          placeholder: field.placeholder,
+          options: (field.options ?? []).map((option) => ({
+            label: option.label,
+            value: String(option.value),
+          })),
+        },
+        {
+          wrap: "wm-modal-creatable-select",
+          select: "wm-modal-select",
+          input: "wm-modal-input wm-modal-creatable-select-custom",
+        },
+      );
+      creatable.id = `wm-modal-${field.name}`;
+      wrapper.appendChild(creatable);
+      control = creatable;
       break;
     }
     default: {

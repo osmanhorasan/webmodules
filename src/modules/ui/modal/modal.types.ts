@@ -8,6 +8,7 @@ export type ModalFieldType =
   | "boolean"
   | "textarea"
   | "select"
+  | "creatable-select"
   | "path"
   | "asset"
   | "reference";
@@ -26,6 +27,8 @@ export interface ModalField {
   readonly defaultValue?: unknown;
   readonly options?: readonly ModalFieldOption[];
   readonly description?: string;
+  readonly emptyOptionLabel?: string;
+  readonly createOptionLabel?: string;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
 }

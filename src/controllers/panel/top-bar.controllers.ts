@@ -94,6 +94,7 @@ export interface TopBarMountOptions {
   readonly onPageSelect?: (pageId: ID) => void;
   readonly onPublishToggle?: () => void;
   readonly onExitLayoutEdit?: () => void;
+  readonly onExitComponentEdit?: () => void;
   readonly initialViewport?: CanvasViewportPreset;
 }
 
@@ -102,7 +103,7 @@ export interface TopBarMountResult {
   refresh(): void;
   setViewportActive(preset: CanvasViewportPreset): void;
   updateHistoryState(): void;
-  updateLayoutModeBanner(layoutName?: string): void;
+  updateLayoutModeBanner(layoutName?: string, componentName?: string): void;
   destroy(): void;
 }
 
@@ -267,7 +268,14 @@ export namespace TopBarController {
     layoutExitBtn.type = "button";
     layoutExitBtn.className = "wm-top-bar-layout-exit";
     layoutExitBtn.textContent = "Çık";
-    layoutExitBtn.addEventListener("click", () => options.onExitLayoutEdit?.());
+    layoutExitBtn.addEventListener("click", () => {
+      const state = options.editor.getState();
+      if (state.componentEditMode) {
+        options.onExitComponentEdit?.();
+        return;
+      }
+      options.onExitLayoutEdit?.();
+    });
     layoutBanner.append(layoutBannerText, layoutExitBtn);
 
     shell.append(root, layoutBanner);
@@ -281,14 +289,19 @@ export namespace TopBarController {
       if (redoBtn) redoBtn.disabled = !options.editor.canRedo();
     };
 
-    const updateLayoutModeBanner = (layoutName?: string) => {
-      if (layoutName) {
-        layoutBannerText.textContent = `Layout düzenleniyor: ${layoutName}`;
+    const updateLayoutModeBanner = (layoutName?: string, componentName?: string) => {
+      if (componentName) {
+        layoutBannerText.textContent = `Component düzenleniyor: ${componentName} — Blokları soldan veya sağdan ekleyin`;
         layoutBanner.classList.add("is-visible");
-      } else {
-        layoutBanner.classList.remove("is-visible");
-        layoutBannerText.textContent = "";
+        return;
       }
+      if (layoutName) {
+        layoutBannerText.textContent = `Layout düzenleniyor: ${layoutName} — Blokları soldan veya sağdan ekleyin`;
+        layoutBanner.classList.add("is-visible");
+        return;
+      }
+      layoutBanner.classList.remove("is-visible");
+      layoutBannerText.textContent = "";
     };
 
     const refreshPageSelect = () => {

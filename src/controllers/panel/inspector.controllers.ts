@@ -142,6 +142,28 @@ export namespace InspectorController {
     };
 
     const sync = () => {
+      const componentEditId = options.editor.getState().componentEditMode;
+      if (componentEditId) {
+        const selected = options.editor.getState().selectedElement;
+        if (selected && options.editor.getSelectedElement()) {
+          showElement();
+          return;
+        }
+        showContext({ type: "component", id: componentEditId });
+        return;
+      }
+
+      const layoutEditId = options.editor.getState().layoutEditMode;
+      if (layoutEditId) {
+        const selected = options.editor.getState().selectedElement;
+        if (selected && options.editor.getSelectedElement()) {
+          showElement();
+          return;
+        }
+        showContext({ type: "layout", id: layoutEditId });
+        return;
+      }
+
       const ctx = options.editor.getState().inspectorContext;
       if (ctx && ctx.type !== "page" && ctx.type !== "element") {
         showContext(ctx);
