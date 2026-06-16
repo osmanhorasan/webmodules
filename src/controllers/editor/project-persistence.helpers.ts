@@ -9,6 +9,10 @@ import type {
   ProjectPersistenceSavePayload,
   ProjectSaveBackend,
 } from "../../modules/editor/persistence.types";
+import {
+  hydrateProjectAssets,
+  stripAssetBlobsForLocalStorage,
+} from "./project-asset-blob-storage.helpers";
 
 export const PERSISTENCE_PREFS_STORAGE_KEY = "wm-editor-persistence-prefs" as const;
 export const DEFAULT_LOCAL_STORAGE_PROJECT_KEY = "wm-editor-project" as const;
@@ -96,6 +100,28 @@ export function validateDatabaseConfig(
   return null;
 }
 
+function isStorageQuotaExceeded(error: unknown): boolean {
+  if (error instanceof DOMException) {
+    return (
+      error.name === "QuotaExceededError" ||
+      error.code === 22 ||
+      error.code === 1014
+    );
+  }
+  if (error instanceof Error) {
+    return error.message.toLowerCase().includes("quota");
+  }
+  return false;
+}
+
+function formatLocalStorageQuotaError(): Error {
+  return new Error(
+    "Proje localStorage kotasına sığmıyor. Büyük CSS ve medya dosyaları IndexedDB'ye taşındı; " +
+      "yine de sığmıyorsa Ctrl+Shift+S ile JSON olarak indirip projeyi dosyadan yükleyin " +
+      "veya Ayarlar → Kayıt bölümünden veritabanı kaydını kullanın.",
+  );
+}
+
 export function loadProjectFromLocalStorage(
   key: string = DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
 ): ProjectSchema | null {
@@ -110,14 +136,46 @@ export function loadProjectFromLocalStorage(
   }
 }
 
-export function saveProjectToLocalStorage(
+export async function loadProjectFromLocalStorageHydrated(
+  key: string = DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
+): Promise<ProjectSchema | null> {
+  const project = loadProjectFromLocalStorage(key);
+  if (!project) return null;
+  try {
+    return await hydrateProjectAssets(project, key);
+  } catch {
+    return project;
+  }
+}
+
+export async function saveProjectToLocalStorage(
   project: ProjectSchema,
   key: string = DEFAULT_LOCAL_STORAGE_PROJECT_KEY,
-): void {
+): Promise<void> {
   if (typeof localStorage === "undefined") {
     throw new Error("localStorage kullanılamıyor.");
   }
-  localStorage.setItem(key, JSON.stringify(project));
+
+  let payload: ProjectSchema;
+  try {
+    payload = await stripAssetBlobsForLocalStorage(project, key);
+  } catch (error) {
+    if (isStorageQuotaExceeded(error)) {
+      throw formatLocalStorageQuotaError();
+    }
+    throw error instanceof Error
+      ? error
+      : new Error("Asset verileri IndexedDB'ye yazılamadı.");
+  }
+
+  try {
+    localStorage.setItem(key, JSON.stringify(payload));
+  } catch (error) {
+    if (isStorageQuotaExceeded(error)) {
+      throw formatLocalStorageQuotaError();
+    }
+    throw error instanceof Error ? error : new Error(String(error));
+  }
 }
 
 async function saveProjectToDatabase(
@@ -203,7 +261,7 @@ export async function persistProject(
   prefs: ProjectPersistencePreferences,
 ): Promise<void> {
   if (prefs.backend === "localStorage") {
-    saveProjectToLocalStorage(project, prefs.localStorageKey);
+    await saveProjectToLocalStorage(project, prefs.localStorageKey);
     return;
   }
 
@@ -216,7 +274,11 @@ export async function loadPersistedProject(
   fallback?: ProjectSchema,
 ): Promise<ProjectSchema | null> {
   if (prefs.backend === "localStorage") {
-    return loadProjectFromLocalStorage(prefs.localStorageKey) ?? fallback ?? null;
+    const loaded =
+      (await loadProjectFromLocalStorageHydrated(prefs.localStorageKey)) ??
+      fallback ??
+      null;
+    return loaded;
   }
 
   const db = prefs.database;

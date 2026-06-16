@@ -56,6 +56,7 @@ const ASSET_TYPE_ICONS: Record<AssetType | "all", string> = {
 
 const ICON_UPLOAD = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5.5 5 8 2.5 10.5 5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11.5v1.25A1.25 1.25 0 0 0 4.25 14h7.5A1.25 1.25 0 0 0 13 12.75V11.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_CANVAS = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 6v4M6 8h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+const ICON_GLOBAL_STYLE = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M2.5 8h11M8 2.5a8.5 8.5 0 0 1 0 11M8 2.5a8.5 8.5 0 0 0 0 11" fill="none" stroke="currentColor" stroke-width="1.05"/></svg>`;
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
   const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
@@ -71,12 +72,35 @@ function resolveMountTarget(container: HTMLElement): HTMLElement {
 function createCanvasActionButton(
   doc: Document,
   onClick: (event: MouseEvent) => void,
+  title = "Canvas'a ekle",
 ): HTMLButtonElement {
   const button = doc.createElement("button");
   button.type = "button";
   button.className = "wm-asset-card-action-btn";
-  button.title = "Canvas'a ekle";
+  button.title = title;
   button.innerHTML = ICON_CANVAS;
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onClick(event);
+  });
+  return button;
+}
+
+function createGlobalStyleToggleButton(
+  doc: Document,
+  active: boolean,
+  onClick: (event: MouseEvent) => void,
+  labels?: { active: string; inactive: string },
+): HTMLButtonElement {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "wm-asset-card-action-btn";
+  button.title = active
+    ? (labels?.active ?? "Proje geneli CSS (açık)")
+    : (labels?.inactive ?? "Proje geneli CSS olarak uygula");
+  button.setAttribute("aria-pressed", active ? "true" : "false");
+  if (active) button.classList.add("is-active");
+  button.innerHTML = ICON_GLOBAL_STYLE;
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     onClick(event);
@@ -243,15 +267,53 @@ export namespace AssetLibraryController {
         name.textContent = asset.name;
         const type = doc.createElement("div");
         type.className = "wm-asset-type";
-        type.textContent = ASSET_TYPE_LABELS[asset.type];
+        const isGlobalStyle =
+          asset.type === "style" && options.editor.isAssetGlobalStyle(asset.id);
+        const isGlobalScript =
+          asset.type === "script" && options.editor.isAssetGlobalScript(asset.id);
+        const isGlobal = isGlobalStyle || isGlobalScript;
+        type.textContent = isGlobal
+          ? `${ASSET_TYPE_LABELS[asset.type]} · Proje geneli`
+          : ASSET_TYPE_LABELS[asset.type];
         meta.append(name, type);
 
         const actions = doc.createElement("span");
         actions.className = "wm-asset-card-actions";
+        if (asset.type === "style") {
+          actions.appendChild(
+            createGlobalStyleToggleButton(doc, isGlobalStyle, () => {
+              options.editor.setAssetGlobalStyle(asset.id, !isGlobalStyle);
+              render();
+            }),
+          );
+        }
+        if (asset.type === "script") {
+          actions.appendChild(
+            createGlobalStyleToggleButton(
+              doc,
+              isGlobalScript,
+              () => {
+                options.editor.setAssetGlobalScript(asset.id, !isGlobalScript);
+                render();
+              },
+              {
+                active: "Proje geneli script (açık)",
+                inactive: "Proje geneli script olarak uygula",
+              },
+            ),
+          );
+        }
         actions.appendChild(
-          createCanvasActionButton(doc, () => {
-            options.editor.insertAssetToPage(asset.id);
-          }),
+          createCanvasActionButton(
+            doc,
+            () => {
+              options.editor.insertAssetToPage(asset.id);
+              render();
+            },
+            asset.type === "script" || asset.type === "style"
+              ? "Projeye uygula"
+              : "Canvas'a ekle",
+          ),
         );
 
         card.append(thumb, meta, actions);

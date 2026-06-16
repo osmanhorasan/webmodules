@@ -24,6 +24,8 @@ export interface AssetMetadata {
   readonly description?: string;
   readonly format?: string;
   readonly quality?: number;
+  /** Proje genelinde canvas ve önizlemeye uygulanır (style / script asset) */
+  readonly applyGlobally?: boolean;
 }
 
 export interface Asset {

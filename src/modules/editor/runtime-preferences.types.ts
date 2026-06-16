@@ -32,6 +32,7 @@ export interface EditorTopBarPreferences {
   readonly enabled: boolean;
   readonly showUndoRedo: boolean;
   readonly showPreview: boolean;
+  readonly showCodeEditor: boolean;
   readonly showSettings: boolean;
   readonly showSave: boolean;
   readonly showExport: boolean;

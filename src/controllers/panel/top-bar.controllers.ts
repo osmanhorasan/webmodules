@@ -22,6 +22,7 @@ const ICON_SAVE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.75h
 const ICON_DOWNLOAD = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5.5 7 8 9.5 10.5 7" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11.5v1.25A1.25 1.25 0 0 0 4.25 14h7.5A1.25 1.25 0 0 0 13 12.75V11.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_UPLOAD = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 9.5V2.5M5.5 5 8 2.5 10.5 5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11.5v1.25A1.25 1.25 0 0 0 4.25 14h7.5A1.25 1.25 0 0 0 13 12.75V11.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_PREVIEW = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.75" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>`;
+const ICON_CODE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5 2.75 8 5.5 11M10.5 5 13.25 8 10.5 11M9 4 7 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_SETTINGS = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="1.75" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M8 1.75v1.35M8 12.9v1.35M1.75 8h1.35M12.9 8h1.35M3.6 3.6l.95.95M11.45 11.45l.95.95M3.6 12.4l.95-.95M11.45 4.55l.95-.95" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`;
 const ICON_PUBLISH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l1.6 4.9h5.2l-4.2 3.05 1.6 4.9L8 12.3l-3.8 2.65 1.6-4.9-4.2-3.05h5.2L8 2.5z" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/></svg>`;
 const ICON_MOBILE = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.75" width="7" height="12.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="12.25" r="0.55" fill="currentColor"/></svg>`;
@@ -95,6 +96,7 @@ export interface TopBarMountOptions {
   readonly onPublishToggle?: () => void;
   readonly onExitLayoutEdit?: () => void;
   readonly onExitComponentEdit?: () => void;
+  readonly onCodeEditorToggle?: () => void;
   readonly initialViewport?: CanvasViewportPreset;
 }
 
@@ -104,6 +106,7 @@ export interface TopBarMountResult {
   setViewportActive(preset: CanvasViewportPreset): void;
   updateHistoryState(): void;
   updateLayoutModeBanner(layoutName?: string, componentName?: string): void;
+  setCodeEditorActive(active: boolean): void;
   destroy(): void;
 }
 
@@ -239,6 +242,15 @@ export namespace TopBarController {
     }
 
     const viewActions: HTMLButtonElement[] = [];
+    let codeBtn: HTMLButtonElement | undefined;
+    if (options.config.showCodeEditor) {
+      codeBtn = createIconButton(doc, "Kod editörü", ICON_CODE, () => {
+        options.onCodeEditorToggle?.();
+      });
+      codeBtn.classList.add("wm-top-bar-code-btn");
+      viewActions.push(codeBtn);
+    }
+
     if (options.config.showPreview) {
       viewActions.push(
         createIconButton(doc, "Önizle", ICON_PREVIEW, () => {
@@ -291,12 +303,12 @@ export namespace TopBarController {
 
     const updateLayoutModeBanner = (layoutName?: string, componentName?: string) => {
       if (componentName) {
-        layoutBannerText.textContent = `Component düzenleniyor: ${componentName} — Blokları soldan veya sağdan ekleyin`;
+        layoutBannerText.textContent = `Component düzenleniyor: ${componentName} — Blokları soldan ekleyin veya kod editörünü açın`;
         layoutBanner.classList.add("is-visible");
         return;
       }
       if (layoutName) {
-        layoutBannerText.textContent = `Layout düzenleniyor: ${layoutName} — Blokları soldan veya sağdan ekleyin`;
+        layoutBannerText.textContent = `Layout düzenleniyor: ${layoutName} — Blokları soldan ekleyin veya kod editörünü açın`;
         layoutBanner.classList.add("is-visible");
         return;
       }
@@ -349,6 +361,12 @@ export namespace TopBarController {
       setViewportActive,
       updateHistoryState,
       updateLayoutModeBanner,
+      setCodeEditorActive(active: boolean) {
+        codeBtn?.classList.toggle("is-active", active);
+        if (codeBtn) {
+          codeBtn.title = active ? "Kod editörünü kapat" : "Kod editörü";
+        }
+      },
       destroy() {
         shell.remove();
       },

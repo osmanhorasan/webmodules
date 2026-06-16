@@ -21,8 +21,6 @@ import {
   type PropertyField,
   type PropertyFormMountResult,
 } from "../ui/property-form/property-form.controllers";
-import { ComponentInsertPaletteController } from "./component-insert-palette.controllers";
-import type { ComponentInsertPaletteMountResult } from "./component-insert-palette.controllers";
 
 const ASSET_FIELDS: readonly PropertyField[] = [
   { path: "name", label: "Ad", type: "string", section: "Medya" },
@@ -236,59 +234,21 @@ export namespace InspectorContextController {
       return null;
     }
 
-    const isEditInsertPalette =
-      (context.type === "component" &&
-        context.id &&
-        editor.getState().componentEditMode === context.id) ||
-      (context.type === "layout" &&
-        context.id &&
-        editor.getState().layoutEditMode === context.id);
+    form = PropertyFormController.mount({
+      container,
+      fields,
+      values,
+      onChange: onChange!,
+    });
 
-    let paletteMount: ComponentInsertPaletteMountResult | undefined;
-    let mountRoot: HTMLElement;
-
-    if (isEditInsertPalette) {
-      const doc = container.ownerDocument;
-      mountRoot = doc.createElement("div");
-      mountRoot.className = "wm-inspector-context-root";
-      container.appendChild(mountRoot);
-
-      const formSlot = doc.createElement("div");
-      mountRoot.appendChild(formSlot);
-
-      form = PropertyFormController.mount({
-        container: formSlot,
-        fields,
-        values,
-        onChange: onChange!,
-      });
-
-      const paletteSlot = doc.createElement("div");
-      mountRoot.appendChild(paletteSlot);
-
-      paletteMount = ComponentInsertPaletteController.mount({
-        container: paletteSlot,
-        library: editor.getBlocks(),
-        onInsert: (blockId) => editor.insertBlock(blockId),
-        onOpenBlocksPanel: () => editor.focusBlocksPanel(),
-      });
-    } else {
-      form = PropertyFormController.mount({
-        container,
-        fields,
-        values,
-        onChange: onChange!,
-      });
-      mountRoot = form.root;
-    }
+    const mountedForm = form;
 
     return {
-      root: mountRoot,
+      root: mountedForm.root,
       refresh() {
-        paletteMount?.destroy();
-        form?.destroy();
-        if (mountRoot.isConnected) {
-          mountRoot.remove();
+        mountedForm.destroy();
+        if (mountedForm.root.isConnected) {
+          mountedForm.root.remove();
         }
         const remount = InspectorContextController.mount(container, editor, context);
         if (remount) {
@@ -296,10 +256,9 @@ export namespace InspectorContextController {
         }
       },
       destroy() {
-        paletteMount?.destroy();
-        form?.destroy();
-        if (mountRoot.isConnected) {
-          mountRoot.remove();
+        mountedForm.destroy();
+        if (mountedForm.root.isConnected) {
+          mountedForm.root.remove();
         }
       },
     };

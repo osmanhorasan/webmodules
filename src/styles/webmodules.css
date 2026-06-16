@@ -1689,6 +1689,15 @@
   width: auto;
   max-width: 100%;
 }
+.wm-editor-block:is(script, link)[data-asset-id]::before {
+  content: attr(data-wm-asset-label);
+  display: block;
+  padding: 0.35rem 0.5rem;
+  font-size: var(--wm-font-size-xs);
+  color: var(--wm-color-text-muted);
+  background: color-mix(in srgb, var(--wm-color-surface) 90%, var(--wm-color-border));
+  border-radius: 4px;
+}
 .wm-block-just-added {
   outline: 2px solid var(--wm-color-primary);
   outline-offset: 2px;
@@ -2899,5 +2908,137 @@
   margin: 0;
   font-size: var(--wm-font-size-sm);
   color: var(--wm-color-text-muted);
+}
+
+/* === code-editor.controllers.ts === */
+.wm-code-editor-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 0;
+  overflow: hidden;
+  border-top: 1px solid transparent;
+  background: var(--wm-color-surface);
+  transition: max-height 0.22s ease, border-color 0.22s ease;
+}
+.wm-code-editor-panel.is-open {
+  max-height: 48vh;
+  border-top-color: var(--wm-color-border);
+}
+.wm-code-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--wm-color-border);
+  background: color-mix(in srgb, var(--wm-color-surface) 92%, var(--wm-color-border) 8%);
+}
+.wm-code-editor-title {
+  font-size: var(--wm-font-size-sm);
+  font-weight: 600;
+  color: var(--wm-color-text);
+  white-space: nowrap;
+}
+.wm-code-editor-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.wm-code-editor-tab {
+  border: 1px solid var(--wm-color-border);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text-muted);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  font-size: var(--wm-font-size-xs);
+  cursor: pointer;
+}
+.wm-code-editor-tab.is-active {
+  color: var(--wm-color-primary);
+  border-color: color-mix(in srgb, var(--wm-color-primary) 45%, var(--wm-color-border));
+  background: color-mix(in srgb, var(--wm-color-primary) 10%, var(--wm-color-bg));
+}
+.wm-code-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.wm-code-editor-apply {
+  border: 1px solid color-mix(in srgb, var(--wm-color-primary) 50%, var(--wm-color-border));
+  background: color-mix(in srgb, var(--wm-color-primary) 12%, var(--wm-color-bg));
+  color: var(--wm-color-primary);
+  border-radius: 6px;
+  padding: 0.25rem 0.65rem;
+  font-size: var(--wm-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wm-code-editor-apply:hover {
+  background: color-mix(in srgb, var(--wm-color-primary) 18%, var(--wm-color-bg));
+}
+.wm-code-editor-close {
+  border: none;
+  background: transparent;
+  color: var(--wm-color-text-muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.wm-code-editor-close:hover {
+  background: color-mix(in srgb, var(--wm-color-border) 35%, transparent);
+}
+.wm-code-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.wm-code-editor-context {
+  font-size: var(--wm-font-size-xs);
+  color: var(--wm-color-text-muted);
+}
+.wm-code-editor-cm-host {
+  flex: 1 1 auto;
+  min-height: 11rem;
+  border: 1px solid var(--wm-color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.wm-code-editor-cm-host .cm-editor {
+  flex: 1 1 auto;
+  min-height: 11rem;
+}
+.wm-code-editor-cm-host .cm-editor.cm-focused {
+  outline: 2px solid color-mix(in srgb, var(--wm-color-primary) 28%, transparent);
+  outline-offset: -1px;
+}
+.wm-code-editor-format {
+  border: 1px solid var(--wm-color-border);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text-muted);
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+  font-size: var(--wm-font-size-xs);
+  cursor: pointer;
+}
+.wm-code-editor-format:hover {
+  color: var(--wm-color-text);
+  border-color: color-mix(in srgb, var(--wm-color-primary) 35%, var(--wm-color-border));
+}
+.wm-code-editor-error {
+  margin: 0;
+  font-size: var(--wm-font-size-xs);
+  color: #c2410c;
+}
+.wm-top-bar-code-btn.is-active {
+  color: var(--wm-color-primary);
+  background: color-mix(in srgb, var(--wm-color-primary) 12%, transparent);
 }
 

@@ -56,6 +56,14 @@ export function resolveAssetUrl(asset: Asset): string | undefined {
   return asset.url ?? asset.path;
 }
 
+function resolveScriptType(asset: Asset): string {
+  if (asset.mimeType?.includes("javascript") || asset.mimeType?.includes("ecmascript")) {
+    return asset.mimeType;
+  }
+  if (asset.name.toLowerCase().endsWith(".mjs")) return "module";
+  return "text/javascript";
+}
+
 export function createElementFromAsset(asset: Asset): HTMLElementTypes {
   const url = resolveAssetUrl(asset) ?? "";
   const alt = asset.metadata?.alt ?? asset.name;
@@ -81,11 +89,65 @@ export function createElementFromAsset(asset: Asset): HTMLElementTypes {
         attributes: { ...baseAttrs, src: url, controls: true },
         children: [],
       };
+    case "script":
+      return {
+        tag: "script",
+        attributes: {
+          ...baseAttrs,
+          src: url,
+          type: resolveScriptType(asset),
+          "data-wm-asset-label": asset.name,
+        },
+        children: [],
+      };
+    case "style":
+      return {
+        tag: "link",
+        attributes: {
+          ...baseAttrs,
+          rel: "stylesheet",
+          href: url,
+          "data-wm-asset-label": asset.name,
+        },
+        children: [],
+      };
+    case "font":
+      return {
+        tag: "link",
+        attributes: {
+          ...baseAttrs,
+          rel: "preload",
+          as: "font",
+          href: url,
+          crossorigin: "anonymous",
+          type: asset.mimeType || undefined,
+          "data-wm-asset-label": asset.name,
+        },
+        children: [],
+      };
+    case "document":
+      return {
+        tag: "a",
+        content: asset.name,
+        attributes: {
+          ...baseAttrs,
+          href: url || "#",
+          download: asset.name,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+        children: [],
+      };
     default:
       return {
         tag: "a",
         content: asset.name,
-        attributes: { ...baseAttrs, href: url || "#" },
+        attributes: {
+          ...baseAttrs,
+          href: url || "#",
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
         children: [],
       };
   }

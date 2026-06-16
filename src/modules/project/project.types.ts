@@ -48,6 +48,10 @@ export interface ProjectConfig {
   readonly enableRTL?: boolean;
   readonly maxUploadSize?: number;
   readonly allowedFileTypes?: readonly string[];
+  /** Canvas ve önizlemede enjekte edilecek global CSS asset kimlikleri */
+  readonly globalStyleAssetIds?: readonly ID[];
+  /** Canvas ve önizlemede enjekte edilecek global script asset kimlikleri */
+  readonly globalScriptAssetIds?: readonly ID[];
 }
 
 export interface ProjectSchema {

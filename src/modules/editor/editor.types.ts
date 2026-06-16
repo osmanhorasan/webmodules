@@ -68,6 +68,7 @@ export interface EditorTopBarOptions {
   readonly enabled?: boolean;
   readonly showUndoRedo?: boolean;
   readonly showPreview?: boolean;
+  readonly showCodeEditor?: boolean;
   readonly showSettings?: boolean;
   readonly showSave?: boolean;
   readonly showExport?: boolean;
@@ -183,6 +184,7 @@ export interface ResolvedTopBar extends EditorTopBarOptions {
   readonly enabled: true;
   readonly showUndoRedo: boolean;
   readonly showPreview: boolean;
+  readonly showCodeEditor: boolean;
   readonly showSettings: boolean;
   readonly showSave: boolean;
   readonly showExport: boolean;
@@ -243,6 +245,7 @@ export interface EditorState {
   readonly layoutEditMode?: ID;
   readonly componentEditMode?: ID;
   readonly viewport?: CanvasViewportPreset;
+  readonly codeEditorOpen?: boolean;
   readonly isDirty: boolean;
   readonly lastSaved?: Timestamp;
   readonly panels?: EditorPanelState;

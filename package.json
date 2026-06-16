@@ -16,7 +16,15 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@types/js-beautify": "^1.14.3",
     "@types/node": "^25.9.2",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "@codemirror/lang-html": "^6.4.11",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.12.3",
+    "codemirror": "^6.0.2",
+    "js-beautify": "^1.15.4"
   }
 }

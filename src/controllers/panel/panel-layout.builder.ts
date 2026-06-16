@@ -10,7 +10,25 @@ const PANEL_DEFS: Record<
   string,
   Omit<EditorPanel, "container"> & { zone: "left" | "right" | "center" | "top" }
 > = {
-  palette: { id: "palette", type: "palette", title: "Bloklar", zone: "left", order: 0 },
+  palette: {
+    id: "palette",
+    type: "palette",
+    title: "Bloklar",
+    zone: "left",
+    order: 0,
+    toolbar: {
+      actions: [
+        {
+          id: "import-html",
+          label: "HTML İçe Aktar",
+          title: "HTML'den component içe aktar",
+          icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><path d="M10 2.5V5.5H13M5 8.5h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`,
+        },
+        "add",
+        "refresh",
+      ],
+    },
+  },
   assets: { id: "assets", type: "assets", title: "Medya", zone: "left", order: 1 },
   layouts: { id: "layouts", type: "layouts", title: "Layout", zone: "left", order: 2 },
   components: {
@@ -19,6 +37,19 @@ const PANEL_DEFS: Record<
     title: "Bileşenler",
     zone: "left",
     order: 3,
+    toolbar: {
+      actions: [
+        "add",
+        {
+          id: "import-html",
+          label: "HTML İçe Aktar",
+          title: "HTML'den component içe aktar",
+          icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><path d="M10 2.5V5.5H13M5 8.5h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`,
+        },
+        "edit",
+        "delete",
+      ],
+    },
   },
   layers: {
     id: "layers",

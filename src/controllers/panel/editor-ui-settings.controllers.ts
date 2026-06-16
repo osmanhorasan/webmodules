@@ -46,6 +46,12 @@ const TOP_BAR_FIELDS: readonly PropertyField[] = [
     section: "Üst bar",
   },
   { path: "topBar.showPreview", label: "Önizleme", type: "boolean", section: "Üst bar" },
+  {
+    path: "topBar.showCodeEditor",
+    label: "Kod editörü",
+    type: "boolean",
+    section: "Üst bar",
+  },
   { path: "topBar.showSettings", label: "Ayarlar", type: "boolean", section: "Üst bar" },
   {
     path: "topBar.saveDownloadsJson",

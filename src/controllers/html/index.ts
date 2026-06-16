@@ -11,3 +11,5 @@
  */
 export * from "./html_element.controllers";
 export * from "./element-schema.controllers";
+export * from "./html-deserializer.helpers";
+export * from "./html-sanitize.config";

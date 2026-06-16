@@ -139,6 +139,12 @@ import {
 } from "./element-clone.helpers";
 import { ElementSchemaController } from "../html/element-schema.controllers";
 import {
+  HtmlImportError,
+  parseHtmlToComponentTree,
+} from "../html/html-deserializer.helpers";
+import { StylesheetRuntimeController } from "../stylesheet/stylesheet-runtime.controllers";
+import { ScriptRuntimeController } from "../script/script-runtime.controllers";
+import {
   CanvasSelectionController,
   type CanvasSelectionMountResult,
 } from "../canvas/canvas-selection.controllers";
@@ -185,6 +191,7 @@ import {
   NAVIGATION_CREATE_MODAL,
   NAV_ITEM_MODAL,
   COMPONENT_CREATE_MODAL,
+  COMPONENT_HTML_IMPORT_MODAL,
   SAVE_AS_COMPONENT_MODAL,
   SAVE_AS_LAYOUT_MODAL,
 } from "../ui/modal/index";
@@ -250,6 +257,10 @@ import {
   addApiEndpoint,
   type ApiEndpointsMountResult,
 } from "../panel/api-endpoints.controllers";
+import {
+  CodeEditorController,
+  type CodeEditorMountResult,
+} from "../panel/code-editor.controllers";
 import { TopBarController, type TopBarMountResult } from "../panel/top-bar.controllers";
 import { ProjectSettingsController } from "../panel/project-settings.controllers";
 import { PersistenceSettingsController } from "../panel/persistence-settings.controllers";
@@ -262,6 +273,11 @@ import {
   resolveInitialProject,
   validateDatabaseConfig,
 } from "./project-persistence.helpers";
+import {
+  deleteAssetBlob,
+  hydrateProjectAssets,
+  projectNeedsAssetHydration,
+} from "./project-asset-blob-storage.helpers";
 import {
   EDITOR_ROOT_CLASS,
   PanelShell,
@@ -303,6 +319,7 @@ export class Editor {
   private canvasPanelHost!: HTMLElement;
   private canvasContainer!: HTMLElement;
   private canvasViewportMount?: CanvasViewportMountResult;
+  private codeEditorMount?: CodeEditorMountResult;
   private autoSaveTimer?: number;
   private history: ProjectSchema[] = [];
   private historyIndex = -1;
@@ -364,6 +381,7 @@ export class Editor {
     const initialProject =
       resolveInitialProject(this.options.project) ?? this.options.project;
     this.project = this.prepareProject(initialProject);
+    void this.hydratePersistedAssetBlobs();
     this.rootContainer = this.resolveContainer(this.options.container);
     this.panelLayout = this.initializePanelLayout();
     this.mountPanelShell();
@@ -409,6 +427,25 @@ export class Editor {
     this.emit('editor:initialized', { editor: this });
     void this.tryLoadFromDatabaseIfConfigured();
     this.syncPanelDomFromPreferences();
+  }
+
+  private async hydratePersistedAssetBlobs(): Promise<void> {
+    const prefs = loadPersistencePreferences();
+    if (prefs.backend !== "localStorage") return;
+    if (!projectNeedsAssetHydration(this.project)) return;
+
+    try {
+      const hydrated = await hydrateProjectAssets(
+        this.project,
+        prefs.localStorageKey,
+      );
+      this.project = this.prepareProject(hydrated);
+      this.applyRuntimeStylesToCanvas();
+      this.assetsMount?.update();
+      this.refreshCurrentPageCanvas();
+    } catch (error) {
+      console.warn("[Editor] Kayıtlı asset verileri yüklenemedi:", error);
+    }
   }
 
   private async tryLoadFromDatabaseIfConfigured(): Promise<void> {
@@ -647,7 +684,7 @@ export class Editor {
     return count;
   }
 
-  private renderLayoutCanvas(layoutId: ID): void {
+  renderLayoutCanvas(layoutId: ID): void {
     const layout = this.project.layouts?.find((entry) => entry.id === layoutId);
     if (!layout) return;
 
@@ -655,6 +692,7 @@ export class Editor {
     this.syncSelectedElementAfterLayoutRender(layout);
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
+    this.syncCodeEditorFromModel();
     this.emit("layout:canvas-rendered", { layoutId, layout });
   }
 
@@ -771,6 +809,31 @@ export class Editor {
    */
   getCanvasContainer(): HTMLElement {
     return this.canvasContainer;
+  }
+
+  toggleCodeEditor(): void {
+    if (!this.isCodeEditorEnabled()) return;
+    this.codeEditorMount?.toggle();
+    const open = this.codeEditorMount?.isOpen() ?? false;
+    this.updateState({ codeEditorOpen: open });
+    this.topBarMount?.setCodeEditorActive(open);
+  }
+
+  isCodeEditorEnabled(): boolean {
+    return this.uiPreferences.topBar.showCodeEditor;
+  }
+
+  private syncCodeEditorAvailability(): void {
+    const enabled = this.isCodeEditorEnabled();
+    this.codeEditorMount?.setEnabled(enabled);
+    if (!enabled) {
+      this.updateState({ codeEditorOpen: false });
+      this.topBarMount?.setCodeEditorActive(false);
+    }
+  }
+
+  syncCodeEditorFromModel(): void {
+    this.codeEditorMount?.syncFromModel();
   }
 
   /** Sürükle-bırak ve taşıma tutamacının bağlı olduğu viewport çerçevesi */
@@ -1333,6 +1396,8 @@ export class Editor {
     this.syncSelectedElementAfterRender(page);
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
+    this.applyRuntimeStylesToCanvas(pageId);
+    this.syncCodeEditorFromModel();
     this.emit('page:rendered', { pageId, page });
     return lastElement;
   }
@@ -2165,6 +2230,7 @@ export class Editor {
       this.startAutoSave();
     }
     this.remountTopBar();
+    this.syncCodeEditorAvailability();
     this.topBarMount?.refresh();
     this.topBarMount?.updateHistoryState();
   }
@@ -2188,6 +2254,7 @@ export class Editor {
       enabled: true,
       showUndoRedo: this.uiPreferences.topBar.showUndoRedo,
       showPreview: this.uiPreferences.topBar.showPreview,
+      showCodeEditor: this.uiPreferences.topBar.showCodeEditor,
       showSettings: this.uiPreferences.topBar.showSettings,
       showSave: this.uiPreferences.topBar.showSave,
       showExport: this.uiPreferences.topBar.showExport,
@@ -2547,7 +2614,7 @@ export class Editor {
     if (pageId) this.renderPage(pageId);
   }
 
-  private renderComponentCanvas(componentId: ID): void {
+  renderComponentCanvas(componentId: ID): void {
     const component = this.project.components?.find((entry) => entry.id === componentId);
     if (!component) return;
 
@@ -2555,6 +2622,8 @@ export class Editor {
     this.syncSelectedElementAfterComponentRender(component);
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
+    this.applyRuntimeStylesToCanvas(undefined, componentId);
+    this.syncCodeEditorFromModel();
     this.emit("component:canvas-rendered", { componentId, component });
   }
 
@@ -2719,11 +2788,52 @@ export class Editor {
       return;
     }
     const themeCss = this.exportThemeCss();
-    const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${themeCss}</style></head><body>${renderResult.output}</body></html>`;
+    const runtimeCss = StylesheetRuntimeController.collectRuntimeCss(this.project, {
+      pageId,
+    });
+    const runtimeScripts = ScriptRuntimeController.buildPreviewScriptMarkup(this.project, {
+      pageId,
+      pageContent: this.buildCanvasContent(page),
+    });
+    const combinedCss = [themeCss, runtimeCss].filter(Boolean).join("\n\n");
+    const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${combinedCss}</style>${runtimeScripts}</head><body>${renderResult.output}</body></html>`;
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     window.open(url, "_blank", "noopener,noreferrer");
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  private applyRuntimeStylesToCanvas(pageId?: ID, componentId?: ID): void {
+    const doc = this.canvasContainer?.ownerDocument ?? document;
+    const resolvedPageId = pageId ?? this.state.currentPage;
+    let pageContent: HTMLElementTypes[] | undefined;
+
+    const activeComponentId = componentId ?? this.state.componentEditMode;
+
+    if (activeComponentId) {
+      const component = this.project.components?.find(
+        (entry) => entry.id === activeComponentId,
+      );
+      pageContent = component ? [component.element] : undefined;
+    } else if (resolvedPageId) {
+      try {
+        const page = this.getPageOrThrow(resolvedPageId);
+        pageContent = this.buildCanvasContent(page);
+      } catch {
+        pageContent = undefined;
+      }
+    }
+
+    StylesheetRuntimeController.applyRuntimeStyles(doc, this.project, {
+      pageId: resolvedPageId,
+      componentId: activeComponentId,
+      pageContent,
+    });
+    ScriptRuntimeController.applyRuntimeScripts(doc, this.project, {
+      pageId: resolvedPageId,
+      componentId: activeComponentId,
+      pageContent,
+    });
   }
 
   // ============================================
@@ -3235,8 +3345,31 @@ export class Editor {
    */
   removeAsset(assetId: ID): void {
     const { items } = this.removeFromCollection(this.project.assets, assetId, `Asset bulunamadı: ${assetId}`);
-    this.commitProject({ ...this.project, assets: items });
+    const globalStyleIds = this.project.config?.globalStyleAssetIds?.filter((id) => id !== assetId);
+    const globalScriptIds = this.project.config?.globalScriptAssetIds?.filter((id) => id !== assetId);
+    const styleChanged =
+      globalStyleIds &&
+      globalStyleIds.length !== (this.project.config?.globalStyleAssetIds?.length ?? 0);
+    const scriptChanged =
+      globalScriptIds &&
+      globalScriptIds.length !== (this.project.config?.globalScriptAssetIds?.length ?? 0);
+    const config =
+      styleChanged || scriptChanged
+        ? {
+            ...(this.project.config ?? {}),
+            ...(styleChanged ? { globalStyleAssetIds: globalStyleIds } : {}),
+            ...(scriptChanged ? { globalScriptAssetIds: globalScriptIds } : {}),
+          }
+        : this.project.config;
+
+    this.commitProject({ ...this.project, assets: items, config });
     this.emit('asset:deleted', { assetId });
+    this.applyRuntimeStylesToCanvas();
+
+    const prefs = loadPersistencePreferences();
+    if (prefs.backend === "localStorage") {
+      void deleteAssetBlob(prefs.localStorageKey, assetId).catch(() => undefined);
+    }
   }
 
   /**
@@ -3246,9 +3379,109 @@ export class Editor {
     return this.project.assets?.find((a: { id: any; }) => a.id === assetId);
   }
 
+  isAssetGlobalStyle(assetId: ID): boolean {
+    return (this.project.config?.globalStyleAssetIds ?? []).includes(assetId);
+  }
+
+  setAssetGlobalStyle(assetId: ID, enabled: boolean): void {
+    const asset = this.getAsset(assetId);
+    if (!asset || asset.type !== "style") return;
+
+    const current = new Set(this.project.config?.globalStyleAssetIds ?? []);
+    if (enabled) {
+      current.add(assetId);
+    } else {
+      current.delete(assetId);
+    }
+
+    const assets = (this.project.assets ?? []).map((entry) =>
+      entry.id === assetId
+        ? {
+            ...entry,
+            metadata: {
+              ...entry.metadata,
+              applyGlobally: enabled,
+            },
+            updatedAt: this.now(),
+          }
+        : entry,
+    );
+
+    const config = {
+      ...(this.project.config ?? {}),
+      globalStyleAssetIds: [...current],
+    };
+
+    this.commitProject({
+      ...this.project,
+      assets,
+      config,
+    });
+    this.emit("asset:updated", {
+      asset: assets.find((entry) => entry.id === assetId)!,
+    });
+    this.assetsMount?.update();
+    this.applyRuntimeStylesToCanvas();
+  }
+
+  isAssetGlobalScript(assetId: ID): boolean {
+    return (this.project.config?.globalScriptAssetIds ?? []).includes(assetId);
+  }
+
+  setAssetGlobalScript(assetId: ID, enabled: boolean): void {
+    const asset = this.getAsset(assetId);
+    if (!asset || asset.type !== "script") return;
+
+    const current = new Set(this.project.config?.globalScriptAssetIds ?? []);
+    if (enabled) {
+      current.add(assetId);
+    } else {
+      current.delete(assetId);
+    }
+
+    const assets = (this.project.assets ?? []).map((entry) =>
+      entry.id === assetId
+        ? {
+            ...entry,
+            metadata: {
+              ...entry.metadata,
+              applyGlobally: enabled,
+            },
+            updatedAt: this.now(),
+          }
+        : entry,
+    );
+
+    const config = {
+      ...(this.project.config ?? {}),
+      globalScriptAssetIds: [...current],
+    };
+
+    this.commitProject({
+      ...this.project,
+      assets,
+      config,
+    });
+    this.emit("asset:updated", {
+      asset: assets.find((entry) => entry.id === assetId)!,
+    });
+    this.assetsMount?.update();
+    this.applyRuntimeStylesToCanvas();
+  }
+
   insertAssetToPage(assetId: ID, pageId?: ID): void {
     const asset = this.getAsset(assetId);
     if (!asset) {
+      return;
+    }
+
+    if (asset.type === "script") {
+      this.setAssetGlobalScript(assetId, true);
+      return;
+    }
+
+    if (asset.type === "style") {
+      this.setAssetGlobalStyle(assetId, true);
       return;
     }
 
@@ -3262,12 +3495,24 @@ export class Editor {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
+        const dataUrl = reader.result as string;
+        const assetType = this.getAssetTypeFromMime(file.type) as Asset["type"];
+
+        if (assetType === "style" && dataUrl) {
+          const css = StylesheetRuntimeController.decodeStyleAssetContent(dataUrl);
+          if (css && StylesheetRuntimeController.containsTailwindDirectives(css)) {
+            console.warn(
+              "[Editor] @tailwind direktifleri algılandı. Derlenmiş CSS yükleyin (npx tailwindcss -o output.css).",
+            );
+          }
+        }
+
         const asset: Asset = {
           id: `asset-${Date.now()}` as ID,
           name: metadata?.name || file.name,
-          type: this.getAssetTypeFromMime(file.type) as any,
-          path: reader.result as string as Path,
-          url: reader.result as string,
+          type: assetType,
+          path: dataUrl as Path,
+          url: dataUrl,
           size: file.size,
           mimeType: file.type,
           metadata: metadata?.metadata,
@@ -3740,6 +3985,8 @@ export class Editor {
     this.settingsOverlayClose = undefined;
     this.previewOverlayClose?.();
     this.previewOverlayClose = undefined;
+    this.codeEditorMount?.destroy();
+    this.codeEditorMount = undefined;
     this.canvasViewportMount?.destroy();
     this.canvasViewportMount = undefined;
     this.blocksMount?.destroy();
@@ -3786,6 +4033,11 @@ export class Editor {
     this.canvasPanelHost = canvasPanel.container;
     this.canvasViewportMount = CanvasViewportController.wrap(this.canvasPanelHost);
     this.canvasContainer = this.canvasViewportMount.inner;
+    this.codeEditorMount = CodeEditorController.mount({
+      host: this.canvasPanelHost,
+      editor: this,
+    });
+    this.syncCodeEditorAvailability();
     this.updateState({ viewport: this.canvasViewportMount.getPreset() });
   }
 
@@ -3926,6 +4178,10 @@ export class Editor {
     }
 
     if (panel.type === "palette") {
+      if (action === "import-html") {
+        this.handleImportHtmlAsComponent();
+        return;
+      }
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
           this.handleComponentToolbarAdd();
@@ -4010,6 +4266,10 @@ export class Editor {
     }
 
     if (panel.type === "components") {
+      if (action === "import-html") {
+        this.handleImportHtmlAsComponent();
+        return;
+      }
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
           this.handleComponentToolbarAdd();
@@ -4809,6 +5069,7 @@ export class Editor {
       onPublishToggle: () => this.toggleCurrentPagePublished(),
       onExitLayoutEdit: () => this.exitLayoutEditMode(),
       onExitComponentEdit: () => this.exitComponentEditMode(),
+      onCodeEditorToggle: () => this.toggleCodeEditor(),
     });
 
     this.mountTopBarKeyboardShortcuts();
@@ -4966,6 +5227,16 @@ export class Editor {
     this.previewOverlayClose = close;
 
     JsonConverter.renderAll(this.buildCanvasContent(page), inner);
+    const previewDoc = inner.ownerDocument;
+    const pageContent = this.buildCanvasContent(page);
+    StylesheetRuntimeController.applyRuntimeStyles(previewDoc, this.project, {
+      pageId,
+      pageContent,
+    });
+    ScriptRuntimeController.applyRuntimeScripts(previewDoc, this.project, {
+      pageId,
+      pageContent,
+    });
   }
 
   private mountAssets(): void {
@@ -5378,6 +5649,80 @@ export class Editor {
         this.addComponent(component);
         this.componentsMount?.update();
         this.syncBlocksFromProject();
+      },
+    });
+  }
+
+  private handleImportHtmlAsComponent(): void {
+    const existingGroups = collectComponentGroups(this.getProject().components);
+    const doc = this.rootContainer.ownerDocument;
+
+    this.openEditorModal({
+      config: withComponentGroupField(COMPONENT_HTML_IMPORT_MODAL, existingGroups),
+      initialValues: {
+        name: "İçe Aktarılan Component",
+        category: "content",
+        group: "",
+        html: "",
+        openInEditor: true,
+      },
+      onSubmit: ({ values }) => {
+        const html = String(values.html ?? "").trim();
+        if (!html) return;
+
+        let parsed;
+        try {
+          parsed = parseHtmlToComponentTree(html, doc);
+        } catch (error) {
+          const message =
+            error instanceof HtmlImportError
+              ? error.message
+              : "HTML içe aktarılamadı.";
+          console.warn("[Editor] HTML import hatası:", message);
+          return;
+        }
+
+        if (parsed.warnings.length > 0) {
+          console.info("[Editor] HTML import uyarıları:", parsed.warnings);
+        }
+
+        const componentId = `comp-${Date.now()}` as ID;
+        const prepared = BlockControllers.prepareElementForEditor(
+          parsed.element,
+          `el-${Date.now()}` as ID,
+          componentId,
+        );
+
+        const extractedStyles = parsed.extractedStyles.trim();
+        const component = ComponentControllers.create(
+          componentId,
+          String(values.name ?? "Component"),
+          prepared,
+          {
+            category: values.category as Component["category"],
+            group: resolveComponentGroupChoice(values.group, existingGroups),
+            ...(extractedStyles ? { styles: extractedStyles } : {}),
+            metadata: {
+              id: componentId,
+              type: "component",
+              category: values.category as Component["category"],
+              label: String(values.name ?? "Component"),
+              description: "HTML içe aktarımı",
+            },
+          },
+        );
+
+        this.addComponent(component);
+        this.componentsMount?.update();
+        this.syncBlocksFromProject();
+        this.selectedComponentId = componentId;
+
+        if (values.openInEditor !== false) {
+          this.prepareEditWorkspaceWithBlocksPanel();
+          this.enterComponentEditMode(componentId);
+        } else {
+          this.applyRuntimeStylesToCanvas(this.state.currentPage, componentId);
+        }
       },
     });
   }
