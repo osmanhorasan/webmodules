@@ -32,6 +32,7 @@ export type PanelType =
   | "navigations"
   | "layouts"
   | "components"
+  | "dom-layers"
   | "api"
   | "settings"
   | "custom";

@@ -30,6 +30,8 @@ import {
   PropertyFormController,
   type PropertyFormMountResult,
 } from "../ui/property-form/property-form.controllers";
+import { ElementStyleController } from "../html/element-style.controllers";
+import { ToastController } from "../ui/toast.controllers";
 
 export const ELEMENT_PROPERTIES_ROOT_CLASS = "wm-element-properties-root" as const;
 export const ELEMENT_PROPERTIES_HEADER_CLASS = "wm-element-properties-header" as const;
@@ -199,6 +201,17 @@ function buildComponentRootFields(
   ];
 }
 
+function formatApiFieldLabel(path: string): string {
+  const lower = path.toLowerCase();
+  const prefix =
+    /image|photo|thumbnail|avatar|picture|icon|logo|banner|cover|src|url/.test(lower)
+      ? "🖼 "
+      : /price|count|amount|quantity|rating|score|total|number|\bid\b|\bnum\b/.test(lower)
+        ? "# "
+        : "Aa ";
+  return `${prefix}${path}`;
+}
+
 function buildApiFieldBindFields(
   fieldPaths: readonly string[],
   tag: string,
@@ -221,7 +234,7 @@ function buildApiFieldBindFields(
     const itemPaths = sanitizeFieldPathsForItemBinding(fieldPaths);
     const fieldOptions =
       itemPaths.length > 0
-        ? itemPaths.map((path) => ({ label: path, value: path }))
+        ? itemPaths.map((path) => ({ label: formatApiFieldLabel(path), value: path }))
         : [{ label: "(Önce veri yapısını yükleyin)", value: "" }];
 
     fields.push({
@@ -356,7 +369,9 @@ export namespace ElementPropertiesController {
 
     const schemaStatus = doc.createElement("p");
     schemaStatus.className = "wm-element-schema-status";
-    schemaBar.appendChild(schemaStatus);
+    const schemaPreview = doc.createElement("div");
+    schemaPreview.className = "wm-element-schema-preview";
+    schemaBar.append(schemaStatus, schemaPreview);
 
     const body = doc.createElement("div");
     body.className = "wm-element-properties-body";
@@ -389,8 +404,10 @@ export namespace ElementPropertiesController {
           })
           .catch((error) => {
             loadSchemaBtn.classList.remove("is-spinning");
-            schemaBadge.textContent =
-              error instanceof Error ? error.message : "Şema yüklenemedi";
+            const message = error instanceof Error ? error.message : "Şema yüklenemedi";
+            schemaBadge.textContent = message;
+            schemaBadge.classList.add("is-error");
+            ToastController.error(options.container.ownerDocument, message);
           });
         return;
       }
@@ -410,8 +427,54 @@ export namespace ElementPropertiesController {
         })
         .catch((error) => {
           loadSchemaBtn.classList.remove("is-spinning");
-          schemaBadge.textContent =
-            error instanceof Error ? error.message : "Şema yüklenemedi";
+          const message = error instanceof Error ? error.message : "Şema yüklenemedi";
+          schemaBadge.textContent = message;
+          schemaBadge.classList.add("is-error");
+          ToastController.error(options.container.ownerDocument, message);
+        });
+    };
+
+    let activePreviewKey = "";
+
+    const updateSchemaPreview = (endpointId: string | undefined, selectionKey: string) => {
+      schemaPreview.replaceChildren();
+      if (!endpointId?.trim()) {
+        return;
+      }
+
+      activePreviewKey = selectionKey;
+      schemaBar.hidden = false;
+      const loading = doc.createElement("p");
+      loading.className = "wm-element-schema-preview-loading";
+      loading.textContent = "API önizleme yükleniyor…";
+      schemaPreview.appendChild(loading);
+
+      void options.editor
+        .getEndpointPreviewSample(endpointId.trim() as import("../../modules/common/index").ID)
+        .then((sample) => {
+          if (activePreviewKey !== selectionKey) return;
+          schemaPreview.replaceChildren();
+          if (!sample?.title && !sample?.image) return;
+
+          const wrap = doc.createElement("div");
+          wrap.className = "wm-element-schema-preview-card";
+          if (sample.image) {
+            const img = doc.createElement("img");
+            img.src = sample.image;
+            img.alt = sample.title ?? "Önizleme";
+            img.className = "wm-element-schema-preview-thumb";
+            wrap.appendChild(img);
+          }
+          if (sample.title) {
+            const titleEl = doc.createElement("span");
+            titleEl.className = "wm-element-schema-preview-title";
+            titleEl.textContent = sample.title;
+            wrap.appendChild(titleEl);
+          }
+          schemaPreview.appendChild(wrap);
+        })
+        .catch(() => {
+          if (activePreviewKey === selectionKey) schemaPreview.replaceChildren();
         });
     };
 
@@ -422,6 +485,7 @@ export namespace ElementPropertiesController {
         activeComponentId = undefined;
         activePageContainerId = undefined;
         schemaBar.hidden = true;
+        schemaPreview.replaceChildren();
         loadSchemaBtn.hidden = true;
         schemaBadge.hidden = true;
         contextBadge.hidden = true;
@@ -496,6 +560,11 @@ export namespace ElementPropertiesController {
       loadSchemaBtn.hidden = !showSchemaActions;
       schemaBadge.hidden = !schemaStatusText;
       schemaBadge.textContent = schemaStatusText ?? "";
+      if (schemaStatusText?.includes("yüklenemedi") || schemaStatusText?.includes("bulunamadı")) {
+        schemaBadge.classList.add("is-error");
+      } else {
+        schemaBadge.classList.remove("is-error");
+      }
       schemaBar.hidden = true;
 
       const scheduleAutoSchemaFetch = () => {
@@ -516,6 +585,10 @@ export namespace ElementPropertiesController {
                 : paths.length
                   ? `${paths.length} alan hazır`
                   : "Alan bulunamadı";
+              if (error) {
+                schemaBadge.classList.add("is-error");
+                ToastController.error(options.container.ownerDocument, error);
+              }
               render();
             },
           );
@@ -545,6 +618,10 @@ export namespace ElementPropertiesController {
               : paths.length
                 ? `${paths.length} alan hazır`
                 : "Alan bulunamadı";
+            if (error) {
+              schemaBadge.classList.add("is-error");
+              ToastController.error(options.container.ownerDocument, error);
+            }
             render();
           },
         );
@@ -552,9 +629,33 @@ export namespace ElementPropertiesController {
 
       scheduleAutoSchemaFetch();
 
+      if (
+        bindingContext?.isRoot &&
+        bindingContext.endpointId &&
+        bindingContext.fieldPaths.length
+      ) {
+        updateSchemaPreview(
+          String(bindingContext.endpointId),
+          `component:${bindingContext.componentId}`,
+        );
+      } else if (isPageContainerRoot) {
+        const previewEndpoint = attrs[CONTENT_API_ENDPOINT_ATTR];
+        const previewPaths =
+          pageContainerContext?.fieldPaths ?? parseSchemaFieldPaths(attrs);
+        if (
+          typeof previewEndpoint === "string" &&
+          previewEndpoint.trim() &&
+          previewPaths.length
+        ) {
+          updateSchemaPreview(previewEndpoint.trim(), `page:${elementId ?? ""}`);
+        }
+      }
+
       const schemaFields = ElementSchemaController.buildFieldsForElement(element);
-      const fields = [...dataFields, ...schemaFields];
+      const styleFields = ElementStyleController.buildStyleFields(element);
+      const fields = [...dataFields, ...styleFields, ...schemaFields];
       Object.assign(values, ElementSchemaController.getValuesForElement(element, fields));
+      Object.assign(values, ElementStyleController.getStyleValues(element));
       if (bindingContext?.isRoot) {
         values[COMPONENT_ENDPOINT_PATH] = bindingContext.endpointId
           ? String(bindingContext.endpointId)
@@ -609,6 +710,13 @@ export namespace ElementPropertiesController {
         }
 
         const patch = ElementSchemaController.buildPatchFromPath(path, value);
+        if (path.startsWith("attributes.style.")) {
+          const current = options.editor.getSelectedElement();
+          if (!current) return;
+          const next = ElementStyleController.applyStylePatch(current, path, value);
+          options.editor.updateSelectedElement({ attributes: next.attributes });
+          return;
+        }
         options.editor.updateSelectedElement(patch);
 
         if (path === `attributes.${BIND_MODE_ATTR}` && value !== "api") {

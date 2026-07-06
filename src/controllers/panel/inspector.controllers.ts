@@ -17,6 +17,8 @@ import {
   type ElementPropertiesMountResult,
 } from "./element-properties.controllers";
 import { InspectorContextController } from "./inspector-context.controllers";
+import { EmptyStateController } from "../ui/empty-state.controllers";
+import { messages } from "../../i18n/messages.tr";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const INSPECTOR_ROOT_CLASS = "wm-inspector-root" as const;
@@ -49,7 +51,7 @@ function resolveCurrentPage(editor: Editor, fallback?: Page): Page | undefined {
   return fromProject ?? fallback;
 }
 
-type InspectorMode = "page" | "element" | "context";
+type InspectorMode = "page" | "element" | "context" | "empty";
 
 export namespace InspectorController {
   export function mount(options: InspectorMountOptions): InspectorMountResult {
@@ -114,6 +116,32 @@ export namespace InspectorController {
       pageMount.update(currentPage);
     };
 
+    const showInspectorEmpty = () => {
+      if (mode === "empty" && elementSlot.querySelector(".wm-inspector-empty-root")) {
+        return;
+      }
+
+      mode = "empty";
+      clearSlots();
+      pageMount?.root.remove();
+
+      const wrap = doc.createElement("div");
+      wrap.className = "wm-inspector-empty-root";
+      elementSlot.appendChild(wrap);
+
+      EmptyStateController.mount(wrap, {
+        title: messages.empty.inspectorTitle,
+        description: messages.empty.inspectorDescription,
+        actions: [
+          {
+            label: messages.empty.inspectorPageSettings,
+            primary: true,
+            onClick: () => showPage(),
+          },
+        ],
+      });
+    };
+
     const showElement = () => {
       if (mode === "element" && elementMount) {
         elementMount.refresh();
@@ -175,7 +203,7 @@ export namespace InspectorController {
         showElement();
         return;
       }
-      showPage();
+      showInspectorEmpty();
     };
 
     sync();

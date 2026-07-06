@@ -308,6 +308,14 @@ import {
   resolvePanelSelector,
 } from "../panel/panel.shell";
 import { PanelZoneRail, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.controllers";
+import { CanvasEmptyStateController } from "../canvas/canvas-empty-state.controllers";
+import { CanvasApiBindBadgesController } from "../canvas/canvas-api-bind-badges.controllers";
+import { DomLayersListController } from "../panel/dom-layers-list.controllers";
+import { EditorKeyboardController } from "./editor-keyboard.controllers";
+import { EditorClipboardController } from "./editor-clipboard.helpers";
+import { ToastController } from "../ui/toast.controllers";
+import { messages } from "../../i18n/messages.tr";
+import { STARTER_TEMPLATE_BLOCKS } from "../demo/starter-templates.helpers";
 
 export type {
   BlockManagerBlockInput,
@@ -386,6 +394,11 @@ export class Editor {
   private navigationsMount?: NavigationListMountResult;
   private componentsMount?: ComponentListMountResult;
   private apiMount?: ApiEndpointsMountResult;
+  private domLayersMount?: ReturnType<typeof DomLayersListController.mount>;
+  private canvasEmptyMount?: ReturnType<typeof CanvasEmptyStateController.mount>;
+  private apiBindBadgesMount?: ReturnType<typeof CanvasApiBindBadgesController.mount>;
+  private keyboardMount?: ReturnType<typeof EditorKeyboardController.mount>;
+  private editorChromeDark = false;
   private selectedAssetId?: ID;
   private selectedRouteId?: ID;
   private selectedLayoutId?: ID;
@@ -427,8 +440,12 @@ export class Editor {
       this.mountNavigations();
       this.mountComponents();
       this.mountApiPanel();
+      this.mountDomLayersPanel();
       this.bindPanelSyncEvents();
     }
+
+    this.mountCanvasEmptyState();
+    this.mountEditorKeyboard();
 
     this.mountCanvasSelection();
     this.mountCanvasReorder();
@@ -835,6 +852,85 @@ export class Editor {
     return this.canvasContainer;
   }
 
+  duplicateSelectedElement(): void {
+    EditorClipboardController.duplicateSelected(this);
+  }
+
+  copySelectedElement(): void {
+    EditorClipboardController.copySelected(this);
+  }
+
+  pasteClipboardElement(): void {
+    EditorClipboardController.pasteClipboard(this);
+  }
+
+  openPreviewOverlayPublic(): void {
+    this.openPreviewOverlay();
+  }
+
+  removeApiEndpoint(endpointId: ID): void {
+    const api = ensureProjectApi(this);
+    const endpoints = (api.endpoints ?? []).filter((entry) => entry.id !== endpointId);
+    this.updateProjectApi({ endpoints });
+    if (this.state.inspectorContext?.type === "apiEndpoint" && this.state.inspectorContext.id === endpointId) {
+      this.setInspectorContext({ type: "page" });
+    }
+    ToastController.info(this.rootContainer.ownerDocument, "Endpoint silindi");
+  }
+
+  toggleEditorChromeDarkMode(): void {
+    this.editorChromeDark = !this.editorChromeDark;
+    this.rootContainer.classList.toggle("wm-editor-chrome-dark", this.editorChromeDark);
+  }
+
+  isEditorChromeDarkMode(): boolean {
+    return this.editorChromeDark;
+  }
+
+  toggleApiBindBadges(): void {
+    const next = !this.apiBindBadgesMount?.isEnabled();
+    this.apiBindBadgesMount?.setEnabled(next);
+    this.apiBindBadgesMount?.refresh();
+    ToastController.info(
+      this.rootContainer.ownerDocument,
+      next ? "API rozetleri açık" : "API rozetleri kapalı",
+    );
+  }
+
+  isApiBindBadgesEnabled(): boolean {
+    return this.apiBindBadgesMount?.isEnabled() ?? false;
+  }
+
+  async getEndpointPreviewSample(
+    endpointId: ID,
+  ): Promise<{ title?: string; image?: string } | null> {
+    const payload = await ComponentDataRuntimeController.fetchEndpointPayload(
+      this.project,
+      endpointId,
+    );
+    if (!payload.ok) return null;
+
+    const data = payload.data;
+    const first = Array.isArray(data) ? data[0] : data;
+    if (!first || typeof first !== "object") return null;
+
+    const record = first as Record<string, unknown>;
+    const title =
+      typeof record.title === "string"
+        ? record.title
+        : typeof record.name === "string"
+          ? record.name
+          : undefined;
+    const image =
+      typeof record.image === "string"
+        ? record.image
+        : typeof record.thumbnail === "string"
+          ? record.thumbnail
+          : undefined;
+
+    return { title, image };
+  }
+
   toggleCodeEditor(): void {
     if (!this.isCodeEditorEnabled()) return;
     this.codeEditorMount?.toggle();
@@ -1233,6 +1329,7 @@ export class Editor {
     if (wasSelected) {
       this.selectElement(null);
     }
+    ToastController.info(this.rootContainer.ownerDocument, messages.toast.deleted);
   }
 
   /**
@@ -1663,6 +1760,9 @@ export class Editor {
     this.applyRuntimeStylesToCanvas(pageId);
     this.syncCodeEditorFromModel();
     this.emit('page:rendered', { pageId, page });
+    this.canvasEmptyMount?.refresh();
+    this.domLayersMount?.refresh();
+    this.apiBindBadgesMount?.refresh();
     return lastElement;
   }
 
@@ -2414,6 +2514,7 @@ export class Editor {
         this.downloadProjectJson();
       }
       this.markSaved();
+      ToastController.success(this.rootContainer.ownerDocument, messages.toast.saved);
     } catch (error) {
       this.lastSaveError =
         error instanceof Error ? error.message : String(error);
@@ -2664,6 +2765,7 @@ export class Editor {
     const config = this.options.ui.topBar;
     config?.onExport?.(project);
     this.downloadProjectJson();
+    ToastController.success(this.rootContainer.ownerDocument, messages.toast.exportedJson);
   }
 
   exportStaticSiteToFile(
@@ -2676,6 +2778,14 @@ export class Editor {
         themeCss: this.exportThemeCss(),
         resolveContentApi,
       });
+      const pageCount = project.pages?.length ?? 0;
+      const assetCount = project.assets?.length ?? 0;
+      ToastController.success(
+        this.rootContainer.ownerDocument,
+        resolveContentApi
+          ? `${messages.toast.exportedZipLive} — ${pageCount} sayfa, ${assetCount} medya`
+          : `${messages.toast.exportedZip} — ${pageCount} sayfa, ${assetCount} medya`,
+      );
     });
   }
 
@@ -2817,8 +2927,10 @@ export class Editor {
 
     this.autoSaveTimer = window.setInterval(() => {
       if (this.state.isDirty) {
-        this.markSaved();
-        this.emit('project:autosaved', { project: this.project });
+        void this.saveProject().catch(() => {
+          const doc = this.rootContainer.ownerDocument;
+          ToastController.error(doc, messages.toast.saveFailed);
+        });
       }
     }, this.options.features.autoSaveInterval);
   }
@@ -4291,6 +4403,15 @@ export class Editor {
     this.componentsMount = undefined;
     this.apiMount?.destroy();
     this.apiMount = undefined;
+    this.domLayersMount?.destroy();
+    this.domLayersMount = undefined;
+    this.canvasEmptyMount?.destroy();
+    this.canvasEmptyMount = undefined;
+    this.apiBindBadgesMount?.destroy();
+    this.apiBindBadgesMount = undefined;
+    this.keyboardMount?.destroy();
+    this.keyboardMount = undefined;
+    ToastController.destroy();
     this.assetPickerClose?.();
     this.assetPickerClose = undefined;
     this.settingsOverlayClose?.();
@@ -4599,15 +4720,31 @@ export class Editor {
       return;
     }
 
+    if (panel.type === "dom-layers") {
+      switch (action as PanelToolbarBuiltinAction) {
+        case "refresh":
+          this.domLayersMount?.refresh();
+          break;
+      }
+      return;
+    }
+
     if (panel.type === "api") {
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
           this.handleApiToolbarAdd();
           break;
+        case "delete":
+          if (this.state.inspectorContext?.type === "apiEndpoint" && this.state.inspectorContext.id) {
+            this.removeApiEndpoint(this.state.inspectorContext.id);
+            this.apiMount?.update();
+          }
+          break;
         case "refresh":
           this.apiMount?.update();
           break;
       }
+      return;
     }
   }
 
@@ -5095,7 +5232,7 @@ export class Editor {
       this.getPaletteComponents(),
       BlockControllers.getBuiltinDefinitions(),
       config?.includeBuiltins !== false,
-      externalBlocks,
+      [...externalBlocks, ...STARTER_TEMPLATE_BLOCKS],
     );
   }
 
@@ -5499,6 +5636,17 @@ export class Editor {
     const barActions = doc.createElement("div");
     barActions.className = "wm-preview-bar-actions";
 
+    const pageSelect = doc.createElement("select");
+    pageSelect.className = "wm-preview-page-select";
+    pageSelect.setAttribute("aria-label", "Önizlenecek sayfa");
+    for (const entry of this.project.pages ?? []) {
+      const option = doc.createElement("option");
+      option.value = String(entry.id);
+      option.textContent = entry.title;
+      option.selected = entry.id === pageId;
+      pageSelect.appendChild(option);
+    }
+
     const newTabBtn = doc.createElement("button");
     newTabBtn.type = "button";
     newTabBtn.className = "wm-top-bar-btn";
@@ -5532,7 +5680,30 @@ export class Editor {
       if (event.target === overlay) close();
     });
 
-    barActions.append(newTabBtn, closeBtn);
+    const renderPreviewForPage = (targetPageId: ID) => {
+      const targetPage = this.getPageOrThrow(targetPageId);
+      bar.querySelector("span")!.innerHTML = `<strong>Önizleme:</strong> ${targetPage.title} · ${preset}`;
+      inner.replaceChildren();
+      JsonConverter.renderAll(this.buildCanvasContent(targetPage), inner);
+      const previewDoc = inner.ownerDocument;
+      const pageContent = this.buildCanvasContent(targetPage);
+      StylesheetRuntimeController.applyRuntimeStyles(previewDoc, this.project, {
+        pageId: targetPageId,
+        pageContent,
+        useCanvasViewportQueries: true,
+      });
+      ScriptRuntimeController.applyRuntimeScripts(previewDoc, this.project, {
+        pageId: targetPageId,
+        pageContent,
+      });
+      void this.applyLivePreviewDataBindings(previewDoc, targetPageId);
+    };
+
+    pageSelect.addEventListener("change", () => {
+      renderPreviewForPage(pageSelect.value as ID);
+    });
+
+    barActions.append(pageSelect, newTabBtn, closeBtn);
     bar.appendChild(barActions);
     frame.appendChild(inner);
     overlay.append(bar, frame);
@@ -5686,6 +5857,24 @@ export class Editor {
     this.apiMount = ApiEndpointsController.mount({ container, editor: this });
   }
 
+  private mountDomLayersPanel(): void {
+    const panel = this.panelLayout.panels.find((entry) => entry.type === "dom-layers");
+    if (!panel) return;
+    const container = this.getPanelContainer(panel.id);
+    if (!container) return;
+    this.domLayersMount = DomLayersListController.mount(container, this);
+  }
+
+  private mountCanvasEmptyState(): void {
+    if (!this.canvasPanelHost) return;
+    this.canvasEmptyMount = CanvasEmptyStateController.mount(this.canvasPanelHost, this);
+    this.apiBindBadgesMount = CanvasApiBindBadgesController.mount(this.canvasPanelHost, this);
+  }
+
+  private mountEditorKeyboard(): void {
+    this.keyboardMount = EditorKeyboardController.mount(this.rootContainer, this);
+  }
+
   private bindPanelSyncEvents(): void {
     this.on("asset:created", () => this.assetsMount?.update());
     this.on("asset:updated", () => this.assetsMount?.update());
@@ -5737,6 +5926,14 @@ export class Editor {
     });
 
     this.on("inspector:context", () => this.inspectorMount?.refresh());
+
+    this.on("page:rendered", () => {
+      this.canvasEmptyMount?.refresh();
+      this.domLayersMount?.refresh();
+    });
+    this.on("element:selected", () => {
+      this.domLayersMount?.refresh();
+    });
   }
 
   private triggerAssetUpload(): void {

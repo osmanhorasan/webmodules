@@ -51,12 +51,20 @@ const PANEL_DEFS: Record<
       ],
     },
   },
+  domLayers: {
+    id: "dom-layers",
+    type: "dom-layers",
+    title: "Katmanlar",
+    zone: "left",
+    order: 4,
+    toolbar: { actions: ["refresh"] },
+  },
   layers: {
     id: "layers",
     type: "layers",
     title: "Sayfalar",
     zone: "left",
-    order: 4,
+    order: 5,
     toolbar: {
       actions: [
         "add",
@@ -71,15 +79,15 @@ const PANEL_DEFS: Record<
       ],
     },
   },
-  routes: { id: "routes", type: "routes", title: "Rotalar", zone: "left", order: 5 },
+  routes: { id: "routes", type: "routes", title: "Rotalar", zone: "left", order: 6 },
   navigations: {
     id: "navigations",
     type: "navigations",
     title: "Navigasyon",
     zone: "left",
-    order: 6,
+    order: 7,
   },
-  theme: { id: "theme", type: "theme", title: "Tema", zone: "left", order: 7 },
+  theme: { id: "theme", type: "theme", title: "Tema", zone: "left", order: 8 },
   canvas: { id: "canvas", type: "canvas", title: "Canvas", zone: "center", order: 0 },
   properties: {
     id: "properties",
@@ -88,7 +96,7 @@ const PANEL_DEFS: Record<
     zone: "right",
     order: 0,
   },
-  api: { id: "api", type: "api", title: "API", zone: "right", order: 1 },
+  api: { id: "api", type: "api", title: "API", zone: "right", order: 1, toolbar: { actions: ["add", "delete", "refresh"] } },
 };
 
 function panelEnabled(ui: ResolvedEditorUi, key: keyof typeof PANEL_DEFS): boolean {
@@ -101,6 +109,8 @@ function panelEnabled(ui: ResolvedEditorUi, key: keyof typeof PANEL_DEFS): boole
       return ui.layouts !== null;
     case "components":
       return ui.components !== null;
+    case "domLayers":
+      return ui.pages !== null;
     case "layers":
       return ui.pages !== null;
     case "routes":
@@ -130,6 +140,7 @@ function resolvePanelId(
     assets: ui.assets,
     layouts: ui.layouts,
     components: ui.components,
+    domLayers: ui.pages,
     layers: ui.pages,
     routes: ui.routes,
     navigations: ui.navigations,
@@ -146,6 +157,7 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
     "assets",
     "layouts",
     "components",
+    "domLayers",
     "layers",
     "routes",
     "navigations",
@@ -196,7 +208,7 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
 
 /** Sol rail grupları: Tasarım | Yapı */
 export function getLeftRailGroups(panelIds: readonly ID[]): readonly (readonly ID[])[] {
-  const design = new Set(["palette", "assets", "layouts", "components", "theme"]);
+  const design = new Set(["palette", "assets", "layouts", "components", "dom-layers", "theme"]);
   const structure = new Set(["layers", "routes", "navigations"]);
 
   const groupA = panelIds.filter((id) => design.has(id));

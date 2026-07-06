@@ -52,6 +52,7 @@ export * from "./controllers/render/index";
 export * from "./modules/editor/persistence.types";
 export * from "./modules/editor/runtime-preferences.types";
 export * from "./controllers/editor/index";
+export { buildDemoPageContent } from "./controllers/demo/demo-page-content.helpers";
 export {
   ensureWebmodulesStyles,
   ensureDefaultStyles,

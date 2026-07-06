@@ -5,7 +5,7 @@
 import type { ID } from "../../modules/common/index";
 import type { APIEndpoint, ProjectAPI } from "../../modules/api/index";
 import type Editor from "../editor/editor.controllers";
-import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
+import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
 import { resolveProjectApiBaseUrl } from "../api/resolve-project-api.helpers";
 import { PanelListBase } from "./panel-list.base";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
@@ -81,10 +81,12 @@ export namespace ApiEndpointsController {
     testBtn.textContent = "Seçili endpoint'i test et";
     testBtn.setAttribute("data-api-test", "true");
 
-    const statusEl = doc.createElement("p");
+    const statusEl = doc.createElement("pre");
     statusEl.className = "wm-api-endpoints-status";
     statusEl.hidden = true;
     statusEl.setAttribute("data-api-status", "true");
+    statusEl.setAttribute("role", "status");
+    statusEl.setAttribute("aria-live", "polite");
 
     actions.appendChild(testBtn);
     toolbar.append(hint, configForm, actions, statusEl);
@@ -163,17 +165,20 @@ export namespace ApiEndpointsController {
       statusEl.textContent = "İstek gönderiliyor…";
       statusEl.classList.remove("is-error");
 
-      void ContentApiRuntimeController.fetchEndpointData(
+      const started = performance.now();
+      void ComponentDataRuntimeController.fetchEndpointPayload(
         options.editor.getProject(),
         activeId,
       ).then((result) => {
+        const elapsed = Math.round(performance.now() - started);
         statusEl.hidden = false;
         if (result.ok) {
           statusEl.classList.remove("is-error");
-          statusEl.textContent = `Başarılı: ${result.value.slice(0, 240)}`;
+          const preview = JSON.stringify(result.data, null, 2);
+          statusEl.textContent = `200 OK · ${elapsed}ms\n${preview.slice(0, 1200)}${preview.length > 1200 ? "…" : ""}`;
         } else {
           statusEl.classList.add("is-error");
-          statusEl.textContent = result.error;
+          statusEl.textContent = `${result.error} · ${elapsed}ms`;
         }
       });
     });

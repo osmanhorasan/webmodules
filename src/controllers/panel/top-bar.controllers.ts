@@ -198,7 +198,7 @@ export namespace TopBarController {
       actions.append(undoBtn, redoBtn);
     }
 
-    const projectActions: HTMLButtonElement[] = [];
+    const projectActions: HTMLElement[] = [];
     if (options.config.showSave) {
       projectActions.push(
         createIconButton(doc, "Kaydet (Ctrl+S)", ICON_SAVE, () => {
@@ -207,25 +207,42 @@ export namespace TopBarController {
       );
     }
     if (options.config.showExport) {
-      projectActions.push(
-        createIconButton(doc, "Dışa aktar (Ctrl+Shift+S)", ICON_DOWNLOAD, () => {
-          options.onExport?.();
-        }),
-      );
-    }
-    if (options.config.showSiteExport !== false && options.onExportStaticSite) {
-      projectActions.push(
-        createIconButton(doc, "Site ZIP dışa aktar", ICON_DOWNLOAD, () => {
-          options.onExportStaticSite?.();
-        }),
-      );
-    }
-    if (options.config.showSiteExport !== false && options.onExportStaticSiteWithApi) {
-      projectActions.push(
-        createIconButton(doc, "Site ZIP (canlı veri)", ICON_DOWNLOAD, () => {
-          options.onExportStaticSiteWithApi?.();
-        }),
-      );
+      const exportMenuBtn = createIconButton(doc, "Dışa aktar", ICON_DOWNLOAD, () => {
+        exportMenu.hidden = !exportMenu.hidden;
+      });
+      const exportMenu = doc.createElement("div");
+      exportMenu.className = "wm-top-bar-export-menu";
+      exportMenu.hidden = true;
+
+      const addExportItem = (label: string, onClick: () => void) => {
+        const item = doc.createElement("button");
+        item.type = "button";
+        item.className = "wm-top-bar-export-item";
+        item.textContent = label;
+        item.addEventListener("click", () => {
+          exportMenu.hidden = true;
+          onClick();
+        });
+        exportMenu.appendChild(item);
+      };
+
+      addExportItem("JSON proje", () => options.onExport?.());
+      if (options.onExportStaticSite) {
+        addExportItem("Site ZIP", () => options.onExportStaticSite?.());
+      }
+      if (options.onExportStaticSiteWithApi) {
+        addExportItem("Site ZIP (canlı veri)", () => options.onExportStaticSiteWithApi?.());
+      }
+
+      const exportWrap = doc.createElement("div");
+      exportWrap.className = "wm-top-bar-export-wrap";
+      exportWrap.append(exportMenuBtn, exportMenu);
+      doc.addEventListener("click", (event) => {
+        if (!(event.target instanceof Node) || !exportWrap.contains(event.target)) {
+          exportMenu.hidden = true;
+        }
+      });
+      projectActions.push(exportWrap);
     }
     if (options.config.showImport) {
       importInput = doc.createElement("input");
@@ -281,6 +298,11 @@ export namespace TopBarController {
         }),
       );
     }
+    viewActions.push(
+      createIconButton(doc, "Editör karanlık mod", ICON_DESKTOP, () => {
+        options.editor.toggleEditorChromeDarkMode();
+      }),
+    );
     if (viewActions.length > 0) {
       if (actions.childElementCount > 0) appendDivider(doc, actions);
       for (const btn of viewActions) actions.appendChild(btn);

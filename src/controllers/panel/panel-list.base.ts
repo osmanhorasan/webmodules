@@ -87,8 +87,12 @@ export namespace PanelListBase {
         btn.type = "button";
         btn.className = PANEL_LIST_ITEM_CLASS;
         btn.dataset.itemId = item.id;
+        btn.setAttribute("aria-label", item.subtitle ? `${item.title} — ${item.subtitle}` : item.title);
         if (item.id === activeId) {
           btn.classList.add(PANEL_LIST_ITEM_ACTIVE_CLASS);
+          btn.setAttribute("aria-current", "true");
+        } else {
+          btn.removeAttribute("aria-current");
         }
 
         const title = doc.createElement("span");

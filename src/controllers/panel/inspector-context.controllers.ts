@@ -52,6 +52,7 @@ const NAV_ITEM_FIELDS: readonly PropertyField[] = [
 
 const API_ENDPOINT_FIELDS: readonly PropertyField[] = [
   { path: "name", label: "Ad", type: "string", section: "API" },
+  { path: "description", label: "Açıklama", type: "string", section: "API" },
   {
     path: "method",
     label: "Method",
@@ -66,6 +67,10 @@ const API_ENDPOINT_FIELDS: readonly PropertyField[] = [
     ],
   },
   { path: "path", label: "Path", type: "string", section: "API", placeholder: "/products" },
+  { path: "headers", label: "Headers (JSON)", type: "textarea", section: "API" },
+  { path: "params", label: "Query params (JSON)", type: "textarea", section: "API" },
+  { path: "body", label: "Body (JSON)", type: "textarea", section: "API" },
+  { path: "timeout", label: "Timeout (ms)", type: "number", section: "API" },
 ];
 
 const COMPONENT_BASE_FIELDS: readonly PropertyField[] = [
@@ -216,8 +221,35 @@ export namespace InspectorContextController {
       const endpoint = editor.getProject().api?.endpoints?.find((e) => e.id === context.id);
       if (!endpoint) return null;
       fields = API_ENDPOINT_FIELDS;
-      values = { ...endpoint };
+      values = {
+        ...endpoint,
+        headers: endpoint.headers ? JSON.stringify(endpoint.headers, null, 2) : "",
+        params: endpoint.params ? JSON.stringify(endpoint.params, null, 2) : "",
+        body: endpoint.body ? JSON.stringify(endpoint.body, null, 2) : "",
+      };
       onChange = (path, value) => {
+        if (path === "headers" || path === "params" || path === "body") {
+          const raw = String(value ?? "").trim();
+          if (!raw) {
+            editor.updateApiEndpoint(context.id!, { [path]: undefined });
+            return;
+          }
+          try {
+            editor.updateApiEndpoint(context.id!, {
+              [path]: JSON.parse(raw) as Record<string, unknown>,
+            });
+          } catch {
+            /* geçersiz JSON — kaydetme */
+          }
+          return;
+        }
+        if (path === "timeout") {
+          const num = Number(value);
+          editor.updateApiEndpoint(context.id!, {
+            timeout: Number.isFinite(num) ? num : undefined,
+          });
+          return;
+        }
         editor.updateApiEndpoint(context.id!, { [path]: value } as Partial<typeof endpoint>);
       };
     } else if (context.type === "layout" && context.id) {
