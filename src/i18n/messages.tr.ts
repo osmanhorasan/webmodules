@@ -18,6 +18,14 @@ export const messages = {
     exportedJson: "JSON dışa aktarıldı",
     exportedZip: "Site ZIP indirildi",
     exportedZipLive: "Site ZIP (canlı veri) indirildi",
+    exportedZipLiveSummary: (
+      pageCount: number,
+      assetCount: number,
+      endpointCount: number,
+    ) =>
+      `Site ZIP (canlı veri) — ${pageCount} sayfa, ${assetCount} medya, ${endpointCount} API endpoint`,
+    exportedZipSummary: (pageCount: number, assetCount: number) =>
+      `Site ZIP — ${pageCount} sayfa, ${assetCount} medya`,
     imported: "Proje içe aktarıldı",
     deleted: "Öğe silindi",
     copied: "Panoya kopyalandı",

@@ -140,7 +140,6 @@ function resolvePanelId(
     assets: ui.assets,
     layouts: ui.layouts,
     components: ui.components,
-    domLayers: ui.pages,
     layers: ui.pages,
     routes: ui.routes,
     navigations: ui.navigations,
@@ -167,11 +166,15 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
   const panels: EditorPanel[] = [];
   const leftPanels: ID[] = [];
   const rightPanels: ID[] = [];
+  const seenLeftPanelIds = new Set<ID>();
   for (const key of leftOrder) {
     if (!panelEnabled(ui, key)) continue;
     const def = PANEL_DEFS[key]!;
-    panels.push({ ...def, id: resolvePanelId(ui, key, def.id) });
-    leftPanels.push(resolvePanelId(ui, key, def.id));
+    const panelId = resolvePanelId(ui, key, def.id);
+    if (seenLeftPanelIds.has(panelId)) continue;
+    seenLeftPanelIds.add(panelId);
+    panels.push({ ...def, id: panelId });
+    leftPanels.push(panelId);
   }
 
   if (panelEnabled(ui, "canvas")) {

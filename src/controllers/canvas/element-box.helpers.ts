@@ -3,6 +3,17 @@
  * @module canvas/element-box
  */
 import type { HTMLElementTypes } from "../../modules/html/index";
+import {
+  parseInlineStyle,
+  stringifyInlineStyle,
+} from "../html/inline-style.helpers";
+import type { StyleEditPreset } from "../html/responsive-style.helpers";
+import {
+  readStyleLayer,
+  writeStyleLayer,
+} from "../html/responsive-style.helpers";
+
+export { parseInlineStyle, stringifyInlineStyle };
 
 const MIN_BOX_SIZE = 24;
 
@@ -154,28 +165,6 @@ function clampCornerBox(
         bottom: start.bottom,
       };
   }
-}
-
-export function parseInlineStyle(style: string | undefined): Record<string, string> {
-  const result: Record<string, string> = {};
-  if (!style) return result;
-
-  for (const chunk of style.split(";")) {
-    const colon = chunk.indexOf(":");
-    if (colon === -1) continue;
-    const key = chunk.slice(0, colon).trim().toLowerCase();
-    const value = chunk.slice(colon + 1).trim();
-    if (key) result[key] = value;
-  }
-
-  return result;
-}
-
-export function stringifyInlineStyle(styles: Record<string, string>): string {
-  return Object.entries(styles)
-    .filter(([, value]) => value !== "")
-    .map(([key, value]) => `${key}: ${value}`)
-    .join("; ");
 }
 
 function parsePx(value: string | undefined, fallback = 0): number {
@@ -330,11 +319,9 @@ export function resolveStartAspectRatio(rect: DOMRect): number {
 export function buildSizeStylePatch(
   element: HTMLElementTypes,
   box: ElementBox,
+  editPreset: StyleEditPreset = "base",
 ): Partial<HTMLElementTypes> {
-  const attrs = element.attributes as Record<string, unknown> | undefined;
-  const parsed = parseInlineStyle(
-    typeof attrs?.style === "string" ? attrs.style : undefined,
-  );
+  const parsed = parseInlineStyle(readStyleLayer(element, editPreset));
 
   parsed["box-sizing"] = "border-box";
   parsed.width = `${Math.round(box.width)}px`;
@@ -346,8 +333,9 @@ export function buildSizeStylePatch(
     parsed.display = "block";
   }
 
+  const working = writeStyleLayer(element, editPreset, stringifyInlineStyle(parsed));
   const patch: Record<string, unknown> = {
-    style: stringifyInlineStyle(parsed),
+    ...(working.attributes as Record<string, unknown>),
   };
 
   const tag = String(element.tag).toLowerCase();

@@ -72,6 +72,47 @@ export function createProductListTemplateBlock(productsEndpointId?: ID): BlockDe
   };
 }
 
+/** Blog listesi API şablonu — FakeStore /products ile uyumlu alanlar */
+export function createBlogListTemplateBlock(productsEndpointId?: ID): BlockDefinition {
+  const card = HTMLElementControllers.create("article", {
+    attributes: {
+      class: "wm-row",
+      style:
+        "display:flex;flex-direction:column;gap:0.5rem;padding:1rem;border:1px solid var(--wm-color-border, #e2e8f0);border-radius:8px",
+    } as Record<string, unknown>,
+    children: [
+      apiField("h3", "title", "content", { style: "margin:0;font-size:1.125rem" }),
+      apiField("p", "description", "content", {
+        style: "margin:0;color:var(--wm-color-text-muted, #64748b);font-size:0.875rem",
+      }),
+      apiField("span", "category", "content", {
+        style: "font-size:0.75rem;color:var(--wm-color-primary, #4f46e5)",
+      }),
+    ] as unknown as readonly HTMLElement[],
+  });
+
+  const containerAttrs: Record<string, unknown> = {
+    class: "wm-row wm-editor-block",
+    style: "width:100%;display:flex;flex-direction:column;gap:1rem",
+  };
+  if (productsEndpointId) {
+    containerAttrs[CONTENT_API_ENDPOINT_ATTR] = String(productsEndpointId);
+  }
+
+  return {
+    id: "template-blog-list",
+    sourceType: "html",
+    label: "Blog listesi (API)",
+    category: "custom",
+    paletteOrder: 2,
+    description: "Başlık, özet ve kategori alanları — FakeStore /products uyumlu",
+    htmlTemplate: HTMLElementControllers.create("div", {
+      attributes: containerAttrs,
+      children: [card] as unknown as readonly HTMLElement[],
+    }),
+  };
+}
+
 export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [
   createProductListTemplateBlock(),
   {
@@ -104,4 +145,5 @@ export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [
       ] as unknown as readonly HTMLElement[],
     }),
   },
+  createBlogListTemplateBlock(),
 ];

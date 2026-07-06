@@ -7,6 +7,9 @@ import type { ID } from "../../modules/common/index";
 import type { Asset } from "../../modules/asset/index";
 import type { Page } from "../../modules/page/index";
 import type { ProjectSchema } from "../../modules/project/index";
+import type { HTMLElementTypes } from "../../modules/html/index";
+import { CONTENT_API_ENDPOINT_ATTR } from "../api/content-api-runtime.controllers";
+import { COMPONENT_API_ENDPOINT_ATTR } from "../component/component-bind.helpers";
 import { buildCanvasContentForPage } from "../layout/layout-compose.helpers";
 import { RenderControllers } from "../render/render.controllers";
 import { StylesheetRuntimeController } from "../stylesheet/stylesheet-runtime.controllers";
@@ -19,6 +22,7 @@ import {
   rewriteUrlsInText,
   type AssetExportManifestEntry,
 } from "./asset-export.helpers";
+import { buildResponsiveExportCss } from "./responsive-export.helpers";
 
 export interface StaticSiteExportOptions {
   readonly publishedOnly?: boolean;
@@ -42,6 +46,7 @@ function buildPageHtml(
   page: Page,
   themeCss: string,
   urlMap: Map<string, string>,
+  responsiveCss: string,
 ): string | null {
   const canvasContent = buildCanvasContentForPage(page, project);
   const parts: string[] = [];
@@ -60,7 +65,7 @@ function buildPageHtml(
     pageContent: canvasContent,
   });
   const combinedCss = rewriteUrlsInText(
-    [themeCss, runtimeCss].filter(Boolean).join("\n\n"),
+    [themeCss, runtimeCss, responsiveCss].filter(Boolean).join("\n\n"),
     urlMap,
   );
   const bodyHtml = rewriteUrlsInText(parts.join("\n"), urlMap);
@@ -93,6 +98,7 @@ export function exportStaticSiteZip(
   const assetBundle = prepareAssetExport(usedAssets);
   const files: Record<string, Uint8Array> = { ...assetBundle.zipEntries };
   const themeCss = options.themeCss ?? "";
+  const responsiveCss = buildResponsiveExportCss(project);
   const manifest: AssetExportManifestEntry[] = [...assetBundle.manifest];
 
   for (const page of pages) {
@@ -102,7 +108,7 @@ export function exportStaticSiteZip(
       assetBundle.fileByAssetId,
       assetRelativePrefix(htmlPath),
     );
-    const html = buildPageHtml(project, page, themeCss, urlMap);
+    const html = buildPageHtml(project, page, themeCss, urlMap, responsiveCss);
     if (!html) continue;
     files[htmlPath] = strToU8(html);
   }
@@ -115,7 +121,7 @@ export function exportStaticSiteZip(
       assetBundle.fileByAssetId,
       assetRelativePrefix(htmlPath),
     );
-    const html = buildPageHtml(project, fallback, themeCss, urlMap);
+    const html = buildPageHtml(project, fallback, themeCss, urlMap, responsiveCss);
     if (html) {
       files[htmlPath] = strToU8(html);
     }
@@ -129,6 +135,7 @@ export function exportStaticSiteZip(
         pageIds: pages.map((page) => page.id),
         assets: manifest,
         contentApiResolved: options.resolveContentApi === true,
+        responsiveRuleCount: responsiveCss ? responsiveCss.split("@media").length - 1 : 0,
       },
       null,
       2,
@@ -165,4 +172,47 @@ export function listExportablePageIds(
 
 export function listExportableAssets(project: ProjectSchema): readonly Asset[] {
   return collectUsedAssets(project);
+}
+
+function collectEndpointIdsFromNodes(
+  nodes: readonly HTMLElementTypes[] | undefined,
+  endpointIds: Set<string>,
+): void {
+  if (!nodes?.length) return;
+
+  for (const node of nodes) {
+    const attrs = (node.attributes ?? {}) as Record<string, unknown>;
+
+    const pageEndpoint = attrs[CONTENT_API_ENDPOINT_ATTR];
+    if (typeof pageEndpoint === "string" && pageEndpoint.trim()) {
+      endpointIds.add(pageEndpoint.trim());
+    }
+
+    const componentEndpoint = attrs[COMPONENT_API_ENDPOINT_ATTR];
+    if (typeof componentEndpoint === "string" && componentEndpoint.trim()) {
+      endpointIds.add(componentEndpoint.trim());
+    }
+
+    if (node.children?.length) {
+      collectEndpointIdsFromNodes(node.children, endpointIds);
+    }
+  }
+}
+
+/** Export edilen projede kullanılan benzersiz API endpoint id sayısı */
+export function countEmbeddedApiEndpoints(project: ProjectSchema): number {
+  const endpointIds = new Set<string>();
+
+  for (const page of project.pages ?? []) {
+    collectEndpointIdsFromNodes(buildCanvasContentForPage(page, project), endpointIds);
+  }
+
+  for (const component of project.components ?? []) {
+    if (component.dataSource?.endpointId) {
+      endpointIds.add(String(component.dataSource.endpointId));
+    }
+    collectEndpointIdsFromNodes([component.element], endpointIds);
+  }
+
+  return endpointIds.size;
 }

@@ -276,7 +276,7 @@ import {
   testPersistenceConnection,
   validateDatabaseConfig,
 } from "./project-persistence.helpers";
-import { downloadStaticSiteZip } from "./static-site-export.helpers";
+import { downloadStaticSiteZip, countEmbeddedApiEndpoints } from "./static-site-export.helpers";
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
 import { inferApiFieldPaths } from "../api/api-schema.helpers";
@@ -310,7 +310,13 @@ import {
 import { PanelZoneRail, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.controllers";
 import { CanvasEmptyStateController } from "../canvas/canvas-empty-state.controllers";
 import { CanvasApiBindBadgesController } from "../canvas/canvas-api-bind-badges.controllers";
+import type { StyleEditPreset } from "../html/responsive-style.helpers";
+import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
 import { DomLayersListController } from "../panel/dom-layers-list.controllers";
+import {
+  PreviewOverlayController,
+  type PreviewOverlayHost,
+} from "../panel/preview-overlay.controllers";
 import { EditorKeyboardController } from "./editor-keyboard.controllers";
 import { EditorClipboardController } from "./editor-clipboard.helpers";
 import { ToastController } from "../ui/toast.controllers";
@@ -408,6 +414,7 @@ export class Editor {
   private assetPickerClose?: () => void;
   private settingsOverlayClose?: () => void;
   private previewOverlayClose?: () => void;
+  private styleEditPreset: StyleEditPreset = "base";
   private topBarKeyDownHandler?: (event: KeyboardEvent) => void;
   private lastSaveError?: string;
   private uiPreferences: EditorUiPreferences;
@@ -829,6 +836,14 @@ export class Editor {
     return this.canvasViewportMount?.getPreset() ?? this.state.viewport ?? "desktop";
   }
 
+  getStyleEditPreset(): StyleEditPreset {
+    return this.styleEditPreset;
+  }
+
+  setStyleEditPreset(preset: StyleEditPreset): void {
+    this.styleEditPreset = preset;
+  }
+
   openAssetPicker(options: AssetPickerOptions): void {
     this.assetPickerClose?.();
     const handle = openAssetPickerOverlay(this, this.rootContainer, options);
@@ -866,6 +881,18 @@ export class Editor {
 
   openPreviewOverlayPublic(): void {
     this.openPreviewOverlay();
+  }
+
+  getPageCanvasContent(pageId: ID): readonly HTMLElementTypes[] {
+    return this.buildCanvasContent(this.getPageOrThrow(pageId));
+  }
+
+  applyPreviewBindings(doc: Document, pageId: ID): Promise<void> {
+    return this.applyLivePreviewDataBindings(doc, pageId);
+  }
+
+  openPreviewInNewTabPublic(): void {
+    this.openPreviewInNewTab();
   }
 
   removeApiEndpoint(endpointId: ID): void {
@@ -1758,6 +1785,11 @@ export class Editor {
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
     this.applyRuntimeStylesToCanvas(pageId);
+    applyEffectiveStylesToContainer(
+      renderTarget,
+      canvasContent,
+      this.getCanvasViewport(),
+    );
     this.syncCodeEditorFromModel();
     this.emit('page:rendered', { pageId, page });
     this.canvasEmptyMount?.refresh();
@@ -2780,11 +2812,18 @@ export class Editor {
       });
       const pageCount = project.pages?.length ?? 0;
       const assetCount = project.assets?.length ?? 0;
+      const endpointCount = resolveContentApi
+        ? countEmbeddedApiEndpoints(project)
+        : 0;
       ToastController.success(
         this.rootContainer.ownerDocument,
         resolveContentApi
-          ? `${messages.toast.exportedZipLive} — ${pageCount} sayfa, ${assetCount} medya`
-          : `${messages.toast.exportedZip} — ${pageCount} sayfa, ${assetCount} medya`,
+          ? messages.toast.exportedZipLiveSummary(
+              pageCount,
+              assetCount,
+              endpointCount,
+            )
+          : messages.toast.exportedZipSummary(pageCount, assetCount),
       );
     });
   }
@@ -3027,6 +3066,11 @@ export class Editor {
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
     this.applyRuntimeStylesToCanvas(undefined, componentId);
+    applyEffectiveStylesToContainer(
+      this.canvasContainer,
+      [component.element],
+      this.getCanvasViewport(),
+    );
     this.syncCodeEditorFromModel();
     this.emit("component:canvas-rendered", { componentId, component });
   }
@@ -5621,109 +5665,20 @@ export class Editor {
     const pageId = this.state.currentPage;
     if (!pageId) return;
 
-    const doc = this.rootContainer.ownerDocument;
-    const page = this.getPageOrThrow(pageId);
-    const preset = this.getCanvasViewport();
-    const width = preset === "full" ? "100%" : `${this.canvasViewportMount?.frame.offsetWidth ?? 1280}px`;
-
-    const overlay = doc.createElement("div");
-    overlay.className = "wm-preview-overlay wm-theme-scope";
-
-    const bar = doc.createElement("div");
-    bar.className = "wm-preview-bar";
-    bar.innerHTML = `<span><strong>Önizleme:</strong> ${page.title} · ${preset}</span>`;
-
-    const barActions = doc.createElement("div");
-    barActions.className = "wm-preview-bar-actions";
-
-    const pageSelect = doc.createElement("select");
-    pageSelect.className = "wm-preview-page-select";
-    pageSelect.setAttribute("aria-label", "Önizlenecek sayfa");
-    for (const entry of this.project.pages ?? []) {
-      const option = doc.createElement("option");
-      option.value = String(entry.id);
-      option.textContent = entry.title;
-      option.selected = entry.id === pageId;
-      pageSelect.appendChild(option);
-    }
-
-    const newTabBtn = doc.createElement("button");
-    newTabBtn.type = "button";
-    newTabBtn.className = "wm-top-bar-btn";
-    newTabBtn.textContent = "Yeni sekmede aç";
-    newTabBtn.addEventListener("click", () => this.openPreviewInNewTab());
-
-    const closeBtn = doc.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "wm-top-bar-btn";
-    closeBtn.textContent = "Kapat";
-
-    const frame = doc.createElement("div");
-    frame.className = "wm-preview-frame";
-
-    const inner = doc.createElement("div");
-    inner.className = "wm-preview-inner";
-    inner.style.width = width;
-
-    const close = () => {
-      overlay.remove();
-      doc.removeEventListener("keydown", onKeyDown);
-      this.previewOverlayClose = undefined;
+    const host: PreviewOverlayHost = {
+      getProject: () => this.project,
+      getCanvasViewport: () => this.getCanvasViewport(),
+      getPageCanvasContent: (id) => this.getPageCanvasContent(id),
+      applyPreviewBindings: (doc, id) => this.applyPreviewBindings(doc, id),
+      openPreviewInNewTab: () => this.openPreviewInNewTabPublic(),
     };
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-
-    closeBtn.addEventListener("click", close);
-    overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) close();
-    });
-
-    const renderPreviewForPage = (targetPageId: ID) => {
-      const targetPage = this.getPageOrThrow(targetPageId);
-      bar.querySelector("span")!.innerHTML = `<strong>Önizleme:</strong> ${targetPage.title} · ${preset}`;
-      inner.replaceChildren();
-      JsonConverter.renderAll(this.buildCanvasContent(targetPage), inner);
-      const previewDoc = inner.ownerDocument;
-      const pageContent = this.buildCanvasContent(targetPage);
-      StylesheetRuntimeController.applyRuntimeStyles(previewDoc, this.project, {
-        pageId: targetPageId,
-        pageContent,
-        useCanvasViewportQueries: true,
-      });
-      ScriptRuntimeController.applyRuntimeScripts(previewDoc, this.project, {
-        pageId: targetPageId,
-        pageContent,
-      });
-      void this.applyLivePreviewDataBindings(previewDoc, targetPageId);
-    };
-
-    pageSelect.addEventListener("change", () => {
-      renderPreviewForPage(pageSelect.value as ID);
-    });
-
-    barActions.append(pageSelect, newTabBtn, closeBtn);
-    bar.appendChild(barActions);
-    frame.appendChild(inner);
-    overlay.append(bar, frame);
-    this.rootContainer.appendChild(overlay);
-    doc.addEventListener("keydown", onKeyDown);
-    this.previewOverlayClose = close;
-
-    JsonConverter.renderAll(this.buildCanvasContent(page), inner);
-    const previewDoc = inner.ownerDocument;
-    const pageContent = this.buildCanvasContent(page);
-    StylesheetRuntimeController.applyRuntimeStyles(previewDoc, this.project, {
+    const handle = PreviewOverlayController.open(
+      this.rootContainer,
+      host,
       pageId,
-      pageContent,
-      useCanvasViewportQueries: true,
-    });
-    ScriptRuntimeController.applyRuntimeScripts(previewDoc, this.project, {
-      pageId,
-      pageContent,
-    });
-    void this.applyLivePreviewDataBindings(previewDoc, pageId);
+    );
+    this.previewOverlayClose = handle.close;
   }
 
   private mountAssets(): void {

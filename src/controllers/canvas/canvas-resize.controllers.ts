@@ -201,7 +201,7 @@ export namespace CanvasResizeController {
       if (!model) return;
 
       const boxState = readElementBox(targetElement);
-      const patch = buildSizeStylePatch(model, boxState);
+      const patch = buildSizeStylePatch(model, boxState, options.editor.getStyleEditPreset());
       options.editor.updateElement(targetElementId, patch);
     };
 

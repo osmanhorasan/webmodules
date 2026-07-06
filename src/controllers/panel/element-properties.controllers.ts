@@ -30,7 +30,7 @@ import {
   PropertyFormController,
   type PropertyFormMountResult,
 } from "../ui/property-form/property-form.controllers";
-import { ElementStyleController } from "../html/element-style.controllers";
+import { ElementStylePanelController } from "./element-style-panel.controllers";
 import { ToastController } from "../ui/toast.controllers";
 
 export const ELEMENT_PROPERTIES_ROOT_CLASS = "wm-element-properties-root" as const;
@@ -363,6 +363,43 @@ export namespace ElementPropertiesController {
     idRow.append(idEl, copyIdBtn);
     header.append(headerTop, idRow);
 
+    const tabBar = doc.createElement("div");
+    tabBar.className = "wm-element-properties-tabs";
+    tabBar.setAttribute("role", "tablist");
+
+    const propsTabBtn = doc.createElement("button");
+    propsTabBtn.type = "button";
+    propsTabBtn.className = "wm-element-properties-tab is-active";
+    propsTabBtn.textContent = "Özellikler";
+    propsTabBtn.setAttribute("role", "tab");
+    propsTabBtn.setAttribute("aria-selected", "true");
+
+    const styleTabBtn = doc.createElement("button");
+    styleTabBtn.type = "button";
+    styleTabBtn.className = "wm-element-properties-tab";
+    styleTabBtn.textContent = "Stiller";
+    styleTabBtn.setAttribute("role", "tab");
+    styleTabBtn.setAttribute("aria-selected", "false");
+
+    tabBar.append(propsTabBtn, styleTabBtn);
+    header.appendChild(tabBar);
+
+    let activeTab: "properties" | "style" = "properties";
+
+    const setActiveTab = (tab: "properties" | "style") => {
+      activeTab = tab;
+      propsTabBtn.classList.toggle("is-active", tab === "properties");
+      styleTabBtn.classList.toggle("is-active", tab === "style");
+      propsTabBtn.setAttribute("aria-selected", String(tab === "properties"));
+      styleTabBtn.setAttribute("aria-selected", String(tab === "style"));
+      propsSlot.hidden = tab !== "properties";
+      styleSlot.hidden = tab !== "style";
+      if (tab === "style") stylePanelMount?.refresh();
+    };
+
+    propsTabBtn.addEventListener("click", () => setActiveTab("properties"));
+    styleTabBtn.addEventListener("click", () => setActiveTab("style"));
+
     const schemaBar = doc.createElement("div");
     schemaBar.className = "wm-element-properties-schema-bar";
     schemaBar.hidden = true;
@@ -376,6 +413,17 @@ export namespace ElementPropertiesController {
     const body = doc.createElement("div");
     body.className = "wm-element-properties-body";
 
+    const propsSlot = doc.createElement("div");
+    propsSlot.className = "wm-element-properties-props-slot";
+
+    const styleSlot = doc.createElement("div");
+    styleSlot.className = "wm-element-properties-style-slot";
+    styleSlot.hidden = true;
+
+    body.append(propsSlot, styleSlot);
+
+    const applyActiveTab = () => setActiveTab(activeTab);
+
     const apiHint = doc.createElement("p");
     apiHint.className = "wm-element-properties-api-hint";
     apiHint.hidden = true;
@@ -383,8 +431,17 @@ export namespace ElementPropertiesController {
     root.append(header, schemaBar, apiHint, body);
 
     let formMount: PropertyFormMountResult | undefined;
+    let stylePanelMount: ReturnType<typeof ElementStylePanelController.mount> | undefined;
     let activeElementId: string | undefined;
     let activeComponentId: string | undefined;
+    stylePanelMount = ElementStylePanelController.mount({
+      container: styleSlot,
+      editor: options.editor,
+    });
+
+    const unsubscribeViewport = options.editor.on("viewport:changed", () => {
+      if (activeTab === "style") stylePanelMount?.refresh();
+    });
     let activePageContainerId: string | undefined;
     const schemaFetch = createSchemaFetchCoordinator();
 
@@ -496,7 +553,9 @@ export namespace ElementPropertiesController {
         copyIdBtn.hidden = true;
         formMount?.destroy();
         formMount = undefined;
-        body.replaceChildren();
+        body.replaceChildren(propsSlot, styleSlot);
+        stylePanelMount?.refresh();
+        applyActiveTab();
         return;
       }
 
@@ -652,10 +711,8 @@ export namespace ElementPropertiesController {
       }
 
       const schemaFields = ElementSchemaController.buildFieldsForElement(element);
-      const styleFields = ElementStyleController.buildStyleFields(element);
-      const fields = [...dataFields, ...styleFields, ...schemaFields];
+      const fields = [...dataFields, ...schemaFields];
       Object.assign(values, ElementSchemaController.getValuesForElement(element, fields));
-      Object.assign(values, ElementStyleController.getStyleValues(element));
       if (bindingContext?.isRoot) {
         values[COMPONENT_ENDPOINT_PATH] = bindingContext.endpointId
           ? String(bindingContext.endpointId)
@@ -710,13 +767,6 @@ export namespace ElementPropertiesController {
         }
 
         const patch = ElementSchemaController.buildPatchFromPath(path, value);
-        if (path.startsWith("attributes.style.")) {
-          const current = options.editor.getSelectedElement();
-          if (!current) return;
-          const next = ElementStyleController.applyStylePatch(current, path, value);
-          options.editor.updateSelectedElement({ attributes: next.attributes });
-          return;
-        }
         options.editor.updateSelectedElement(patch);
 
         if (path === `attributes.${BIND_MODE_ATTR}` && value !== "api") {
@@ -744,19 +794,21 @@ export namespace ElementPropertiesController {
 
       if (!formMount || elementId !== activeElementId) {
         formMount?.destroy();
-        body.replaceChildren();
+        propsSlot.replaceChildren();
         formMount = PropertyFormController.mount({
-          container: body,
+          container: propsSlot,
           fields,
           values,
           onChange,
           onAssetPick,
         });
         activeElementId = elementId;
-        return;
+      } else {
+        formMount.update(fields, values);
       }
 
-      formMount.update(fields, values);
+      stylePanelMount?.refresh();
+      applyActiveTab();
     };
 
     render();
@@ -765,7 +817,9 @@ export namespace ElementPropertiesController {
       root,
       refresh: render,
       destroy() {
+        unsubscribeViewport();
         formMount?.destroy();
+        stylePanelMount?.destroy();
         root.remove();
       },
     };

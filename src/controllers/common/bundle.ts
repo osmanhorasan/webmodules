@@ -3,6 +3,7 @@
  * @module common/bundle
  */
 import type { HTMLElementTypes } from "../../modules/html/html_element.types";
+import { STYLE_BREAKPOINTS_ATTR } from "../html/responsive-style.helpers";
 
 const VOID_TAGS = new Set([
   "area",
@@ -22,6 +23,8 @@ const VOID_TAGS = new Set([
 ]);
 
 const RAW_TEXT_TAGS = new Set(["script", "style"]);
+
+const HIDDEN_RENDER_ATTRS = new Set<string>([STYLE_BREAKPOINTS_ATTR]);
 
 function escapeAttr(value: unknown): string {
   return String(value)
@@ -80,6 +83,7 @@ class JsonConverter {
     let attributesString = "";
 
     for (const [attribute, value] of Object.entries(attributes)) {
+      if (HIDDEN_RENDER_ATTRS.has(attribute)) continue;
       if (value === false || value === undefined || value === null) {
         continue;
       }

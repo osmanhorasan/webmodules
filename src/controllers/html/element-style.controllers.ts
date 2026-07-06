@@ -1,165 +1,331 @@
 /**
- * @fileoverview Element görsel stil editörü alanları
+ * @fileoverview Element görsel stil editörü alan kataloğu
  * @module html/element-style
  */
-import type { ElementPropertyField } from "../../modules/html/element-schema.types";
+import type { PropertyField } from "../ui/property-form/property-form.controllers";
 import type { HTMLElementTypes } from "../../modules/html/index";
+import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers";
+import {
+  camelToCssProp,
+  readStyleProperty,
+} from "./inline-style.helpers";
+import {
+  type StyleEditPreset,
+  patchStylePropertyOnLayer,
+  readStylePropertyFromLayer,
+  readBreakpointOverrides,
+} from "./responsive-style.helpers";
 
-const STYLE_SECTION = "Stil";
+export type StyleSectionId =
+  | "layout"
+  | "size"
+  | "spacing"
+  | "typography"
+  | "colors"
+  | "border"
+  | "effects"
+  | "flex";
 
-function readInlineStyle(element: HTMLElementTypes, prop: string): string {
-  const style = (element.attributes as Record<string, unknown> | undefined)?.style;
-  if (typeof style !== "string") return "";
-  const match = style.match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, "i"));
-  return match?.[1]?.trim() ?? "";
+export interface StyleFieldDef extends PropertyField {
+  readonly cssProp: string;
+  readonly sectionId: StyleSectionId;
+}
+
+export const STYLE_SECTION_LABELS: Record<StyleSectionId, string> = {
+  layout: "Layout",
+  size: "Boyut",
+  spacing: "Spacing",
+  typography: "Typography",
+  colors: "Renkler",
+  border: "Border",
+  effects: "Effects",
+  flex: "Flex / Grid",
+};
+
+const SELECT_DEFAULT = { label: "(Varsayılan)", value: "" };
+
+function field(
+  cssProp: string,
+  label: string,
+  sectionId: StyleSectionId,
+  type: PropertyField["type"] = "string",
+  extra?: Partial<PropertyField>,
+): StyleFieldDef {
+  const camel = cssProp.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+  return {
+    path: `style.${camel}`,
+    cssProp,
+    label,
+    sectionId,
+    section: STYLE_SECTION_LABELS[sectionId],
+    type,
+    ...extra,
+  };
+}
+
+const LAYOUT_FIELDS: StyleFieldDef[] = [
+  field("display", "Display", "layout", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Block", value: "block" },
+      { label: "Flex", value: "flex" },
+      { label: "Grid", value: "grid" },
+      { label: "Inline", value: "inline" },
+      { label: "Inline-block", value: "inline-block" },
+      { label: "None", value: "none" },
+    ],
+  }),
+  field("position", "Position", "layout", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Static", value: "static" },
+      { label: "Relative", value: "relative" },
+      { label: "Absolute", value: "absolute" },
+      { label: "Fixed", value: "fixed" },
+      { label: "Sticky", value: "sticky" },
+    ],
+  }),
+  field("overflow", "Overflow", "layout", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Visible", value: "visible" },
+      { label: "Hidden", value: "hidden" },
+      { label: "Auto", value: "auto" },
+      { label: "Scroll", value: "scroll" },
+    ],
+  }),
+  field("z-index", "Z-index", "layout", "string", { placeholder: "ör. 1" }),
+];
+
+const SIZE_FIELDS: StyleFieldDef[] = [
+  field("width", "Width", "size", "string", { placeholder: "ör. 100% / 320px" }),
+  field("height", "Height", "size", "string", { placeholder: "ör. auto / 200px" }),
+  field("min-width", "Min width", "size", "string"),
+  field("max-width", "Max width", "size", "string"),
+  field("min-height", "Min height", "size", "string"),
+  field("max-height", "Max height", "size", "string"),
+];
+
+const SPACING_FIELDS: StyleFieldDef[] = [
+  field("margin-top", "Margin top", "spacing", "string", { placeholder: "0" }),
+  field("margin-right", "Margin right", "spacing", "string"),
+  field("margin-bottom", "Margin bottom", "spacing", "string"),
+  field("margin-left", "Margin left", "spacing", "string"),
+  field("padding-top", "Padding top", "spacing", "string"),
+  field("padding-right", "Padding right", "spacing", "string"),
+  field("padding-bottom", "Padding bottom", "spacing", "string"),
+  field("padding-left", "Padding left", "spacing", "string"),
+];
+
+const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
+  field("font-size", "Font size", "typography", "string", { placeholder: "1rem" }),
+  field("font-weight", "Font weight", "typography", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Normal", value: "400" },
+      { label: "Medium", value: "500" },
+      { label: "Semibold", value: "600" },
+      { label: "Bold", value: "700" },
+    ],
+  }),
+  field("line-height", "Line height", "typography", "string", { placeholder: "1.5" }),
+  field("letter-spacing", "Letter spacing", "typography", "string"),
+  field("text-align", "Text align", "typography", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Sol", value: "left" },
+      { label: "Orta", value: "center" },
+      { label: "Sağ", value: "right" },
+      { label: "İki yana", value: "justify" },
+    ],
+  }),
+  field("text-decoration", "Decoration", "typography", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "None", value: "none" },
+      { label: "Underline", value: "underline" },
+      { label: "Line-through", value: "line-through" },
+    ],
+  }),
+  field("color", "Text color", "colors", "color"),
+];
+
+const COLOR_FIELDS: StyleFieldDef[] = [
+  field("background-color", "Background", "colors", "color"),
+  field("opacity", "Opacity", "effects", "string", { placeholder: "0–1" }),
+];
+
+const BORDER_FIELDS: StyleFieldDef[] = [
+  field("border-width", "Border width", "border", "string", { placeholder: "1px" }),
+  field("border-style", "Border style", "border", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Solid", value: "solid" },
+      { label: "Dashed", value: "dashed" },
+      { label: "Dotted", value: "dotted" },
+      { label: "None", value: "none" },
+    ],
+  }),
+  field("border-color", "Border color", "border", "color"),
+  field("border-radius", "Radius", "border", "string", { placeholder: "8px" }),
+];
+
+const EFFECT_FIELDS: StyleFieldDef[] = [
+  field("box-shadow", "Box shadow", "effects", "string", {
+    placeholder: "0 4px 12px rgba(0,0,0,0.1)",
+  }),
+];
+
+const FLEX_FIELDS: StyleFieldDef[] = [
+  field("flex-direction", "Direction", "flex", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Row", value: "row" },
+      { label: "Column", value: "column" },
+    ],
+  }),
+  field("flex-wrap", "Wrap", "flex", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Nowrap", value: "nowrap" },
+      { label: "Wrap", value: "wrap" },
+    ],
+  }),
+  field("justify-content", "Justify", "flex", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Start", value: "flex-start" },
+      { label: "Center", value: "center" },
+      { label: "End", value: "flex-end" },
+      { label: "Space between", value: "space-between" },
+    ],
+  }),
+  field("align-items", "Align items", "flex", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Start", value: "flex-start" },
+      { label: "Center", value: "center" },
+      { label: "End", value: "flex-end" },
+      { label: "Stretch", value: "stretch" },
+    ],
+  }),
+  field("align-content", "Align content", "flex", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Start", value: "flex-start" },
+      { label: "Center", value: "center" },
+      { label: "End", value: "flex-end" },
+    ],
+  }),
+  field("gap", "Gap", "flex", "string", { placeholder: "1rem" }),
+  field("grid-template-columns", "Grid columns", "flex", "string", {
+    placeholder: "1fr 1fr",
+  }),
+];
+
+const ALL_FIELDS: StyleFieldDef[] = [
+  ...LAYOUT_FIELDS,
+  ...SIZE_FIELDS,
+  ...SPACING_FIELDS,
+  ...TYPOGRAPHY_FIELDS,
+  ...COLOR_FIELDS,
+  ...BORDER_FIELDS,
+  ...EFFECT_FIELDS,
+  ...FLEX_FIELDS,
+];
+
+const FIELD_BY_PATH = new Map(ALL_FIELDS.map((item) => [item.path, item]));
+
+function isContainerTag(tag: string): boolean {
+  return ["div", "section", "header", "footer", "nav", "main", "article", "aside"].includes(tag);
+}
+
+function isTextTag(tag: string): boolean {
+  return ["p", "h1", "h2", "h3", "h4", "h5", "h6", "span", "a", "button", "label"].includes(tag);
 }
 
 export namespace ElementStyleController {
-  export function buildStyleFields(element: HTMLElementTypes): ElementPropertyField[] {
+  export function buildStyleFields(element: HTMLElementTypes): StyleFieldDef[] {
     const tag = String(element.tag).toLowerCase();
-    const isText = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "span", "a", "button"].includes(tag);
-    const isContainer = ["div", "section", "header", "footer", "nav"].includes(tag);
-
-    const fields: ElementPropertyField[] = [
-      {
-        path: "attributes.style.padding",
-        label: "Padding",
-        type: "string",
-        section: STYLE_SECTION,
-        placeholder: "ör. 1rem",
-      },
-      {
-        path: "attributes.style.margin",
-        label: "Margin",
-        type: "string",
-        section: STYLE_SECTION,
-        placeholder: "ör. 0 auto",
-      },
-      {
-        path: "attributes.style.backgroundColor",
-        label: "Arka plan",
-        type: "string",
-        section: STYLE_SECTION,
-        placeholder: "ör. #ffffff",
-      },
+    const fields: StyleFieldDef[] = [
+      ...LAYOUT_FIELDS,
+      ...SIZE_FIELDS,
+      ...SPACING_FIELDS,
+      ...BORDER_FIELDS,
+      ...EFFECT_FIELDS,
+      ...COLOR_FIELDS.filter((item) => item.cssProp === "background-color"),
     ];
 
-    if (isText) {
-      fields.push(
-        {
-          path: "attributes.style.fontSize",
-          label: "Yazı boyutu",
-          type: "string",
-          section: STYLE_SECTION,
-          placeholder: "ör. 1rem",
-        },
-        {
-          path: "attributes.style.fontWeight",
-          label: "Kalınlık",
-          type: "select",
-          section: STYLE_SECTION,
-          options: [
-            { label: "(Varsayılan)", value: "" },
-            { label: "Normal", value: "400" },
-            { label: "Orta", value: "500" },
-            { label: "Kalın", value: "700" },
-          ],
-        },
-        {
-          path: "attributes.style.textAlign",
-          label: "Hizalama",
-          type: "select",
-          section: STYLE_SECTION,
-          options: [
-            { label: "(Varsayılan)", value: "" },
-            { label: "Sol", value: "left" },
-            { label: "Orta", value: "center" },
-            { label: "Sağ", value: "right" },
-          ],
-        },
-        {
-          path: "attributes.style.color",
-          label: "Metin rengi",
-          type: "string",
-          section: STYLE_SECTION,
-          placeholder: "ör. #111827",
-        },
-      );
+    if (isTextTag(tag)) {
+      fields.push(...TYPOGRAPHY_FIELDS);
     }
 
-    if (isContainer) {
-      fields.push(
-        {
-          path: "attributes.style.display",
-          label: "Display",
-          type: "select",
-          section: STYLE_SECTION,
-          options: [
-            { label: "(Varsayılan)", value: "" },
-            { label: "Flex", value: "flex" },
-            { label: "Block", value: "block" },
-            { label: "Grid", value: "grid" },
-          ],
-        },
-        {
-          path: "attributes.style.gap",
-          label: "Gap",
-          type: "string",
-          section: STYLE_SECTION,
-          placeholder: "ör. 1rem",
-        },
-        {
-          path: "attributes.style.justifyContent",
-          label: "Justify",
-          type: "select",
-          section: STYLE_SECTION,
-          options: [
-            { label: "(Varsayılan)", value: "" },
-            { label: "Başlangıç", value: "flex-start" },
-            { label: "Orta", value: "center" },
-            { label: "Aralıklı", value: "space-between" },
-          ],
-        },
-      );
+    if (isContainerTag(tag)) {
+      fields.push(...FLEX_FIELDS);
     }
 
     return fields;
   }
 
-  export function getStyleValues(element: HTMLElementTypes): Record<string, string> {
-    return {
-      "attributes.style.padding": readInlineStyle(element, "padding"),
-      "attributes.style.margin": readInlineStyle(element, "margin"),
-      "attributes.style.backgroundColor": readInlineStyle(element, "background-color"),
-      "attributes.style.fontSize": readInlineStyle(element, "font-size"),
-      "attributes.style.fontWeight": readInlineStyle(element, "font-weight"),
-      "attributes.style.textAlign": readInlineStyle(element, "text-align"),
-      "attributes.style.color": readInlineStyle(element, "color"),
-      "attributes.style.display": readInlineStyle(element, "display"),
-      "attributes.style.gap": readInlineStyle(element, "gap"),
-      "attributes.style.justifyContent": readInlineStyle(element, "justify-content"),
-    };
+  export function getStyleValues(
+    element: HTMLElementTypes,
+    editPreset: StyleEditPreset,
+  ): Record<string, string> {
+    const values: Record<string, string> = {};
+    for (const def of ALL_FIELDS) {
+      values[def.path] = readStylePropertyFromLayer(element, editPreset, def.cssProp);
+    }
+    return values;
   }
 
   export function applyStylePatch(
     element: HTMLElementTypes,
     path: string,
     value: unknown,
+    editPreset: StyleEditPreset = "base",
   ): HTMLElementTypes {
-    if (!path.startsWith("attributes.style.")) return element;
-    const prop = path.slice("attributes.style.".length);
-    const cssProp = prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-    const attrs = { ...(element.attributes ?? {}) } as Record<string, unknown>;
-    const current = typeof attrs.style === "string" ? attrs.style : "";
-    const without = current
-      .split(";")
-      .map((part) => part.trim())
-      .filter((part) => part && !part.toLowerCase().startsWith(`${cssProp}:`))
-      .join("; ");
-    const nextValue = String(value ?? "").trim();
-    attrs.style = nextValue
-      ? `${without}${without ? "; " : ""}${cssProp}: ${nextValue}`
-      : without || undefined;
-    return { ...element, attributes: attrs as HTMLElementTypes["attributes"] };
+    const def = FIELD_BY_PATH.get(path);
+    if (!def) {
+      if (path.startsWith("style.")) {
+        const prop = path.slice("style.".length);
+        return patchStylePropertyOnLayer(element, editPreset, camelToCssProp(prop), value);
+      }
+      if (path.startsWith("attributes.style.")) {
+        const prop = path.slice("attributes.style.".length);
+        return patchStylePropertyOnLayer(element, editPreset, camelToCssProp(prop), value);
+      }
+      return element;
+    }
+    return patchStylePropertyOnLayer(element, editPreset, def.cssProp, value);
+  }
+
+  export function getBreakpointIndicators(
+    element: HTMLElementTypes,
+  ): Partial<Record<"mobile" | "tablet" | "desktop", boolean>> {
+    const overrides = readBreakpointOverrides(element);
+    return {
+      mobile: Boolean(overrides.mobile?.trim()),
+      tablet: Boolean(overrides.tablet?.trim()),
+      desktop: Boolean(overrides.desktop?.trim()),
+    };
+  }
+
+  /** @deprecated use getStyleValues with preset */
+  export function getStyleValuesLegacy(element: HTMLElementTypes): Record<string, string> {
+    const result: Record<string, string> = {};
+    for (const def of buildStyleFields(element)) {
+      result[`attributes.style.${def.path.slice(6)}`] = readStylePropertyFromLayer(
+        element,
+        "base",
+        def.cssProp,
+      );
+    }
+    return result;
   }
 }
+
+export function getStyleSections(): readonly StyleSectionId[] {
+  return ["layout", "size", "spacing", "typography", "colors", "border", "effects", "flex"];
+}
+
+export { ALL_FIELDS as STYLE_FIELD_CATALOG };
