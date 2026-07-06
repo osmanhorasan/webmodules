@@ -5,8 +5,20 @@
 import type { ID } from "../../modules/common/index";
 import type { APIEndpoint, ProjectAPI } from "../../modules/api/index";
 import type { ProjectSchema } from "../../modules/project/index";
+import type { HTMLElementTypes } from "../../modules/html/index";
+import type { Page } from "../../modules/page/index";
+import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
+import { isComponentInstanceRoot } from "../component/component-bind.helpers";
 import { ApiControllers } from "./api.controllers";
+import { readApiFieldValue } from "./api-field.helpers";
 import { resolveProjectApiBaseUrl } from "./resolve-project-api.helpers";
+import { ComponentDataRuntimeController } from "./component-data-runtime.controllers";
+import {
+  applyContainerPayloadToDom,
+  resolveContainerElementTree,
+  type LiveDataBindingOptions,
+} from "./api-container-runtime.helpers";
+import { isContentApiContainerAttrs } from "./page-api-container.helpers";
 
 export const CONTENT_API_ENDPOINT_ATTR = "data-wm-api-endpoint" as const;
 export const CONTENT_API_FIELD_ATTR = "data-wm-api-field" as const;
@@ -16,23 +28,125 @@ function findEndpoint(api: ProjectAPI | undefined, endpointId: string): APIEndpo
   return api?.endpoints?.find((entry) => String(entry.id) === endpointId);
 }
 
-function readField(data: unknown, fieldPath: string | undefined): string {
-  if (!fieldPath?.trim()) {
-    if (data === undefined || data === null) return "";
-    return typeof data === "string" ? data : JSON.stringify(data);
+async function requestEndpointValue(
+  project: ProjectSchema,
+  endpointId: string,
+  fieldPath?: string,
+): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  const baseUrl = resolveProjectApiBaseUrl(project);
+  if (!baseUrl) {
+    return { ok: false, error: "İçerik API baseUrl tanımlı değil." };
   }
 
-  const parts = fieldPath.trim().split(".");
-  let current: unknown = data;
-  for (const part of parts) {
-    if (current === null || current === undefined || typeof current !== "object") {
-      return "";
+  const endpoint = findEndpoint(project.api, endpointId);
+  if (!endpoint) {
+    return { ok: false, error: `Endpoint bulunamadı: ${endpointId}` };
+  }
+
+  const client = ApiControllers.createClient({ baseUrl });
+  const response = await client.request({
+    method: endpoint.method,
+    url: endpoint.path,
+    headers: endpoint.headers,
+    params: endpoint.params,
+    data: endpoint.body,
+    timeout: endpoint.timeout,
+    retry: endpoint.retry,
+    retryDelay: endpoint.retryDelay,
+  });
+
+  if (!response.success) {
+    return {
+      ok: false,
+      error: response.error?.message ?? "API isteği başarısız.",
+    };
+  }
+
+  return { ok: true, value: readApiFieldValue(response.data, fieldPath) };
+}
+
+function stripApiBindingAttributes(
+  attributes: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!attributes) return attributes;
+  const next = { ...attributes };
+  delete next[CONTENT_API_ENDPOINT_ATTR];
+  delete next[CONTENT_API_FIELD_ATTR];
+  return Object.keys(next).length ? next : undefined;
+}
+
+async function resolveElementTree(
+  nodes: readonly HTMLElementTypes[],
+  project: ProjectSchema,
+  insideComponent = false,
+): Promise<HTMLElementTypes[]> {
+  const resolved: HTMLElementTypes[] = [];
+
+  for (const node of nodes) {
+    const inComponent = insideComponent || isComponentInstanceRoot(node);
+    const attrs = (node.attributes ?? {}) as Record<string, unknown>;
+    const endpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
+    const fieldPath =
+      typeof attrs[CONTENT_API_FIELD_ATTR] === "string"
+        ? attrs[CONTENT_API_FIELD_ATTR]
+        : undefined;
+    let nextNode: HTMLElementTypes = node;
+
+    if (!inComponent && typeof endpointId === "string" && endpointId.trim()) {
+      const trimmedEndpoint = endpointId.trim();
+      const trimmedField =
+        typeof fieldPath === "string" && fieldPath.trim() ? fieldPath.trim() : undefined;
+
+      if (!trimmedField && isContentApiContainerAttrs(attrs)) {
+        const payload = await ComponentDataRuntimeController.fetchEndpointPayload(
+          project,
+          trimmedEndpoint as ID,
+        );
+        if (payload.ok) {
+          const resolvedNode = await resolveContainerElementTree(node, payload.data);
+          if (Array.isArray(resolvedNode)) {
+            resolved.push(...resolvedNode);
+          } else {
+            resolved.push(resolvedNode);
+          }
+          continue;
+        }
+      } else if (trimmedField) {
+        const result = await requestEndpointValue(project, trimmedEndpoint, trimmedField);
+        const nextAttributes = stripApiBindingAttributes(attrs) as HTMLElementTypes["attributes"];
+
+        nextNode = {
+          ...node,
+          attributes: nextAttributes,
+          content: result.ok
+            ? result.value
+            : result.error || node.content || `[API hata: ${endpointId}]`,
+        };
+      }
     }
-    current = (current as Record<string, unknown>)[part];
+
+    if (node.children?.length) {
+      nextNode = {
+        ...nextNode,
+        children: await resolveElementTree(nextNode.children ?? node.children, project, inComponent),
+      };
+    }
+
+    resolved.push(nextNode);
   }
 
-  if (current === undefined || current === null) return "";
-  return typeof current === "string" ? current : String(current);
+  return resolved;
+}
+
+async function resolvePageContent(
+  page: Page,
+  project: ProjectSchema,
+): Promise<Page> {
+  if (!page.content?.length) return page;
+  return {
+    ...page,
+    content: await resolveElementTree(page.content, project),
+  };
 }
 
 export namespace ContentApiRuntimeController {
@@ -40,41 +154,36 @@ export namespace ContentApiRuntimeController {
     project: ProjectSchema,
     endpointId: ID,
   ): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
-    const baseUrl = resolveProjectApiBaseUrl(project);
-    if (!baseUrl) {
-      return { ok: false, error: "İçerik API baseUrl tanımlı değil." };
-    }
+    return requestEndpointValue(project, String(endpointId));
+  }
 
-    const endpoint = findEndpoint(project.api, String(endpointId));
-    if (!endpoint) {
-      return { ok: false, error: `Endpoint bulunamadı: ${endpointId}` };
-    }
+  export async function fetchEndpointFieldData(
+    project: ProjectSchema,
+    endpointId: ID,
+    fieldPath?: string,
+  ): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+    return requestEndpointValue(project, String(endpointId), fieldPath);
+  }
 
-    const client = ApiControllers.createClient({ baseUrl });
-    const response = await client.request({
-      method: endpoint.method,
-      url: endpoint.path,
-      headers: endpoint.headers,
-      params: endpoint.params,
-      data: endpoint.body,
-      timeout: endpoint.timeout,
-      retry: endpoint.retry,
-      retryDelay: endpoint.retryDelay,
-    });
+  export async function resolveBindingsForProject(
+    project: ProjectSchema,
+  ): Promise<ProjectSchema> {
+    if (!resolveProjectApiBaseUrl(project)) return project;
 
-    if (!response.success) {
-      return {
-        ok: false,
-        error: response.error?.message ?? "API isteği başarısız.",
-      };
-    }
+    const pages = project.pages ?? [];
+    if (!pages.length) return project;
 
-    return { ok: true, value: readField(response.data, undefined) };
+    const resolvedPages = await Promise.all(
+      pages.map((page) => resolvePageContent(page, project)),
+    );
+
+    return { ...project, pages: resolvedPages };
   }
 
   export async function applyDataBindings(
     doc: Document,
     project: ProjectSchema,
+    options?: LiveDataBindingOptions,
   ): Promise<void> {
     const root = doc.body;
     if (!root) return;
@@ -90,6 +199,8 @@ export namespace ContentApiRuntimeController {
     await Promise.all(
       Array.from(nodes).map(async (node) => {
         if (!(node instanceof HTMLElement)) return;
+        if (node.closest(`[${BLOCK_COMPONENT_ATTR}]`)) return;
+
         const endpointId = node.getAttribute(CONTENT_API_ENDPOINT_ATTR)?.trim();
         if (!endpointId) return;
 
@@ -101,6 +212,8 @@ export namespace ContentApiRuntimeController {
           }
           return;
         }
+
+        const fieldPath = node.getAttribute(CONTENT_API_FIELD_ATTR)?.trim();
 
         try {
           const response = await client.request({
@@ -114,7 +227,6 @@ export namespace ContentApiRuntimeController {
             retryDelay: endpoint.retryDelay,
           });
 
-          const fieldPath = node.getAttribute(CONTENT_API_FIELD_ATTR) ?? undefined;
           if (!response.success) {
             node.classList.add(CONTENT_API_PLACEHOLDER_CLASS);
             node.textContent =
@@ -122,8 +234,13 @@ export namespace ContentApiRuntimeController {
             return;
           }
 
+          if (!fieldPath) {
+            applyContainerPayloadToDom(node, response.data, options);
+            return;
+          }
+
           node.classList.remove(CONTENT_API_PLACEHOLDER_CLASS);
-          const value = readField(response.data, fieldPath);
+          const value = readApiFieldValue(response.data, fieldPath);
           if (node.tagName === "INPUT" || node.tagName === "TEXTAREA") {
             (node as HTMLInputElement).value = value;
           } else {

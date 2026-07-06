@@ -46,9 +46,12 @@ Bunlar **karıştırılmamalı**. Editör `features.apiBaseUrl` kullanmaz.
 
 ### İçerik API
 
-- Panel: **API** sekmesi
-- Elemente `data-wm-api-endpoint="endpoint-id"` ve isteğe bağlı `data-wm-api-field="data.status"` ekleyin
+- Panel: **API** sekmesi — endpoint tanımları ve test isteği
+- **Component:** kök öğede veya component inspector'da API seçin → **Veri yapısını yükle**
+- **Alt alanlar:** Veri kaynağı = API alanı → listeden prop seçin (title, price, image…)
+- Tekil elementler için inspector **Veri** bölümünde doğrudan endpoint de kullanılabilir
 - Canvas ve önizlemede otomatik veri bağlanır
+- **Site ZIP (canlı veri)** ile export sırasında API yanıtları HTML'e gömülür
 
 ### Proje kayıt API
 
@@ -72,7 +75,7 @@ Sözleşme:
 - Canvas: seçim, resize, sürükle-bırak, viewport önizleme
 - Flex sütun layout blokları
 - Kod editörü (HTML/JSON)
-- JSON ve **Site ZIP** dışa aktarma
+- JSON ve **Site ZIP** dışa aktarma (asset dosyaları + opsiyonel canlı API verisi)
 - localStorage ve API persistence
 
 ## Test

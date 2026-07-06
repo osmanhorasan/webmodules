@@ -20,6 +20,7 @@ import {
   BLOCK_ELEMENT_ATTR,
   BLOCK_INSTANCE_ATTR,
 } from "../../modules/block/index";
+import { COMPONENT_API_ENDPOINT_ATTR } from "../component/component-bind.helpers";
 import type {
   ValidationError,
   ValidationResult,
@@ -265,6 +266,23 @@ export namespace BlockControllers {
       true,
       definition.componentId,
     );
+
+    if (component?.dataSource?.endpointId) {
+      const attributes = {
+        ...(element.attributes as Record<string, unknown> | undefined),
+        [COMPONENT_API_ENDPOINT_ATTR]: String(component.dataSource.endpointId),
+      };
+      return {
+        instanceId,
+        componentId: definition.componentId ?? definition.id,
+        blockId: definition.id,
+        element: {
+          ...element,
+          attributes: attributes as HTMLElementTypes["attributes"],
+        },
+        props: options.props,
+      };
+    }
 
     return {
       instanceId,

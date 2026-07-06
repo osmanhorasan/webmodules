@@ -1,0 +1,197 @@
+/**
+ * @fileoverview Component seviyesinde içerik API veri bağlama
+ * @module api/component-data-runtime
+ */
+import type { ID } from "../../modules/common/index";
+import type { APIEndpoint, ProjectAPI } from "../../modules/api/index";
+import type { ProjectSchema } from "../../modules/project/index";
+import type { HTMLElementTypes } from "../../modules/html/index";
+import type { Page } from "../../modules/page/index";
+import { ApiControllers } from "./api.controllers";
+import { resolveProjectApiBaseUrl } from "./resolve-project-api.helpers";
+import {
+  COMPONENT_API_ENDPOINT_ATTR,
+  stripLegacyElementApiBindings,
+  getComponentIdFromRoot,
+  isComponentInstanceRoot,
+} from "../component/component-bind.helpers";
+import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
+import {
+  applyContainerPayloadToDom,
+  resolveContainerElementTree,
+  type LiveDataBindingOptions,
+} from "./api-container-runtime.helpers";
+
+function findEndpoint(api: ProjectAPI | undefined, endpointId: string): APIEndpoint | undefined {
+  return api?.endpoints?.find((entry) => String(entry.id) === endpointId);
+}
+
+async function requestEndpointPayload(
+  project: ProjectSchema,
+  endpointId: ID,
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  const baseUrl = resolveProjectApiBaseUrl(project);
+  if (!baseUrl) {
+    return { ok: false, error: "İçerik API baseUrl tanımlı değil." };
+  }
+
+  const endpoint = findEndpoint(project.api, String(endpointId));
+  if (!endpoint) {
+    return { ok: false, error: `Endpoint bulunamadı: ${endpointId}` };
+  }
+
+  const client = ApiControllers.createClient({ baseUrl });
+  const response = await client.request({
+    method: endpoint.method,
+    url: endpoint.path,
+    headers: endpoint.headers,
+    params: endpoint.params,
+    data: endpoint.body,
+    timeout: endpoint.timeout,
+    retry: endpoint.retry,
+    retryDelay: endpoint.retryDelay,
+  });
+
+  if (!response.success) {
+    return {
+      ok: false,
+      error: response.error?.message ?? "API isteği başarısız.",
+    };
+  }
+
+  return { ok: true, data: response.data };
+}
+
+function resolveEndpointIdForRoot(
+  project: ProjectSchema,
+  root: HTMLElement,
+): ID | undefined {
+  const componentId = root.getAttribute(BLOCK_COMPONENT_ATTR)?.trim();
+  if (componentId) {
+    const component = project.components?.find((entry) => String(entry.id) === componentId);
+    if (component?.dataSource?.endpointId) {
+      return component.dataSource.endpointId;
+    }
+  }
+
+  const attrEndpoint = root.getAttribute(COMPONENT_API_ENDPOINT_ATTR)?.trim();
+  return attrEndpoint ? (attrEndpoint as ID) : undefined;
+}
+
+async function applyComponentRootDomBindings(
+  root: HTMLElement,
+  project: ProjectSchema,
+  options?: LiveDataBindingOptions,
+): Promise<void> {
+  const endpointId = resolveEndpointIdForRoot(project, root);
+  if (!endpointId) return;
+
+  const payload = await requestEndpointPayload(project, endpointId);
+  if (!payload.ok) return;
+
+  applyContainerPayloadToDom(root, payload.data, options);
+}
+
+async function resolveComponentRootTree(
+  rootNode: HTMLElementTypes,
+  project: ProjectSchema,
+): Promise<HTMLElementTypes | HTMLElementTypes[]> {
+  const cleanedRoot = stripLegacyElementApiBindings(rootNode);
+  const componentId = getComponentIdFromRoot(cleanedRoot);
+  const component = componentId
+    ? project.components?.find((entry) => entry.id === componentId)
+    : undefined;
+  const endpointId =
+    component?.dataSource?.endpointId ??
+    ((cleanedRoot.attributes as Record<string, unknown> | undefined)?.[
+      COMPONENT_API_ENDPOINT_ATTR
+    ] as ID | undefined);
+
+  if (!endpointId) return cleanedRoot;
+
+  const payload = await requestEndpointPayload(project, endpointId);
+  if (!payload.ok) return cleanedRoot;
+
+  return resolveContainerElementTree(cleanedRoot, payload.data);
+}
+
+async function walkPageNodes(
+  nodes: readonly HTMLElementTypes[],
+  project: ProjectSchema,
+): Promise<HTMLElementTypes[]> {
+  const resolved: HTMLElementTypes[] = [];
+
+  for (const node of nodes) {
+    if (isComponentInstanceRoot(node)) {
+      const resolvedRoot = await resolveComponentRootTree(node, project);
+      if (Array.isArray(resolvedRoot)) {
+        resolved.push(...resolvedRoot);
+      } else {
+        resolved.push(resolvedRoot);
+      }
+      continue;
+    }
+
+    if (node.children?.length) {
+      resolved.push({
+        ...node,
+        children: await walkPageNodes(node.children, project),
+      });
+      continue;
+    }
+
+    resolved.push(node);
+  }
+
+  return resolved;
+}
+
+async function resolvePageComponentBindings(
+  page: Page,
+  project: ProjectSchema,
+): Promise<Page> {
+  if (!page.content?.length) return page;
+  return {
+    ...page,
+    content: await walkPageNodes(page.content, project),
+  };
+}
+
+export namespace ComponentDataRuntimeController {
+  export async function fetchEndpointPayload(
+    project: ProjectSchema,
+    endpointId: ID,
+  ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+    return requestEndpointPayload(project, endpointId);
+  }
+
+  export async function applyComponentDataBindings(
+    doc: Document,
+    project: ProjectSchema,
+    options?: LiveDataBindingOptions,
+  ): Promise<void> {
+    const roots = doc.querySelectorAll(`[${BLOCK_COMPONENT_ATTR}]`);
+    if (!roots.length) return;
+
+    if (!resolveProjectApiBaseUrl(project)) return;
+
+    await Promise.all(
+      Array.from(roots).map(async (root) => {
+        if (!(root instanceof HTMLElement)) return;
+        await applyComponentRootDomBindings(root, project, options);
+      }),
+    );
+  }
+
+  export async function resolveBindingsForProject(
+    project: ProjectSchema,
+  ): Promise<ProjectSchema> {
+    if (!project.pages?.length) return project;
+
+    const pages = await Promise.all(
+      project.pages.map((page) => resolvePageComponentBindings(page, project)),
+    );
+
+    return { ...project, pages };
+  }
+}

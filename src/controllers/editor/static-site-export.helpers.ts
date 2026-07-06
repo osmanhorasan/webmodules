@@ -4,16 +4,26 @@
  */
 import { zipSync, strToU8 } from "fflate";
 import type { ID } from "../../modules/common/index";
+import type { Asset } from "../../modules/asset/index";
 import type { Page } from "../../modules/page/index";
 import type { ProjectSchema } from "../../modules/project/index";
 import { buildCanvasContentForPage } from "../layout/layout-compose.helpers";
 import { RenderControllers } from "../render/render.controllers";
 import { StylesheetRuntimeController } from "../stylesheet/stylesheet-runtime.controllers";
 import { ScriptRuntimeController } from "../script/script-runtime.controllers";
+import {
+  assetRelativePrefix,
+  buildUrlMapForPrefix,
+  collectUsedAssets,
+  prepareAssetExport,
+  rewriteUrlsInText,
+  type AssetExportManifestEntry,
+} from "./asset-export.helpers";
 
 export interface StaticSiteExportOptions {
   readonly publishedOnly?: boolean;
   readonly themeCss?: string;
+  readonly resolveContentApi?: boolean;
 }
 
 function sanitizeFileName(value: string): string {
@@ -31,6 +41,7 @@ function buildPageHtml(
   project: ProjectSchema,
   page: Page,
   themeCss: string,
+  urlMap: Map<string, string>,
 ): string | null {
   const canvasContent = buildCanvasContentForPage(page, project);
   const parts: string[] = [];
@@ -48,7 +59,12 @@ function buildPageHtml(
     pageId: page.id,
     pageContent: canvasContent,
   });
-  const combinedCss = [themeCss, runtimeCss].filter(Boolean).join("\n\n");
+  const combinedCss = rewriteUrlsInText(
+    [themeCss, runtimeCss].filter(Boolean).join("\n\n"),
+    urlMap,
+  );
+  const bodyHtml = rewriteUrlsInText(parts.join("\n"), urlMap);
+  const headScripts = rewriteUrlsInText(runtimeScripts, urlMap);
 
   return `<!DOCTYPE html>
 <html lang="tr">
@@ -57,10 +73,10 @@ function buildPageHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${page.title}</title>
 <style>${combinedCss}</style>
-${runtimeScripts}
+${headScripts}
 </head>
 <body>
-${parts.join("\n")}
+${bodyHtml}
 </body>
 </html>`;
 }
@@ -73,21 +89,35 @@ export function exportStaticSiteZip(
     options.publishedOnly ? page.published === true : true,
   );
 
-  const files: Record<string, Uint8Array> = {};
+  const usedAssets = collectUsedAssets(project);
+  const assetBundle = prepareAssetExport(usedAssets);
+  const files: Record<string, Uint8Array> = { ...assetBundle.zipEntries };
   const themeCss = options.themeCss ?? "";
+  const manifest: AssetExportManifestEntry[] = [...assetBundle.manifest];
 
   for (const page of pages) {
-    const html = buildPageHtml(project, page, themeCss);
+    const htmlPath = routeToFilePath(String(page.route ?? page.name));
+    const urlMap = buildUrlMapForPrefix(
+      usedAssets,
+      assetBundle.fileByAssetId,
+      assetRelativePrefix(htmlPath),
+    );
+    const html = buildPageHtml(project, page, themeCss, urlMap);
     if (!html) continue;
-    const path = routeToFilePath(String(page.route ?? page.name));
-    files[path] = strToU8(html);
+    files[htmlPath] = strToU8(html);
   }
 
-  if (!Object.keys(files).length && project.pages?.length) {
+  if (!Object.keys(files).some((path) => path.endsWith(".html")) && project.pages?.length) {
     const fallback = project.pages[0]!;
-    const html = buildPageHtml(project, fallback, themeCss);
+    const htmlPath = "index.html";
+    const urlMap = buildUrlMapForPrefix(
+      usedAssets,
+      assetBundle.fileByAssetId,
+      assetRelativePrefix(htmlPath),
+    );
+    const html = buildPageHtml(project, fallback, themeCss, urlMap);
     if (html) {
-      files["index.html"] = strToU8(html);
+      files[htmlPath] = strToU8(html);
     }
   }
 
@@ -97,6 +127,8 @@ export function exportStaticSiteZip(
         metadata: project.metadata,
         exportedAt: new Date().toISOString(),
         pageIds: pages.map((page) => page.id),
+        assets: manifest,
+        contentApiResolved: options.resolveContentApi === true,
       },
       null,
       2,
@@ -113,10 +145,11 @@ export function downloadStaticSiteZip(
 ): void {
   const blob = exportStaticSiteZip(project, options);
   const safeName = sanitizeFileName(project.metadata.name);
+  const suffix = options.resolveContentApi ? "-live" : "";
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${safeName}-site.zip`;
+  anchor.download = `${safeName}-site${suffix}.zip`;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
@@ -128,4 +161,8 @@ export function listExportablePageIds(
   return (project.pages ?? [])
     .filter((page) => (publishedOnly ? page.published === true : true))
     .map((page) => page.id);
+}
+
+export function listExportableAssets(project: ProjectSchema): readonly Asset[] {
+  return collectUsedAssets(project);
 }

@@ -41,6 +41,12 @@ export interface ComponentSlot {
   readonly multiple?: boolean;
 }
 
+export interface ComponentDataSource {
+  readonly endpointId?: ID;
+  /** Son şema yüklemeden gelen alan yolları */
+  readonly fieldPaths?: readonly string[];
+}
+
 export interface Component {
   readonly id: ID;
   readonly name: string;
@@ -49,6 +55,7 @@ export interface Component {
   readonly group?: string;
   readonly element: HTMLElementTypes;
   readonly metadata: ElementMetadata;
+  readonly dataSource?: ComponentDataSource;
   readonly props?: Readonly<Record<string, ComponentProp>>;
   readonly slots?: Readonly<Record<string, ComponentSlot>>;
   readonly styles?: string;

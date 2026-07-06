@@ -34,6 +34,7 @@ import { Page, type PageFolder } from "../../modules/page/page.types";
 import { ProjectSchema, ProjectMetadata } from "../../modules/project/project.types";
 import { RenderConfig, RenderResult } from "../../modules/render/render.types";
 import { Route } from "../../modules/route/route.types";
+import type { APIEndpoint, ProjectAPI } from "../../modules/api/index";
 import { Theme } from "../../modules/theme/theme.types";
 import { ValidationResult, ValidationRule } from "../../modules/validation/validation.types";
 import { EventEmitter } from "../event/event.controllers";
@@ -255,6 +256,7 @@ import {
 import {
   ApiEndpointsController,
   addApiEndpoint,
+  ensureProjectApi,
   type ApiEndpointsMountResult,
 } from "../panel/api-endpoints.controllers";
 import {
@@ -276,6 +278,25 @@ import {
 } from "./project-persistence.helpers";
 import { downloadStaticSiteZip } from "./static-site-export.helpers";
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
+import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
+import { inferApiFieldPaths } from "../api/api-schema.helpers";
+import {
+  CONTENT_API_SCHEMA_ATTR,
+  findPageApiContainerContext,
+  parseSchemaFieldPaths,
+  serializeSchemaFieldPaths,
+  type PageApiContainerContext,
+} from "../api/page-api-container.helpers";
+import {
+  CONTENT_API_ENDPOINT_ATTR,
+  CONTENT_API_FIELD_ATTR,
+} from "../api/content-api-runtime.controllers";
+import {
+  COMPONENT_API_ENDPOINT_ATTR,
+  resolveComponentBindingContext,
+  stripLegacyElementApiBindings,
+  type ComponentBindingContext,
+} from "../component/component-bind.helpers";
 import {
   deleteAssetBlob,
   hydrateProjectAssets,
@@ -948,6 +969,246 @@ export class Editor {
 
     const page = this.getPageOrThrow(this.state.currentPage);
     return findEditableElement(this.project, page, elementId)?.element ?? null;
+  }
+
+  getComponentBindingContext(
+    element: HTMLElementTypes,
+    elementId: string,
+  ): ComponentBindingContext | null {
+    const componentEditId = this.state.componentEditMode;
+    if (componentEditId) {
+      const component = this.project.components?.find((entry) => entry.id === componentEditId);
+      if (!component) return null;
+      return resolveComponentBindingContext(
+        this.project,
+        [component.element],
+        element,
+        elementId,
+        componentEditId,
+      );
+    }
+
+    const pageId = this.state.currentPage;
+    if (!pageId) return null;
+    const page = this.getPageOrThrow(pageId);
+    return resolveComponentBindingContext(
+      this.project,
+      page.content ?? [],
+      element,
+      elementId,
+    );
+  }
+
+  async fetchComponentDataSchema(componentId: ID): Promise<readonly string[]> {
+    const component = this.project.components?.find((entry) => entry.id === componentId);
+    if (!component) return [];
+
+    const rootAttrs = (component.element.attributes ?? {}) as Record<string, unknown>;
+    const endpointFromAttr = rootAttrs[COMPONENT_API_ENDPOINT_ATTR];
+    const endpointId =
+      component.dataSource?.endpointId ??
+      (typeof endpointFromAttr === "string" && endpointFromAttr.trim()
+        ? (endpointFromAttr.trim() as ID)
+        : undefined);
+    if (!endpointId) return [];
+
+    if (component.dataSource?.endpointId !== endpointId) {
+      this.updateComponent(componentId, {
+        dataSource: {
+          ...component.dataSource,
+          endpointId,
+        },
+      });
+    }
+
+    const payload = await ComponentDataRuntimeController.fetchEndpointPayload(
+      this.project,
+      endpointId,
+    );
+    if (!payload.ok) {
+      throw new Error(payload.error);
+    }
+
+    const fieldPaths = inferApiFieldPaths(payload.data);
+    const latest = getComponentOrThrow(this.project, componentId);
+    this.updateComponent(componentId, {
+      dataSource: {
+        ...latest.dataSource,
+        endpointId,
+        fieldPaths,
+      },
+    });
+
+    if (this.state.componentEditMode === componentId) {
+      this.renderComponentCanvas(componentId);
+    } else if (this.state.currentPage) {
+      this.refreshCurrentPageCanvas();
+    }
+    this.inspectorMount?.refresh();
+
+    return fieldPaths;
+  }
+
+  getPageApiContainerContext(
+    element: HTMLElementTypes,
+    elementId: string,
+  ): PageApiContainerContext | null {
+    if (this.state.componentEditMode) return null;
+
+    const pageId = this.state.currentPage;
+    if (!pageId) return null;
+
+    const page = this.getPageOrThrow(pageId);
+    return findPageApiContainerContext(page.content ?? [], elementId);
+  }
+
+  async fetchPageApiContainerSchema(containerElementId: string): Promise<readonly string[]> {
+    const pageId = this.state.currentPage;
+    if (!pageId) return [];
+
+    const page = this.getPageOrThrow(pageId);
+    const located = findEditableElement(this.project, page, containerElementId);
+    if (!located) {
+      throw new Error(`Element bulunamadı: ${containerElementId}`);
+    }
+
+    const attrs = (located.element.attributes ?? {}) as Record<string, unknown>;
+    const endpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
+    if (typeof endpointId !== "string" || !endpointId.trim()) {
+      throw new Error("Önce konteyner için İçerik API seçin.");
+    }
+
+    const payload = await ComponentDataRuntimeController.fetchEndpointPayload(
+      this.project,
+      endpointId.trim() as ID,
+    );
+    if (!payload.ok) {
+      throw new Error(payload.error);
+    }
+
+    const fieldPaths = inferApiFieldPaths(payload.data);
+    this.updateElement(containerElementId, {
+      attributes: {
+        [CONTENT_API_SCHEMA_ATTR]: serializeSchemaFieldPaths(fieldPaths),
+      } as HTMLElementTypes["attributes"],
+    });
+
+    this.refreshCurrentPageCanvas();
+    this.inspectorMount?.refresh();
+
+    return fieldPaths;
+  }
+
+  updateComponentDataSource(componentId: ID, endpointId?: ID): void {
+    const component = getComponentOrThrow(this.project, componentId);
+    const previousEndpointId = component.dataSource?.endpointId;
+    const cleanedElement = stripLegacyElementApiBindings(component.element);
+
+    this.updateComponent(componentId, {
+      dataSource: {
+        ...component.dataSource,
+        endpointId,
+        fieldPaths:
+          endpointId && endpointId === previousEndpointId
+            ? component.dataSource?.fieldPaths
+            : undefined,
+      },
+      element: cleanedElement,
+    });
+
+    if (this.state.componentEditMode === componentId) {
+      this.renderComponentCanvas(componentId);
+    } else if (this.state.currentPage) {
+      this.refreshCurrentPageCanvas();
+    }
+
+    this.inspectorMount?.refresh();
+
+    const shouldFetchSchema =
+      Boolean(endpointId) &&
+      (endpointId !== previousEndpointId ||
+        !component.dataSource?.fieldPaths?.length);
+
+    if (shouldFetchSchema) {
+      void this.fetchComponentDataSchema(componentId).catch((error) => {
+        console.warn(
+          "[Editor] Component API şeması yüklenemedi:",
+          error instanceof Error ? error.message : error,
+        );
+        this.inspectorMount?.refresh();
+      });
+    }
+  }
+
+  updatePageApiContainerEndpoint(containerElementId: string, endpointId?: ID): void {
+    const pageId = this.state.currentPage;
+    if (!pageId) return;
+
+    const page = this.getPageOrThrow(pageId);
+    const located = findEditableElement(this.project, page, containerElementId);
+    if (!located) return;
+
+    const attrs = (located.element.attributes ?? {}) as Record<string, unknown>;
+    const previousEndpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
+    const previous =
+      typeof previousEndpointId === "string" ? previousEndpointId.trim() : "";
+    const next = endpointId ? String(endpointId) : "";
+
+    this.updateElement(containerElementId, {
+      attributes: {
+        [CONTENT_API_ENDPOINT_ATTR]: endpointId ?? undefined,
+        [CONTENT_API_FIELD_ATTR]: undefined,
+        [CONTENT_API_SCHEMA_ATTR]:
+          next && next === previous ? attrs[CONTENT_API_SCHEMA_ATTR] : undefined,
+      } as HTMLElementTypes["attributes"],
+    });
+
+    this.refreshCurrentPageCanvas();
+    this.inspectorMount?.refresh();
+
+    const existingSchemaPaths = parseSchemaFieldPaths(attrs);
+    const shouldFetchSchema =
+      Boolean(endpointId) &&
+      (String(endpointId) !== previous || !existingSchemaPaths.length);
+
+    if (shouldFetchSchema) {
+      void this.fetchPageApiContainerSchema(containerElementId).catch((error) => {
+        console.warn(
+          "[Editor] Sayfa API şeması yüklenemedi:",
+          error instanceof Error ? error.message : error,
+        );
+        this.inspectorMount?.refresh();
+      });
+    }
+  }
+
+  updateProjectApi(updates: Partial<ProjectAPI>): void {
+    const current = ensureProjectApi(this);
+    const nextApi: ProjectAPI = {
+      ...current,
+      ...updates,
+      updatedAt: this.now(),
+    };
+
+    this.commitProject({ ...this.project, api: nextApi });
+    this.apiMount?.update();
+    this.inspectorMount?.refresh();
+    this.refreshCurrentPageCanvas();
+  }
+
+  updateApiEndpoint(endpointId: ID, updates: Partial<APIEndpoint>): void {
+    const api = ensureProjectApi(this);
+    const endpoints = (api.endpoints ?? []).map((endpoint) =>
+      endpoint.id === endpointId
+        ? { ...endpoint, ...updates, id: endpointId, updatedAt: this.now() }
+        : endpoint,
+    );
+
+    if (!endpoints.some((endpoint) => endpoint.id === endpointId)) {
+      throw new Error(`API endpoint bulunamadı: ${endpointId}`);
+    }
+
+    this.updateProjectApi({ endpoints });
   }
 
   /**
@@ -2405,11 +2666,32 @@ export class Editor {
     this.downloadProjectJson();
   }
 
-  exportStaticSiteToFile(publishedOnly = false): void {
-    downloadStaticSiteZip(this.exportProject(), {
-      publishedOnly,
-      themeCss: this.exportThemeCss(),
+  exportStaticSiteToFile(
+    publishedOnly = false,
+    resolveContentApi = false,
+  ): void {
+    void this.prepareProjectForStaticExport(resolveContentApi).then((project) => {
+      downloadStaticSiteZip(project, {
+        publishedOnly,
+        themeCss: this.exportThemeCss(),
+        resolveContentApi,
+      });
     });
+  }
+
+  private async prepareProjectForStaticExport(
+    resolveContentApi: boolean,
+  ): Promise<ProjectSchema> {
+    const prefs = loadPersistencePreferences();
+    let project = this.exportProject();
+    if (projectNeedsAssetHydration(project)) {
+      project = await hydrateProjectAssets(project, prefs.localStorageKey);
+    }
+    if (resolveContentApi) {
+      project = await ContentApiRuntimeController.resolveBindingsForProject(project);
+      project = await ComponentDataRuntimeController.resolveBindingsForProject(project);
+    }
+    return project;
   }
 
   async importProjectFromFile(file: File): Promise<void> {
@@ -2791,26 +3073,34 @@ export class Editor {
   private openPreviewInNewTab(): void {
     const pageId = this.state.currentPage;
     if (!pageId) return;
-    const page = this.getPageOrThrow(pageId);
-    const renderResult = RenderControllers.renderPage(page);
-    if (renderResult.status !== "completed") {
-      console.warn("[Editor] Önizleme HTML üretilemedi", renderResult.errors);
-      return;
-    }
-    const themeCss = this.exportThemeCss();
-    const runtimeCss = StylesheetRuntimeController.collectRuntimeCss(this.project, {
-      pageId,
-    });
-    const runtimeScripts = ScriptRuntimeController.buildPreviewScriptMarkup(this.project, {
-      pageId,
-      pageContent: this.buildCanvasContent(page),
-    });
-    const combinedCss = [themeCss, runtimeCss].filter(Boolean).join("\n\n");
-    const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${combinedCss}</style>${runtimeScripts}</head><body>${renderResult.output}</body></html>`;
-    const blob = new Blob([html], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener,noreferrer");
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+
+    void (async () => {
+      let project = this.exportProject();
+      project = await ContentApiRuntimeController.resolveBindingsForProject(project);
+      project = await ComponentDataRuntimeController.resolveBindingsForProject(project);
+      const page = project.pages?.find((entry) => entry.id === pageId);
+      if (!page) return;
+
+      const renderResult = RenderControllers.renderPage(page);
+      if (renderResult.status !== "completed") {
+        console.warn("[Editor] Önizleme HTML üretilemedi", renderResult.errors);
+        return;
+      }
+      const themeCss = this.exportThemeCss();
+      const runtimeCss = StylesheetRuntimeController.collectRuntimeCss(project, {
+        pageId,
+      });
+      const runtimeScripts = ScriptRuntimeController.buildPreviewScriptMarkup(project, {
+        pageId,
+        pageContent: page.content ?? [],
+      });
+      const combinedCss = [themeCss, runtimeCss].filter(Boolean).join("\n\n");
+      const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${combinedCss}</style>${runtimeScripts}</head><body>${renderResult.output}</body></html>`;
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    })();
   }
 
   private applyRuntimeStylesToCanvas(pageId?: ID, componentId?: ID): void {
@@ -2845,7 +3135,17 @@ export class Editor {
       componentId: activeComponentId,
       pageContent,
     });
-    void ContentApiRuntimeController.applyDataBindings(doc, this.project);
+    void ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project, {
+      editorPreview: true,
+    });
+    void ContentApiRuntimeController.applyDataBindings(doc, this.project, {
+      editorPreview: true,
+    });
+  }
+
+  private async applyLivePreviewDataBindings(doc: Document, pageId: ID): Promise<void> {
+    await ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project);
+    await ContentApiRuntimeController.applyDataBindings(doc, this.project);
   }
 
   // ============================================
@@ -5066,7 +5366,8 @@ export class Editor {
         );
       },
       onExport: () => this.exportProjectToFile(),
-      onExportStaticSite: () => this.exportStaticSiteToFile(false),
+      onExportStaticSite: () => this.exportStaticSiteToFile(false, false),
+      onExportStaticSiteWithApi: () => this.exportStaticSiteToFile(false, true),
       onImport: (file) => {
         void this.importProjectFromFile(file);
       },
@@ -5251,6 +5552,7 @@ export class Editor {
       pageId,
       pageContent,
     });
+    void this.applyLivePreviewDataBindings(previewDoc, pageId);
   }
 
   private mountAssets(): void {

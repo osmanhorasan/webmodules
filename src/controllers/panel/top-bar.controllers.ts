@@ -92,6 +92,7 @@ export interface TopBarMountOptions {
   readonly onSave?: () => void;
   readonly onExport?: () => void;
   readonly onExportStaticSite?: () => void;
+  readonly onExportStaticSiteWithApi?: () => void;
   readonly onImport?: (file: File) => void;
   readonly onPageSelect?: (pageId: ID) => void;
   readonly onPublishToggle?: () => void;
@@ -216,6 +217,13 @@ export namespace TopBarController {
       projectActions.push(
         createIconButton(doc, "Site ZIP dışa aktar", ICON_DOWNLOAD, () => {
           options.onExportStaticSite?.();
+        }),
+      );
+    }
+    if (options.config.showSiteExport !== false && options.onExportStaticSiteWithApi) {
+      projectActions.push(
+        createIconButton(doc, "Site ZIP (canlı veri)", ICON_DOWNLOAD, () => {
+          options.onExportStaticSiteWithApi?.();
         }),
       );
     }

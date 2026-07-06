@@ -260,14 +260,28 @@ export namespace PropertyFormController {
     let suppressChange = false;
     const debounceMs = options.debounceMs ?? 350;
 
+    const emitChange = (path: string, control: HTMLElement) => {
+      if (suppressChange) return;
+      const field = activeFields.find((item) => item.path === path);
+      if (!field) return;
+      options.onChange(path, readControlValue(field, control));
+    };
+
     const scheduleChange = (path: string, control: HTMLElement) => {
       if (suppressChange) return;
 
+      const field = activeFields.find((item) => item.path === path);
+      if (!field) return;
+
+      if (field.type === "select" || field.type === "boolean") {
+        clearTimeout(debounceTimer);
+        emitChange(path, control);
+        return;
+      }
+
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        const field = activeFields.find((item) => item.path === path);
-        if (!field) return;
-        options.onChange(path, readControlValue(field, control));
+        emitChange(path, control);
       }, debounceMs);
     };
 

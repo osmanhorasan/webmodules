@@ -79,7 +79,7 @@ ${SCOPE_SELECTOR} :where(
 ${SCOPE_SELECTOR} :where(
   h1, h2, h3, h4, h5, h6,
   .wm-panel-title, .wm-gs-title, .wm-modal-title,
-  .wm-element-properties-title, .wm-top-bar-title,
+  .wm-element-properties-tag-badge, .wm-top-bar-title,
   .wm-prop-section-title
 ) {
   font-family: var(--wm-font-heading);

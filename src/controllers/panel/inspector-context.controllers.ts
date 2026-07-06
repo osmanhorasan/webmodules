@@ -52,8 +52,20 @@ const NAV_ITEM_FIELDS: readonly PropertyField[] = [
 
 const API_ENDPOINT_FIELDS: readonly PropertyField[] = [
   { path: "name", label: "Ad", type: "string", section: "API" },
-  { path: "method", label: "Method", type: "string", section: "API" },
-  { path: "path", label: "Path", type: "string", section: "API" },
+  {
+    path: "method",
+    label: "Method",
+    type: "select",
+    section: "API",
+    options: [
+      { label: "GET", value: "GET" },
+      { label: "POST", value: "POST" },
+      { label: "PUT", value: "PUT" },
+      { label: "PATCH", value: "PATCH" },
+      { label: "DELETE", value: "DELETE" },
+    ],
+  },
+  { path: "path", label: "Path", type: "string", section: "API", placeholder: "/products" },
 ];
 
 const COMPONENT_BASE_FIELDS: readonly PropertyField[] = [
@@ -67,9 +79,34 @@ const COMPONENT_BASE_FIELDS: readonly PropertyField[] = [
   },
 ];
 
-function buildComponentInspectorFields(editor: Editor): readonly PropertyField[] {
+function buildComponentInspectorFields(editor: Editor, componentId: ID): readonly PropertyField[] {
   const existingGroups = collectComponentGroups(editor.getProject().components);
-  return [...COMPONENT_BASE_FIELDS, buildComponentGroupPropertyField(existingGroups)];
+  const component = editor.getProject().components?.find((entry) => entry.id === componentId);
+  const endpoints = editor.getProject().api?.endpoints ?? [];
+  return [
+    ...COMPONENT_BASE_FIELDS,
+    buildComponentGroupPropertyField(existingGroups),
+    {
+      path: "dataSource.endpointId",
+      label: "İçerik API",
+      type: "select",
+      section: "Veri",
+      options: [
+        { label: "(Yok)", value: "" },
+        ...endpoints.map((endpoint) => ({
+          label: endpoint.name,
+          value: String(endpoint.id),
+        })),
+      ],
+    },
+    {
+      path: "dataSource.fieldPathsCount",
+      label: "Yüklü alan sayısı",
+      type: "string",
+      section: "Veri",
+      readOnly: true,
+    },
+  ];
 }
 
 const LAYOUT_BASE_FIELDS: readonly PropertyField[] = [
@@ -180,8 +217,8 @@ export namespace InspectorContextController {
       if (!endpoint) return null;
       fields = API_ENDPOINT_FIELDS;
       values = { ...endpoint };
-      onChange = (_path, _value) => {
-        /* API endpoint güncelleme importProject ile yapılır — basit tutuldu */
+      onChange = (path, value) => {
+        editor.updateApiEndpoint(context.id!, { [path]: value } as Partial<typeof endpoint>);
       };
     } else if (context.type === "layout" && context.id) {
       const layout = editor.getProject().layouts?.find((l) => l.id === context.id);
@@ -211,13 +248,22 @@ export namespace InspectorContextController {
       const component = editor.getProject().components?.find((c) => c.id === context.id);
       if (!component) return null;
       const existingGroups = collectComponentGroups(editor.getProject().components);
-      fields = buildComponentInspectorFields(editor);
+      fields = buildComponentInspectorFields(editor, context.id);
       values = {
         name: component.name,
         category: component.category,
         group: component.group ?? "",
+        "dataSource.endpointId": component.dataSource?.endpointId ?? "",
+        "dataSource.fieldPathsCount": String(component.dataSource?.fieldPaths?.length ?? 0),
       };
       onChange = (path, value) => {
+        if (path === "dataSource.endpointId") {
+          editor.updateComponentDataSource(
+            context.id!,
+            value ? (String(value) as ID) : undefined,
+          );
+          return;
+        }
         if (path === "group") {
           editor.updateComponent(context.id!, {
             group: resolveComponentGroupChoice(value, existingGroups),

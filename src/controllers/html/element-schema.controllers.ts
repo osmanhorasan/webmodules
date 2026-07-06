@@ -2,7 +2,20 @@
  * @fileoverview Element şemasından özellik formu alanları üretir
  * @module html/element-schema
  */
-import { BLOCK_ELEMENT_ATTR } from "../../modules/block/index";
+import {
+  BLOCK_ELEMENT_ATTR,
+} from "../../modules/block/index";
+import {
+  CONTENT_API_ENDPOINT_ATTR,
+  CONTENT_API_FIELD_ATTR,
+} from "../api/content-api-runtime.controllers";
+import { CONTENT_API_SCHEMA_ATTR } from "../api/page-api-container.helpers";
+import {
+  BIND_FIELD_ATTR,
+  BIND_MODE_ATTR,
+  BIND_TARGET_ATTR,
+  COMPONENT_API_ENDPOINT_ATTR,
+} from "../component/component-bind.helpers";
 import type { HTMLElementTypes } from "../../modules/html/html_element.types";
 import type { ElementPropertyField } from "../../modules/html/element-schema.types";
 import {
@@ -14,6 +27,13 @@ const INTERNAL_ATTRS = new Set([
   BLOCK_ELEMENT_ATTR,
   "data-wm-block-instance",
   "data-wm-droppable",
+  CONTENT_API_ENDPOINT_ATTR,
+  CONTENT_API_FIELD_ATTR,
+  CONTENT_API_SCHEMA_ATTR,
+  COMPONENT_API_ENDPOINT_ATTR,
+  BIND_MODE_ATTR,
+  BIND_FIELD_ATTR,
+  BIND_TARGET_ATTR,
 ]);
 
 function getByPath(element: HTMLElementTypes, path: string): unknown {
