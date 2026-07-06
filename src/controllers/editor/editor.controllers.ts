@@ -271,8 +271,11 @@ import {
   loadProjectFromDatabase,
   persistProject,
   resolveInitialProject,
+  testPersistenceConnection,
   validateDatabaseConfig,
 } from "./project-persistence.helpers";
+import { downloadStaticSiteZip } from "./static-site-export.helpers";
+import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import {
   deleteAssetBlob,
   hydrateProjectAssets,
@@ -2402,6 +2405,13 @@ export class Editor {
     this.downloadProjectJson();
   }
 
+  exportStaticSiteToFile(publishedOnly = false): void {
+    downloadStaticSiteZip(this.exportProject(), {
+      publishedOnly,
+      themeCss: this.exportThemeCss(),
+    });
+  }
+
   async importProjectFromFile(file: File): Promise<void> {
     const text = await file.text();
     const parsed = JSON.parse(text) as ProjectSchema;
@@ -2828,12 +2838,14 @@ export class Editor {
       pageId: resolvedPageId,
       componentId: activeComponentId,
       pageContent,
+      useCanvasViewportQueries: true,
     });
     ScriptRuntimeController.applyRuntimeScripts(doc, this.project, {
       pageId: resolvedPageId,
       componentId: activeComponentId,
       pageContent,
     });
+    void ContentApiRuntimeController.applyDataBindings(doc, this.project);
   }
 
   // ============================================
@@ -5054,6 +5066,7 @@ export class Editor {
         );
       },
       onExport: () => this.exportProjectToFile(),
+      onExportStaticSite: () => this.exportStaticSiteToFile(false),
       onImport: (file) => {
         void this.importProjectFromFile(file);
       },
@@ -5232,6 +5245,7 @@ export class Editor {
     StylesheetRuntimeController.applyRuntimeStyles(previewDoc, this.project, {
       pageId,
       pageContent,
+      useCanvasViewportQueries: true,
     });
     ScriptRuntimeController.applyRuntimeScripts(previewDoc, this.project, {
       pageId,

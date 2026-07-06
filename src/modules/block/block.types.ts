@@ -43,6 +43,8 @@ export interface BlockDefinition {
   readonly paletteOrder?: number;
   readonly enabled?: boolean;
   readonly description?: string;
+  /** Palet önizlemesi için sütun oranları */
+  readonly palettePreview?: readonly number[];
 }
 
 export interface BlockInstance {

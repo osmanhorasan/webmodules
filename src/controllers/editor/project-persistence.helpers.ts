@@ -269,6 +269,46 @@ export async function persistProject(
   await saveProjectToDatabase(project, db);
 }
 
+export async function testPersistenceConnection(
+  config: DatabaseConnectionConfig,
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const validationError = validateDatabaseConfig(config);
+  if (validationError) {
+    return { ok: false, error: validationError };
+  }
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+
+  try {
+    const response = await fetch(`${config.apiUrl}/project`, {
+      method: "GET",
+      headers,
+    });
+    if (response.ok) {
+      return { ok: true, message: "Proje kayıt API bağlantısı başarılı." };
+    }
+    if (response.status === 404) {
+      return {
+        ok: true,
+        message: "API erişilebilir (henüz kayıtlı proje yok).",
+      };
+    }
+    const detail = await response.text().catch(() => "");
+    return {
+      ok: false,
+      error: detail || `Proje kayıt API hatası (HTTP ${response.status}).`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Bağlantı kurulamadı.",
+    };
+  }
+}
+
 export async function loadPersistedProject(
   prefs: ProjectPersistencePreferences,
   fallback?: ProjectSchema,

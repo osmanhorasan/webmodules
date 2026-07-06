@@ -95,7 +95,17 @@ function renderLibrary(
 
       const icon = document.createElement("span");
       icon.className = "wm-block-icon";
-      icon.textContent = getBlockIcon(def);
+      if (def.palettePreview?.length) {
+        icon.classList.add("wm-block-palette-preview");
+        for (const ratio of def.palettePreview) {
+          const col = document.createElement("span");
+          col.className = "wm-block-palette-col";
+          col.style.flex = `${ratio} 1 0`;
+          icon.appendChild(col);
+        }
+      } else {
+        icon.textContent = getBlockIcon(def);
+      }
 
       const label = document.createElement("span");
       label.className = "wm-block-label";

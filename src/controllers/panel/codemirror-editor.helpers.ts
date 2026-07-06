@@ -14,6 +14,7 @@ import {
   rectangularSelection,
   crosshairCursor,
   highlightSpecialChars,
+  type ViewUpdate,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -185,7 +186,7 @@ function buildExtensions(
     ]),
     languageCompartment.of(languageExtension(language)),
     readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
-    EditorView.updateListener.of((update) => {
+    EditorView.updateListener.of((update: ViewUpdate) => {
       if (update.docChanged) {
         onChange?.();
       }

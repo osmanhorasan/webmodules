@@ -72,6 +72,7 @@ export interface EditorTopBarOptions {
   readonly showSettings?: boolean;
   readonly showSave?: boolean;
   readonly showExport?: boolean;
+  readonly showSiteExport?: boolean;
   readonly showImport?: boolean;
   readonly showPageSelector?: boolean;
   readonly showPublishToggle?: boolean;
@@ -89,7 +90,6 @@ export interface EditorFeaturesOptions {
   readonly autoSaveInterval?: number;
   readonly validation?: boolean;
   readonly factory?: boolean;
-  readonly apiBaseUrl?: string;
 }
 
 /** Yerleşik UI panelleri */
@@ -134,7 +134,6 @@ export interface ResolvedEditorFeatures {
   readonly autoSaveInterval: number;
   readonly validation: boolean;
   readonly factory: boolean;
-  readonly apiBaseUrl: string;
 }
 
 export interface ResolvedPagesPanel extends EditorPagesPanelOptions {

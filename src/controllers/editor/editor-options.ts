@@ -174,6 +174,7 @@ function resolveTopBar(
       showSettings: true,
       showSave: true,
       showExport: true,
+      showSiteExport: true,
       showImport: true,
       showPageSelector: true,
       showPublishToggle: true,
@@ -189,6 +190,7 @@ function resolveTopBar(
     showSettings: value.showSettings ?? true,
     showSave: value.showSave ?? true,
     showExport: value.showExport ?? true,
+    showSiteExport: value.showSiteExport ?? true,
     showImport: value.showImport ?? true,
     showPageSelector: value.showPageSelector ?? true,
     showPublishToggle: value.showPublishToggle ?? true,
@@ -209,7 +211,6 @@ function resolveFeatures(
     autoSaveInterval: features?.autoSaveInterval ?? 30_000,
     validation: features?.validation ?? true,
     factory: features?.factory ?? true,
-    apiBaseUrl: features?.apiBaseUrl ?? "",
   };
 }
 

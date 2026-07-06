@@ -53,6 +53,24 @@ function validateElementArray(nodes: unknown): nodes is HTMLElementTypes[] {
   return nodes.every((node) => validateElementTree(node));
 }
 
+const HTML_IMPORT_ROOT_CLASS = "wm-import-root";
+
+function isHtmlImportRoot(element: HTMLElementTypes): boolean {
+  if (element.tag !== "div" || !element.children?.length) return false;
+  const cls = element.attributes?.class;
+  if (typeof cls !== "string") return false;
+  return cls.split(/\s+/).includes(HTML_IMPORT_ROOT_CLASS);
+}
+
+export function resolvePageElementsFromHtml(
+  element: HTMLElementTypes,
+): HTMLElementTypes[] {
+  if (isHtmlImportRoot(element)) {
+    return [...element.children!];
+  }
+  return [element];
+}
+
 export function resolveCodeEditorTarget(editor: Editor): CodeEditorTarget | null {
   const state = editor.getState();
   if (state.componentEditMode) {
@@ -257,9 +275,7 @@ function applyHtmlContent(
     return { ok: true, warnings: parsed.warnings };
   }
 
-  const elements = parsed.element.children?.length
-    ? [...parsed.element.children]
-    : [parsed.element];
+  const elements = resolvePageElementsFromHtml(parsed.element);
 
   const prepared = elements.map((element) =>
     BlockControllers.prepareElementForEditor(

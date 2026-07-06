@@ -12,6 +12,7 @@ import {
   getDefaultPersistencePreferences,
   loadPersistencePreferences,
   savePersistencePreferences,
+  testPersistenceConnection,
   validateDatabaseConfig,
 } from "../editor/project-persistence.helpers";
 
@@ -79,7 +80,8 @@ export namespace PersistenceSettingsController {
     root.innerHTML = `
       <h3 class="wm-persistence-title">Kayıt</h3>
       <p class="wm-persistence-hint">
-        Projeyi kaydederken kullanılacak yöntemi seçin. Veritabanı modunda API ve bağlantı bilgileri gerekir.
+        <strong>Proje kayıt API</strong> — JSON kaydetme ve veritabanı senkronu için kullanılır.
+        Tasarım verisi (içerik API) proje ayarlarındaki <code>project.api.baseUrl</code> ile ayrıdır.
       </p>
       <div class="wm-persistence-field">
         <label class="wm-persistence-label" for="wm-persist-backend">Kayıt yöntemi</label>
@@ -96,8 +98,11 @@ export namespace PersistenceSettingsController {
       </div>
       <div class="wm-persistence-db-fields" hidden>
         <div class="wm-persistence-field">
-          <label class="wm-persistence-label" for="wm-persist-api-url">API adresi (POST kayıt, GET /project okuma)</label>
-          <input id="wm-persist-api-url" class="wm-persistence-input" data-persist="apiUrl" type="url" placeholder="https://api.example.com/projects" />
+          <label class="wm-persistence-label" for="wm-persist-api-url">Proje kayıt API adresi</label>
+          <input id="wm-persist-api-url" class="wm-persistence-input" data-persist="apiUrl" type="url" placeholder="http://localhost:3920" />
+        </div>
+        <div class="wm-persistence-field">
+          <button type="button" class="wm-top-bar-btn" data-persist="testConnection">Bağlantıyı test et</button>
         </div>
         <div class="wm-persistence-db-grid">
           <div class="wm-persistence-field">
@@ -201,8 +206,24 @@ export namespace PersistenceSettingsController {
     for (const input of root.querySelectorAll<HTMLInputElement>(
       ".wm-persistence-db-fields [data-persist]",
     )) {
+      if (input.tagName === "BUTTON") continue;
       input.addEventListener("change", persistAndNotify);
     }
+
+    const testBtn = root.querySelector(
+      '[data-persist="testConnection"]',
+    ) as HTMLButtonElement | null;
+    testBtn?.addEventListener("click", () => {
+      const prefs = collectPreferences();
+      if (prefs.backend !== "database" || !prefs.database) {
+        showStatus("Önce veritabanı (API) modunu seçin.", true);
+        return;
+      }
+      void testPersistenceConnection(prefs.database).then((result) => {
+        if (result.ok) showStatus(result.message);
+        else showStatus(result.error, true);
+      });
+    });
 
     return {
       root,

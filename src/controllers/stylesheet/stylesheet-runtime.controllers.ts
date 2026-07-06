@@ -8,6 +8,7 @@ import type { Component } from "../../modules/component/index";
 import type { ProjectSchema } from "../../modules/project/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
+import { transformViewportMediaQueriesForCanvas } from "./stylesheet-viewport.helpers";
 
 export const RUNTIME_STYLES_ID = "wm-runtime-styles" as const;
 
@@ -15,6 +16,8 @@ export interface RuntimeCssContext {
   readonly pageId?: ID;
   readonly componentId?: ID;
   readonly pageContent?: readonly HTMLElementTypes[];
+  /** Canvas viewport genişliğine göre @media kurallarını @container'a çevir */
+  readonly useCanvasViewportQueries?: boolean;
 }
 
 function decodeDataUrlCss(url: string): string {
@@ -176,7 +179,10 @@ export namespace StylesheetRuntimeController {
     project: ProjectSchema,
     context: RuntimeCssContext = {},
   ): void {
-    const css = collectRuntimeCss(project, context);
+    let css = collectRuntimeCss(project, context);
+    if (context.useCanvasViewportQueries) {
+      css = transformViewportMediaQueriesForCanvas(css);
+    }
     injectRuntimeStyles(doc, css);
   }
 

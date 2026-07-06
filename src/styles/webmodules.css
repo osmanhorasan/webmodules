@@ -107,6 +107,8 @@
   transition: width 0.2s ease, max-width 0.2s ease;
   box-sizing: border-box;
   flex-shrink: 0;
+  container-type: inline-size;
+  container-name: wm-canvas-viewport;
 }
 .wm-canvas-viewport-inner {
   min-height: 8rem;
@@ -443,6 +445,19 @@
   color: var(--wm-color-primary);
   background: color-mix(in srgb, var(--wm-color-primary) 12%, var(--wm-color-surface));
   border-radius: 4px;
+}
+.wm-block-palette-preview {
+  width: 2.5rem;
+  gap: 2px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.wm-block-palette-col {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--wm-color-primary) 55%, var(--wm-color-surface));
 }
 .wm-block-label {
   flex: 1;
@@ -2793,6 +2808,8 @@
   border-radius: 8px;
   padding: 1rem;
   box-sizing: border-box;
+  container-type: inline-size;
+  container-name: wm-canvas-viewport;
 }
 .wm-editor-ui-settings-hint {
   margin: 0;
@@ -3040,5 +3057,32 @@
 .wm-top-bar-code-btn.is-active {
   color: var(--wm-color-primary);
   background: color-mix(in srgb, var(--wm-color-primary) 12%, transparent);
+}
+
+/* === api-endpoints + persistence api hints === */
+.wm-api-endpoints-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border-bottom: 1px solid var(--wm-color-border);
+}
+.wm-api-endpoints-hint {
+  margin: 0;
+  font-size: var(--wm-font-size-xs);
+  color: var(--wm-color-text-muted);
+  line-height: 1.4;
+}
+.wm-api-endpoints-status {
+  margin: 0;
+  font-size: var(--wm-font-size-xs);
+  color: var(--wm-color-text-muted);
+}
+.wm-api-endpoints-status.is-error {
+  color: var(--wm-color-error);
+}
+.wm-api-data-placeholder {
+  color: var(--wm-color-text-muted);
+  font-style: italic;
 }
 

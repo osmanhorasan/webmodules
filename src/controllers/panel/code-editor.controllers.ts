@@ -153,7 +153,7 @@ export namespace CodeEditorController {
         });
       }
       if (!shortcutBound) {
-        cmHandle.view.dom.addEventListener("keydown", (event) => {
+        cmHandle.view.dom.addEventListener("keydown", (event: KeyboardEvent) => {
           if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             apply();

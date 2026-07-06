@@ -24,6 +24,19 @@ export class HtmlImportError extends Error {
 }
 
 const URL_ATTRS = new Set(["href", "src", "xlink:href", "poster"]);
+const HTML_IMPORT_ROOT_CLASS = "wm-import-root";
+
+function isWhitespaceOnly(text: string): boolean {
+  return text.trim().length === 0;
+}
+
+function pushTextChild(
+  elementChildren: HTMLElementTypes[],
+  text: string,
+): void {
+  if (isWhitespaceOnly(text)) return;
+  elementChildren.push({ tag: "span", content: text.trim() });
+}
 
 function getParser(doc: Document): DOMParser {
   return doc.defaultView?.DOMParser
@@ -144,7 +157,7 @@ function domToElement(
     }
 
     if (textBuffer.length > 0) {
-      elementChildren.push({ tag: "span", content: textBuffer });
+      pushTextChild(elementChildren, textBuffer);
       textBuffer = "";
     }
 
@@ -159,12 +172,14 @@ function domToElement(
   };
 
   if (elementChildren.length === 0) {
-    const content = textBuffer.length > 0 ? textBuffer : undefined;
-    return content ? { ...base, content } : base;
+    if (textBuffer.length > 0 && !isWhitespaceOnly(textBuffer)) {
+      return { ...base, content: textBuffer };
+    }
+    return base;
   }
 
   if (textBuffer.length > 0) {
-    elementChildren.push({ tag: "span", content: textBuffer });
+    pushTextChild(elementChildren, textBuffer);
   }
 
   return { ...base, children: elementChildren };
@@ -207,7 +222,11 @@ function buildResultTree(
   const element: HTMLElementTypes =
     children.length === 1
       ? children[0]!
-      : { tag: "div", attributes: { class: "wm-import-root" }, children };
+      : {
+          tag: "div",
+          attributes: { class: HTML_IMPORT_ROOT_CLASS },
+          children,
+        };
 
   return {
     element,

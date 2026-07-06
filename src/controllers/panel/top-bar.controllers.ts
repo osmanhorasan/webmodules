@@ -91,6 +91,7 @@ export interface TopBarMountOptions {
   readonly onViewportChange?: (preset: CanvasViewportPreset) => void;
   readonly onSave?: () => void;
   readonly onExport?: () => void;
+  readonly onExportStaticSite?: () => void;
   readonly onImport?: (file: File) => void;
   readonly onPageSelect?: (pageId: ID) => void;
   readonly onPublishToggle?: () => void;
@@ -208,6 +209,13 @@ export namespace TopBarController {
       projectActions.push(
         createIconButton(doc, "Dışa aktar (Ctrl+Shift+S)", ICON_DOWNLOAD, () => {
           options.onExport?.();
+        }),
+      );
+    }
+    if (options.config.showSiteExport !== false && options.onExportStaticSite) {
+      projectActions.push(
+        createIconButton(doc, "Site ZIP dışa aktar", ICON_DOWNLOAD, () => {
+          options.onExportStaticSite?.();
         }),
       );
     }

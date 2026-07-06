@@ -5,6 +5,7 @@
 import type { BlockDefinition } from "../../modules/block/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import { HTMLElementControllers } from "../html/index";
+import { LAYOUT_COLUMN_BLOCK_DEFINITIONS } from "./layout-column-blocks";
 
 function containerBlock(
   id: string,
@@ -30,10 +31,11 @@ function containerBlock(
 }
 
 export const BUILTIN_BLOCK_DEFINITIONS: readonly BlockDefinition[] = [
-  containerBlock("block-div", "Div", "div", "layout", 0),
-  containerBlock("block-section", "Section", "section", "layout", 1),
-  containerBlock("block-header", "Header", "header", "layout", 2),
-  containerBlock("block-footer", "Footer", "footer", "layout", 3),
+  ...LAYOUT_COLUMN_BLOCK_DEFINITIONS,
+  containerBlock("block-div", "Div", "div", "layout", 20),
+  containerBlock("block-section", "Section", "section", "layout", 21),
+  containerBlock("block-header", "Header", "header", "layout", 22),
+  containerBlock("block-footer", "Footer", "footer", "layout", 23),
   {
     id: "block-h1",
     sourceType: "html",

@@ -4,3 +4,4 @@
  */
 export * from "./block.controllers.js";
 export * from "./builtin-blocks.js";
+export * from "./layout-column-blocks.js";
