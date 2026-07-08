@@ -13,13 +13,15 @@ import {
   type CanvasViewportPreset,
 } from "../canvas/canvas-viewport.controllers";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { stripEditorChromeFromDom } from "../editor/element-clone.helpers";
+
+const ICON_PREVIEW = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.75" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>`;
 
 export interface PreviewOverlayHost {
   getProject(): Readonly<ProjectSchema>;
   getCanvasViewport(): CanvasViewportPreset;
   getPageCanvasContent(pageId: ID): readonly HTMLElementTypes[];
-  applyPreviewBindings(doc: Document, pageId: ID): Promise<void>;
-  openPreviewInNewTab(): void;
+  applyPreviewBindings(doc: Document, pageId: ID, container: HTMLElement): Promise<void>;
 }
 
 export interface PreviewOverlayCloseHandle {
@@ -36,8 +38,6 @@ export namespace PreviewOverlayController {
     ensureWebmodulesStyles(doc);
 
     const preset = host.getCanvasViewport();
-    const history: ID[] = [initialPageId];
-    let historyIndex = 0;
 
     const overlay = doc.createElement("div");
     overlay.className = "wm-preview-overlay wm-theme-scope";
@@ -45,42 +45,12 @@ export namespace PreviewOverlayController {
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Sayfa önizleme");
 
-    const bar = doc.createElement("div");
-    bar.className = "wm-preview-bar";
-
-    const titleSpan = doc.createElement("span");
-    bar.appendChild(titleSpan);
-
-    const barActions = doc.createElement("div");
-    barActions.className = "wm-preview-bar-actions";
-
-    const backBtn = doc.createElement("button");
-    backBtn.type = "button";
-    backBtn.className = "wm-top-bar-btn wm-preview-nav-btn";
-    backBtn.title = "Önceki sayfa";
-    backBtn.setAttribute("aria-label", "Önceki sayfa");
-    backBtn.textContent = "◀";
-
-    const forwardBtn = doc.createElement("button");
-    forwardBtn.type = "button";
-    forwardBtn.className = "wm-top-bar-btn wm-preview-nav-btn";
-    forwardBtn.title = "Sonraki sayfa";
-    forwardBtn.setAttribute("aria-label", "Sonraki sayfa");
-    forwardBtn.textContent = "▶";
-
-    const pageSelect = doc.createElement("select");
-    pageSelect.className = "wm-preview-page-select";
-    pageSelect.setAttribute("aria-label", "Önizlenecek sayfa");
-
-    const newTabBtn = doc.createElement("button");
-    newTabBtn.type = "button";
-    newTabBtn.className = "wm-top-bar-btn";
-    newTabBtn.textContent = "Yeni sekmede aç";
-
-    const closeBtn = doc.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "wm-top-bar-btn";
-    closeBtn.textContent = "Kapat";
+    const exitBtn = doc.createElement("button");
+    exitBtn.type = "button";
+    exitBtn.className = "wm-preview-exit-btn";
+    exitBtn.title = "Düzenlemeye dön";
+    exitBtn.setAttribute("aria-label", "Düzenlemeye dön");
+    exitBtn.innerHTML = ICON_PREVIEW;
 
     const deviceShell = doc.createElement("div");
     deviceShell.className = "wm-preview-device-shell";
@@ -98,19 +68,6 @@ export namespace PreviewOverlayController {
     deviceFrame.appendChild(frame);
     deviceShell.appendChild(deviceFrame);
 
-    const pages = host.getProject().pages ?? [];
-
-    const syncPageSelectOptions = (activeId: ID) => {
-      pageSelect.replaceChildren();
-      for (const entry of pages) {
-        const option = doc.createElement("option");
-        option.value = String(entry.id);
-        option.textContent = entry.title;
-        option.selected = entry.id === activeId;
-        pageSelect.appendChild(option);
-      }
-    };
-
     const applyDeviceWidth = () => {
       const width = CANVAS_VIEWPORT_WIDTHS[preset];
       if (width === null) {
@@ -124,20 +81,16 @@ export namespace PreviewOverlayController {
       }
     };
 
-    const updateNavButtons = () => {
-      backBtn.disabled = historyIndex <= 0;
-      forwardBtn.disabled = historyIndex >= history.length - 1;
-    };
-
     const renderPreviewForPage = (targetPageId: ID) => {
+      const pages = host.getProject().pages ?? [];
       const targetPage = pages.find((p) => p.id === targetPageId);
       if (!targetPage) return;
 
-      titleSpan.innerHTML = `<strong>Önizleme:</strong> ${targetPage.title} · ${preset}`;
       inner.replaceChildren();
 
       const pageContent = host.getPageCanvasContent(targetPageId);
       JsonConverter.renderAll(pageContent, inner);
+      stripEditorChromeFromDom(inner);
       const previewDoc = inner.ownerDocument;
       StylesheetRuntimeController.applyRuntimeStyles(previewDoc, host.getProject(), {
         pageId: targetPageId,
@@ -148,18 +101,9 @@ export namespace PreviewOverlayController {
         pageId: targetPageId,
         pageContent,
       });
-      void host.applyPreviewBindings(previewDoc, targetPageId);
-    };
-
-    const showPage = (targetPageId: ID, pushHistory: boolean) => {
-      if (pushHistory) {
-        history.splice(historyIndex + 1);
-        history.push(targetPageId);
-        historyIndex = history.length - 1;
-      }
-      syncPageSelectOptions(targetPageId);
-      updateNavButtons();
-      renderPreviewForPage(targetPageId);
+      void host.applyPreviewBindings(previewDoc, targetPageId, inner).then(() => {
+        stripEditorChromeFromDom(inner);
+      });
     };
 
     const close = () => {
@@ -174,46 +118,16 @@ export namespace PreviewOverlayController {
       }
     };
 
-    backBtn.addEventListener("click", () => {
-      if (historyIndex <= 0) return;
-      historyIndex -= 1;
-      const pageId = history[historyIndex]!;
-      syncPageSelectOptions(pageId);
-      updateNavButtons();
-      renderPreviewForPage(pageId);
-    });
+    exitBtn.addEventListener("click", close);
 
-    forwardBtn.addEventListener("click", () => {
-      if (historyIndex >= history.length - 1) return;
-      historyIndex += 1;
-      const pageId = history[historyIndex]!;
-      syncPageSelectOptions(pageId);
-      updateNavButtons();
-      renderPreviewForPage(pageId);
-    });
-
-    pageSelect.addEventListener("change", () => {
-      showPage(pageSelect.value as ID, true);
-    });
-
-    newTabBtn.addEventListener("click", () => host.openPreviewInNewTab());
-    closeBtn.addEventListener("click", close);
-    overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) close();
-    });
-
-    barActions.append(backBtn, forwardBtn, pageSelect, newTabBtn, closeBtn);
-    bar.appendChild(barActions);
-    overlay.append(bar, deviceShell);
+    overlay.append(exitBtn, deviceShell);
     root.appendChild(overlay);
     doc.addEventListener("keydown", onKeyDown);
 
     applyDeviceWidth();
-    syncPageSelectOptions(initialPageId);
-    updateNavButtons();
     renderPreviewForPage(initialPageId);
 
-    window.requestAnimationFrame(() => closeBtn.focus());
+    window.requestAnimationFrame(() => exitBtn.focus());
 
     return { close };
   }

@@ -46,7 +46,7 @@ export namespace CanvasViewportController {
         `.${CANVAS_VIEWPORT_FRAME_CLASS}`,
       ) as HTMLElement | null;
       if (existingInner && existingFrame) {
-        return createApi(canvasPanel, existingFrame, existingInner, "desktop");
+        return createApi(canvasPanel, existingFrame, existingInner, "full");
       }
     }
 
@@ -72,8 +72,8 @@ export namespace CanvasViewportController {
     scroller.appendChild(frame);
     canvasPanel.appendChild(scroller);
 
-    const api = createApi(canvasPanel, frame, inner, "desktop");
-    api.setPreset("desktop");
+    const api = createApi(canvasPanel, frame, inner, "full");
+    api.setPreset("full");
     return api;
   }
 }

@@ -4,6 +4,7 @@
  */
 import type Editor from "../editor/editor.controllers";
 import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers";
+import { CANVAS_VIEWPORT_WIDTHS } from "../canvas/canvas-viewport.controllers";
 import {
   ElementStyleController,
   STYLE_SECTION_LABELS,
@@ -26,18 +27,48 @@ export const ELEMENT_STYLE_PANEL_ROOT_CLASS = "wm-element-style-panel-root" as c
 
 const ICON_CHEVRON = `<svg class="wm-gs-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 
-const BREAKPOINT_OPTIONS: readonly { id: StyleEditPreset; label: string }[] = [
-  { id: "base", label: "Base" },
-  { id: "mobile", label: "Mobile" },
-  { id: "tablet", label: "Tablet" },
-  { id: "desktop", label: "Desktop" },
+const ICON_MOBILE = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.75" width="7" height="12.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="12.25" r="0.55" fill="currentColor"/></svg>`;
+const ICON_TABLET = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="11.75" r="0.55" fill="currentColor"/></svg>`;
+const ICON_WEB = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M6 13.5h4M8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
+
+const BREAKPOINT_OPTIONS: readonly {
+  readonly editPreset: StyleEditPreset;
+  readonly viewport: CanvasViewportPreset;
+  readonly title: string;
+  readonly icon: string;
+}[] = [
+  {
+    editPreset: "mobile",
+    viewport: "mobile",
+    title: `Mobil (${CANVAS_VIEWPORT_WIDTHS.mobile}px)`,
+    icon: ICON_MOBILE,
+  },
+  {
+    editPreset: "tablet",
+    viewport: "tablet",
+    title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`,
+    icon: ICON_TABLET,
+  },
+  {
+    editPreset: "base",
+    viewport: "full",
+    title: "Web (tam genişlik)",
+    icon: ICON_WEB,
+  },
 ];
 
 function viewportToEditPreset(viewport: CanvasViewportPreset): StyleEditPreset {
-  if (viewport === "mobile" || viewport === "tablet" || viewport === "desktop") {
+  if (viewport === "mobile" || viewport === "tablet") {
     return viewport;
   }
   return "base";
+}
+
+function editPresetToViewport(preset: StyleEditPreset): CanvasViewportPreset {
+  if (preset === "mobile" || preset === "tablet") {
+    return preset;
+  }
+  return "full";
 }
 
 export interface ElementStylePanelMountOptions {
@@ -81,7 +112,10 @@ export namespace ElementStylePanelController {
 
     const getEditPreset = () => editPreset;
 
-    const setEditPreset = (preset: StyleEditPreset) => {
+    const setEditPreset = (
+      preset: StyleEditPreset,
+      opts?: { readonly syncViewport?: boolean },
+    ) => {
       editPreset = preset;
       options.editor.setStyleEditPreset(preset);
       for (const [id, btn] of breakpointButtons) {
@@ -89,19 +123,26 @@ export namespace ElementStylePanelController {
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-selected", String(active));
       }
-      render();
+      if (opts?.syncViewport) {
+        options.editor.setCanvasViewport(editPresetToViewport(preset));
+      }
+      softRefresh();
     };
 
     for (const entry of BREAKPOINT_OPTIONS) {
       const btn = doc.createElement("button");
       btn.type = "button";
       btn.className = "wm-style-breakpoint-btn";
-      btn.dataset.preset = entry.id;
+      btn.dataset.preset = entry.editPreset;
       btn.setAttribute("role", "tab");
-      btn.innerHTML = `<span>${entry.label}</span>`;
-      btn.addEventListener("click", () => setEditPreset(entry.id));
+      btn.title = entry.title;
+      btn.setAttribute("aria-label", entry.title);
+      btn.innerHTML = entry.icon;
+      btn.addEventListener("click", () =>
+        setEditPreset(entry.editPreset, { syncViewport: true }),
+      );
       breakpointBar.appendChild(btn);
-      breakpointButtons.set(entry.id, btn);
+      breakpointButtons.set(entry.editPreset, btn);
     }
 
     const destroySectionForms = () => {
@@ -161,7 +202,6 @@ export namespace ElementStylePanelController {
           fields: sectionFields,
           values,
           onChange,
-          debounceMs: 200,
         });
         sectionForms.set(sectionId, form);
       }
@@ -170,7 +210,55 @@ export namespace ElementStylePanelController {
       scroll.appendChild(sectionEl);
     };
 
-    const render = () => {
+    const updateBreakpointIndicators = (
+      element: NonNullable<ReturnType<typeof options.editor.getSelectedElement>>,
+    ) => {
+      const indicators = ElementStyleController.getBreakpointIndicators(element);
+      for (const [preset, btn] of breakpointButtons) {
+        const dot = btn.querySelector(".wm-style-breakpoint-dot");
+        dot?.remove();
+        const isActive = preset === editPreset;
+        const hasOverride =
+          preset === "base"
+            ? Boolean(indicators.desktop)
+            : preset === "mobile" || preset === "tablet"
+              ? Boolean(indicators[preset])
+              : false;
+        if (hasOverride && !isActive) {
+          const indicator = doc.createElement("span");
+          indicator.className = "wm-style-breakpoint-dot";
+          indicator.title = "Bu ekran için kayıtlı özel stil var";
+          btn.appendChild(indicator);
+        }
+      }
+    };
+
+    const filterSectionFields = (
+      sectionId: StyleSectionId,
+      fields: readonly StyleFieldDef[],
+    ): StyleFieldDef[] => {
+      if (sectionId !== "spacing") return [...fields];
+      return fields.filter(
+        (field) =>
+          !field.path.startsWith("style.margin") &&
+          !field.path.startsWith("style.padding"),
+      );
+    };
+
+    const onChange = (path: string, value: unknown) => {
+      const current = options.editor.getSelectedElement();
+      if (!current) return;
+      const next = ElementStyleController.applyStylePatch(
+        current,
+        path,
+        value,
+        editPreset,
+      );
+      options.editor.updateSelectedElement({ attributes: next.attributes });
+      boxModelMount?.refresh();
+    };
+
+    const fullRender = () => {
       destroySectionForms();
       scroll.replaceChildren();
 
@@ -191,32 +279,7 @@ export namespace ElementStylePanelController {
 
       const fields = ElementStyleController.buildStyleFields(element);
       const values = ElementStyleController.getStyleValues(element, editPreset);
-      const indicators = ElementStyleController.getBreakpointIndicators(element);
-
-      for (const [preset, btn] of breakpointButtons) {
-        if (preset === "base") continue;
-        const dot = btn.querySelector(".wm-style-breakpoint-dot");
-        dot?.remove();
-        if (indicators[preset]) {
-          const indicator = doc.createElement("span");
-          indicator.className = "wm-style-breakpoint-dot";
-          indicator.title = "Override tanımlı";
-          btn.appendChild(indicator);
-        }
-      }
-
-      const onChange = (path: string, value: unknown) => {
-        const current = options.editor.getSelectedElement();
-        if (!current) return;
-        const next = ElementStyleController.applyStylePatch(
-          current,
-          path,
-          value,
-          editPreset,
-        );
-        options.editor.updateSelectedElement({ attributes: next.attributes });
-        boxModelMount?.refresh();
-      };
+      updateBreakpointIndicators(element);
 
       const fieldsBySection = new Map<StyleSectionId, StyleFieldDef[]>();
       for (const field of fields) {
@@ -226,22 +289,61 @@ export namespace ElementStylePanelController {
       }
 
       for (const sectionId of getStyleSections()) {
-        renderSection(sectionId, fieldsBySection.get(sectionId) ?? [], values, onChange);
+        renderSection(
+          sectionId,
+          fieldsBySection.get(sectionId) ?? [],
+          values,
+          onChange,
+        );
       }
+    };
+
+    const softRefresh = () => {
+      const element = options.editor.getSelectedElement();
+      if (!element) {
+        fullRender();
+        return;
+      }
+
+      const elementId = String(
+        (element.attributes as Record<string, unknown>)["data-wm-element-id"] ?? "",
+      );
+
+      if (!elementId || elementId !== activeElementId || sectionForms.size === 0) {
+        fullRender();
+        return;
+      }
+
+      const fields = ElementStyleController.buildStyleFields(element);
+      const values = ElementStyleController.getStyleValues(element, editPreset);
+      updateBreakpointIndicators(element);
+
+      const fieldsBySection = new Map<StyleSectionId, StyleFieldDef[]>();
+      for (const field of fields) {
+        const list = fieldsBySection.get(field.sectionId) ?? [];
+        list.push(field);
+        fieldsBySection.set(field.sectionId, list);
+      }
+
+      for (const sectionId of getStyleSections()) {
+        const form = sectionForms.get(sectionId);
+        if (!form) continue;
+        form.update(filterSectionFields(sectionId, fieldsBySection.get(sectionId) ?? []), values);
+      }
+
+      boxModelMount?.refresh();
     };
 
     setEditPreset(editPreset);
 
     const onViewportChanged = () => {
-      if (editPreset !== "base") {
-        setEditPreset(viewportToEditPreset(options.editor.getCanvasViewport()));
-      }
+      setEditPreset(viewportToEditPreset(options.editor.getCanvasViewport()));
     };
 
     const unsubscribeViewport = options.editor.on("viewport:changed", onViewportChanged);
 
     return {
-      refresh: render,
+      refresh: softRefresh,
       destroy() {
         unsubscribeViewport();
         destroySectionForms();

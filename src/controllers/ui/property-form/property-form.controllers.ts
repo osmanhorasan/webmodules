@@ -256,9 +256,7 @@ export namespace PropertyFormController {
 
     const controls = new Map<string, HTMLElement>();
     let activeFields: readonly PropertyField[] = [];
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
     let suppressChange = false;
-    const debounceMs = options.debounceMs ?? 350;
 
     const emitChange = (path: string, control: HTMLElement) => {
       if (suppressChange) return;
@@ -267,22 +265,28 @@ export namespace PropertyFormController {
       options.onChange(path, readControlValue(field, control));
     };
 
-    const scheduleChange = (path: string, control: HTMLElement) => {
+    const commitChange = (path: string, control: HTMLElement) => {
       if (suppressChange) return;
+      emitChange(path, control);
+    };
 
-      const field = activeFields.find((item) => item.path === path);
-      if (!field) return;
+    const bindCommitOnBlurAndEnter = (path: string, control: HTMLElement) => {
+      control.addEventListener("blur", () => {
+        commitChange(path, control);
+      });
+      control.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commitChange(path, control);
+          (control as HTMLElement).blur();
+        }
+      });
+    };
 
-      if (field.type === "select" || field.type === "boolean") {
-        clearTimeout(debounceTimer);
-        emitChange(path, control);
-        return;
-      }
-
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        emitChange(path, control);
-      }, debounceMs);
+    const bindImmediateChange = (path: string, control: HTMLElement) => {
+      control.addEventListener("change", () => {
+        commitChange(path, control);
+      });
     };
 
     const render = (
@@ -334,26 +338,24 @@ export namespace PropertyFormController {
         }
 
         if (!field.readOnly) {
-          const eventName =
-            field.type === "boolean" || field.type === "select"
-              ? "change"
-              : "input";
-
-          if (field.type === "creatable-select") {
+          if (field.type === "boolean" || field.type === "select") {
+            bindImmediateChange(field.path, control);
+          } else if (field.type === "creatable-select") {
             bindCreatableSelectEvents(control, () => {
-              scheduleChange(field.path, control);
+              commitChange(field.path, control);
             });
-          } else if (field.type === "color" || field.type === "asset") {
-            control.addEventListener("input", () => {
-              scheduleChange(field.path, control);
+          } else if (field.type === "color") {
+            const text = getColorTextInput(control);
+            const picker = control.querySelector(".wm-prop-color-picker") as HTMLInputElement;
+            bindCommitOnBlurAndEnter(field.path, text);
+            picker?.addEventListener("input", () => {
+              text.value = picker.value;
+              commitChange(field.path, control);
             });
-            control.addEventListener("change", () => {
-              scheduleChange(field.path, control);
-            });
+          } else if (field.type === "asset") {
+            bindCommitOnBlurAndEnter(field.path, getAssetTextInput(control));
           } else {
-            control.addEventListener(eventName, () => {
-              scheduleChange(field.path, control);
-            });
+            bindCommitOnBlurAndEnter(field.path, control);
           }
         }
 
@@ -363,11 +365,12 @@ export namespace PropertyFormController {
 
     const setValues = (fields: readonly PropertyField[], values: Record<string, unknown>) => {
       suppressChange = true;
+      const active = doc.activeElement;
       for (const field of fields) {
         const control = controls.get(field.path);
-        if (control) {
-          writeControlValue(field, control, values[field.path]);
-        }
+        if (!control) continue;
+        if (active instanceof Node && control.contains(active)) continue;
+        writeControlValue(field, control, values[field.path]);
       }
       suppressChange = false;
     };
@@ -387,7 +390,6 @@ export namespace PropertyFormController {
         setValues(fields, values);
       },
       destroy() {
-        clearTimeout(debounceTimer);
         root.remove();
       },
     };

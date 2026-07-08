@@ -37,7 +37,6 @@ export namespace CanvasEmptyStateController {
       const pageId = editor.getState().currentPage;
       if (!pageId || editor.getState().componentEditMode || editor.getState().layoutEditMode) {
         overlay.hidden = true;
-        overlay.style.display = "none";
         return;
       }
 
@@ -45,12 +44,10 @@ export namespace CanvasEmptyStateController {
       const hasContent = Boolean(page?.content?.length);
       if (hasContent) {
         overlay.hidden = true;
-        overlay.style.display = "none";
         return;
       }
 
       overlay.hidden = false;
-      overlay.style.display = "flex";
       emptyRoot = EmptyStateController.mount(overlay, {
         icon: ICON_BLOCKS,
         title: "Sayfa boş",

@@ -92,6 +92,39 @@ async function applyComponentRootDomBindings(
   applyContainerPayloadToDom(root, payload.data, options);
 }
 
+function isElementNode(node: ChildNode): node is HTMLElement {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
+async function applyComponentEditRoots(
+  container: HTMLElement,
+  project: ProjectSchema,
+  componentId: ID,
+  options?: LiveDataBindingOptions,
+): Promise<void> {
+  const component = project.components?.find((entry) => entry.id === componentId);
+  const endpointId = component?.dataSource?.endpointId;
+  if (!endpointId) return;
+
+  const roots = [...container.children].filter(isElementNode);
+  if (!roots.length) return;
+
+  const payload = await requestEndpointPayload(project, endpointId);
+  if (!payload.ok) {
+    if (options?.editorPreview) {
+      for (const root of roots) {
+        root.classList.add("wm-api-data-placeholder");
+        root.setAttribute("title", payload.error);
+      }
+    }
+    return;
+  }
+
+  for (const root of roots) {
+    applyContainerPayloadToDom(root, payload.data, options);
+  }
+}
+
 async function resolveComponentRootTree(
   rootNode: HTMLElementTypes,
   project: ProjectSchema,
@@ -170,7 +203,10 @@ export namespace ComponentDataRuntimeController {
     project: ProjectSchema,
     options?: LiveDataBindingOptions,
   ): Promise<void> {
-    const roots = doc.querySelectorAll(`[${BLOCK_COMPONENT_ATTR}]`);
+    const searchRoot = options?.scopeRoot ?? doc.body;
+    if (!searchRoot) return;
+
+    const roots = searchRoot.querySelectorAll(`[${BLOCK_COMPONENT_ATTR}]`);
     if (!roots.length) return;
 
     if (!resolveProjectApiBaseUrl(project)) return;
@@ -181,6 +217,16 @@ export namespace ComponentDataRuntimeController {
         await applyComponentRootDomBindings(root, project, options);
       }),
     );
+  }
+
+  export async function applyComponentEditCanvasBindings(
+    container: HTMLElement,
+    project: ProjectSchema,
+    componentId: ID,
+    options?: LiveDataBindingOptions,
+  ): Promise<void> {
+    if (!resolveProjectApiBaseUrl(project)) return;
+    await applyComponentEditRoots(container, project, componentId, options);
   }
 
   export async function resolveBindingsForProject(

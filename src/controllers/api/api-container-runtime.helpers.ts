@@ -18,6 +18,8 @@ import { readApiFieldValue } from "./api-field.helpers";
 export interface ContainerDomBindingOptions {
   /** Editör canvas: liste klonlamaz, yalnızca şablon satırında önizleme */
   readonly editorPreview?: boolean;
+  /** API bağlama aramasını bu köke sınırla (örn. önizleme paneli) */
+  readonly scopeRoot?: HTMLElement;
 }
 
 export type LiveDataBindingOptions = ContainerDomBindingOptions;
@@ -41,6 +43,10 @@ export function isListTemplateElement(element: HTMLElement): boolean {
 export function isListTemplateNode(node: HTMLElementTypes): boolean {
   const attrs = node.attributes as Record<string, unknown> | undefined;
   return attrs?.[LIST_TEMPLATE_ATTR] !== undefined || hasWmRowClass(node.attributes?.class);
+}
+
+function isElementNode(node: Node): node is HTMLElement {
+  return node.nodeType === Node.ELEMENT_NODE;
 }
 
 export function applyBindingToDomNode(node: HTMLElement, data: unknown): void {
@@ -72,7 +78,7 @@ export function applyBindingsToSubtree(root: HTMLElement, data: unknown): void {
   }
 
   root.querySelectorAll(`[${BIND_MODE_ATTR}="api"][${BIND_FIELD_ATTR}]`).forEach((node) => {
-    if (node instanceof HTMLElement) applyBindingToDomNode(node, data);
+    if (isElementNode(node)) applyBindingToDomNode(node, data);
   });
 }
 
@@ -103,9 +109,35 @@ export function findListTemplateIndex(rootNode: HTMLElementTypes): number | null
   return rowIndex >= 0 ? rowIndex : children.length === 1 ? 0 : null;
 }
 
+function cloneRootForEachItem(root: HTMLElement, items: readonly unknown[]): void {
+  if (!items.length) return;
+
+  const parent = root.parentElement;
+  if (!parent) {
+    applySingleBindingsToRoot(root, items[0]);
+    return;
+  }
+
+  const anchor = root.nextSibling;
+  const prototype = root;
+  prototype.remove();
+
+  for (const item of items) {
+    const clone = prototype.cloneNode(true) as HTMLElement;
+    clone.hidden = false;
+    clone.removeAttribute(LIST_TEMPLATE_ATTR);
+    clone.removeAttribute(LIST_CLONE_ATTR);
+    applyBindingsToSubtree(clone, item);
+    parent.insertBefore(clone, anchor);
+  }
+}
+
 export function applyListBindingsToRoot(root: HTMLElement, items: readonly unknown[]): void {
   const template = findListTemplate(root);
-  if (!template?.parentElement) return;
+  if (!template?.parentElement) {
+    cloneRootForEachItem(root, items);
+    return;
+  }
 
   const container = template.parentElement;
   container.querySelectorAll(`[${LIST_CLONE_ATTR}="true"]`).forEach((node) => node.remove());
@@ -131,11 +163,16 @@ function applyListPreviewToRoot(root: HTMLElement, items: readonly unknown[]): v
   root.querySelectorAll(`[${LIST_CLONE_ATTR}="true"]`).forEach((node) => node.remove());
 
   const template = findListTemplate(root);
-  if (!template) return;
+  if (template) {
+    template.hidden = false;
+    if (items.length) {
+      applyBindingsToSubtree(template, items[0]);
+    }
+    return;
+  }
 
-  template.hidden = false;
   if (items.length) {
-    applyBindingsToSubtree(template, items[0]);
+    applySingleBindingsToRoot(root, items[0]);
   }
 }
 
@@ -185,7 +222,7 @@ export function applySingleBindingsToRoot(root: HTMLElement, data: unknown): voi
 export function clearUnboundApiDumpContent(root: HTMLElement): void {
   const nodes = [root, ...Array.from(root.querySelectorAll("*"))];
   for (const node of nodes) {
-    if (!(node instanceof HTMLElement)) continue;
+    if (!isElementNode(node)) continue;
     if (node.getAttribute(BIND_MODE_ATTR) === "api") continue;
     if (!looksLikeSerializedApiDump(node.textContent)) continue;
 

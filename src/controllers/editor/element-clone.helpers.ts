@@ -36,6 +36,31 @@ export function cloneElementForTemplate(element: HTMLElementTypes): HTMLElementT
   return stripEditorMetadata(cloned);
 }
 
+const EDITOR_CHROME_CLASSES = [
+  BLOCK_EDITOR_CLASS,
+  "wm-element-selected",
+  "wm-block-just-added",
+  "wm-dom-layer-hover",
+  "wm-canvas-element-dragging",
+  "wm-canvas-drop-active",
+  "wm-canvas-nested-drop",
+] as const;
+
+/** Önizleme / export DOM'undan editör görsel ipuçlarını kaldırır */
+export function stripEditorChromeFromDom(root: HTMLElement): void {
+  const nodes = [root, ...Array.from(root.querySelectorAll("*"))];
+  for (const node of nodes) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const element = node as HTMLElement;
+    for (const className of EDITOR_CHROME_CLASSES) {
+      element.classList.remove(className);
+    }
+    if (element.hasAttribute("hidden")) {
+      element.remove();
+    }
+  }
+}
+
 function stripEditorMetadata(node: HTMLElementTypes): HTMLElementTypes {
   const raw = { ...(node.attributes ?? {}) } as Record<string, unknown>;
 

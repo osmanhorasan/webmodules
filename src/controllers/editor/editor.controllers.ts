@@ -598,6 +598,7 @@ export class Editor {
     this.layoutsMount?.update(undefined, layoutId);
     this.prepareEditWorkspaceWithBlocksPanel();
     this.inspectorMount?.refresh();
+    this.canvasEmptyMount?.refresh();
     this.emit("layout:edit-started", { layoutId, layout });
   }
 
@@ -627,6 +628,7 @@ export class Editor {
       this.renderPage(pageId);
     }
     this.inspectorMount?.refresh();
+    this.canvasEmptyMount?.refresh();
     this.emit("layout:edit-ended", { layoutId, affectedPageCount });
   }
 
@@ -661,6 +663,7 @@ export class Editor {
     this.componentsMount?.update(undefined, componentId);
     this.prepareEditWorkspaceWithBlocksPanel();
     this.inspectorMount?.refresh();
+    this.canvasEmptyMount?.refresh();
     this.emit("component:edit-started", { componentId, component });
   }
 
@@ -692,6 +695,7 @@ export class Editor {
       this.renderPage(pageId);
     }
     this.inspectorMount?.refresh();
+    this.canvasEmptyMount?.refresh();
     this.emit("component:edit-ended", { componentId, syncedInstanceCount: syncedCount });
   }
 
@@ -741,6 +745,7 @@ export class Editor {
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();
     this.syncCodeEditorFromModel();
+    this.canvasEmptyMount?.refresh();
     this.emit("layout:canvas-rendered", { layoutId, layout });
   }
 
@@ -833,7 +838,7 @@ export class Editor {
   }
 
   getCanvasViewport(): CanvasViewportPreset {
-    return this.canvasViewportMount?.getPreset() ?? this.state.viewport ?? "desktop";
+    return this.canvasViewportMount?.getPreset() ?? this.state.viewport ?? "full";
   }
 
   getStyleEditPreset(): StyleEditPreset {
@@ -887,8 +892,8 @@ export class Editor {
     return this.buildCanvasContent(this.getPageOrThrow(pageId));
   }
 
-  applyPreviewBindings(doc: Document, pageId: ID): Promise<void> {
-    return this.applyLivePreviewDataBindings(doc, pageId);
+  applyPreviewBindings(doc: Document, pageId: ID, container: HTMLElement): Promise<void> {
+    return this.applyLivePreviewDataBindings(doc, pageId, container);
   }
 
   openPreviewInNewTabPublic(): void {
@@ -3072,6 +3077,7 @@ export class Editor {
       this.getCanvasViewport(),
     );
     this.syncCodeEditorFromModel();
+    this.canvasEmptyMount?.refresh();
     this.emit("component:canvas-rendered", { componentId, component });
   }
 
@@ -3291,17 +3297,42 @@ export class Editor {
       componentId: activeComponentId,
       pageContent,
     });
-    void ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project, {
-      editorPreview: true,
-    });
+    void (activeComponentId
+      ? ComponentDataRuntimeController.applyComponentEditCanvasBindings(
+          this.canvasContainer,
+          this.project,
+          activeComponentId,
+          { editorPreview: true },
+        )
+      : ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project, {
+          editorPreview: true,
+        }));
     void ContentApiRuntimeController.applyDataBindings(doc, this.project, {
       editorPreview: true,
     });
   }
 
-  private async applyLivePreviewDataBindings(doc: Document, pageId: ID): Promise<void> {
-    await ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project);
-    await ContentApiRuntimeController.applyDataBindings(doc, this.project);
+  private async applyLivePreviewDataBindings(
+    doc: Document,
+    pageId: ID,
+    scopeRoot?: HTMLElement,
+  ): Promise<void> {
+    const bindingScope = { scopeRoot };
+    const componentEditId = this.state.componentEditMode;
+    if (componentEditId && this.canvasContainer) {
+      await ComponentDataRuntimeController.applyComponentEditCanvasBindings(
+        this.canvasContainer,
+        this.project,
+        componentEditId,
+      );
+    } else {
+      await ComponentDataRuntimeController.applyComponentDataBindings(
+        doc,
+        this.project,
+        bindingScope,
+      );
+    }
+    await ContentApiRuntimeController.applyDataBindings(doc, this.project, bindingScope);
   }
 
   // ============================================
@@ -5669,8 +5700,8 @@ export class Editor {
       getProject: () => this.project,
       getCanvasViewport: () => this.getCanvasViewport(),
       getPageCanvasContent: (id) => this.getPageCanvasContent(id),
-      applyPreviewBindings: (doc, id) => this.applyPreviewBindings(doc, id),
-      openPreviewInNewTab: () => this.openPreviewInNewTabPublic(),
+      applyPreviewBindings: (doc, id, container) =>
+        this.applyPreviewBindings(doc, id, container),
     };
 
     const handle = PreviewOverlayController.open(
@@ -5821,8 +5852,8 @@ export class Editor {
   }
 
   private mountCanvasEmptyState(): void {
-    if (!this.canvasPanelHost) return;
-    this.canvasEmptyMount = CanvasEmptyStateController.mount(this.canvasPanelHost, this);
+    if (!this.canvasContainer) return;
+    this.canvasEmptyMount = CanvasEmptyStateController.mount(this.canvasContainer, this);
     this.apiBindBadgesMount = CanvasApiBindBadgesController.mount(this.canvasPanelHost, this);
   }
 
@@ -5885,6 +5916,12 @@ export class Editor {
     this.on("page:rendered", () => {
       this.canvasEmptyMount?.refresh();
       this.domLayersMount?.refresh();
+    });
+    this.on("component:canvas-rendered", () => {
+      this.canvasEmptyMount?.refresh();
+    });
+    this.on("layout:canvas-rendered", () => {
+      this.canvasEmptyMount?.refresh();
     });
     this.on("element:selected", () => {
       this.domLayersMount?.refresh();

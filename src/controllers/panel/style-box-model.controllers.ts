@@ -1,14 +1,20 @@
 /**
- * @fileoverview Margin/padding box model mini editörü
+ * @fileoverview Margin/padding box model editörü
  * @module panel/style-box-model
  */
 import type Editor from "../editor/editor.controllers";
-import type { HTMLElementTypes } from "../../modules/html/index";
 import { ElementStyleController } from "../html/element-style.controllers";
 import type { StyleEditPreset } from "../html/responsive-style.helpers";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
+
+const SIDE_LABELS: Record<Side, string> = {
+  top: "Üst",
+  right: "Sağ",
+  bottom: "Alt",
+  left: "Sol",
+};
 
 const MARGIN_PROPS: Record<Side, string> = {
   top: "margin-top",
@@ -42,43 +48,75 @@ export namespace StyleBoxModelController {
     root.className = "wm-style-box-model";
     options.container.appendChild(root);
 
-    const diagram = doc.createElement("div");
-    diagram.className = "wm-style-box-model-diagram";
-
-    const marginRing = doc.createElement("div");
-    marginRing.className = "wm-style-box-model-ring wm-style-box-model-margin";
-    const paddingRing = doc.createElement("div");
-    paddingRing.className = "wm-style-box-model-ring wm-style-box-model-padding";
-    const core = doc.createElement("div");
-    core.className = "wm-style-box-model-core";
-    core.textContent = "Content";
+    const legend = doc.createElement("div");
+    legend.className = "wm-style-box-model-legend";
+    legend.setAttribute("aria-hidden", "true");
+    legend.innerHTML = `
+      <div class="wm-style-box-model-legend-margin">
+        <span class="wm-style-box-model-legend-tag">margin</span>
+        <div class="wm-style-box-model-legend-padding">
+          <span class="wm-style-box-model-legend-tag">padding</span>
+          <div class="wm-style-box-model-legend-core">içerik</div>
+        </div>
+      </div>
+    `;
 
     const marginInputs: Partial<Record<Side, HTMLInputElement>> = {};
     const paddingInputs: Partial<Record<Side, HTMLInputElement>> = {};
 
-    const placeInput = (
-      parent: HTMLElement,
-      side: Side,
+    const createField = (
       kind: "margin" | "padding",
-    ): HTMLInputElement => {
+      side: Side,
+    ): { wrap: HTMLLabelElement; input: HTMLInputElement } => {
+      const wrap = doc.createElement("label");
+      wrap.className = "wm-style-box-model-field";
+
+      const label = doc.createElement("span");
+      label.className = "wm-style-box-model-field-label";
+      label.textContent = SIDE_LABELS[side];
+
       const input = doc.createElement("input");
       input.type = "text";
       input.className = `wm-style-box-model-input wm-style-box-model-${kind}-${side}`;
       input.placeholder = "0";
-      input.setAttribute("aria-label", `${kind} ${side}`);
-      parent.appendChild(input);
-      return input;
+      input.setAttribute("aria-label", `${kind} ${SIDE_LABELS[side]}`);
+      input.autocomplete = "off";
+      input.spellcheck = false;
+
+      wrap.append(label, input);
+      return { wrap, input };
     };
 
-    for (const side of SIDES) {
-      marginInputs[side] = placeInput(marginRing, side, "margin");
-      paddingInputs[side] = placeInput(paddingRing, side, "padding");
-    }
+    const buildGroup = (
+      title: string,
+      kind: "margin" | "padding",
+      store: Partial<Record<Side, HTMLInputElement>>,
+    ): HTMLElement => {
+      const group = doc.createElement("section");
+      group.className = `wm-style-box-model-group is-${kind}`;
 
-    paddingRing.appendChild(core);
-    marginRing.appendChild(paddingRing);
-    diagram.appendChild(marginRing);
-    root.appendChild(diagram);
+      const heading = doc.createElement("h4");
+      heading.className = "wm-style-box-model-group-title";
+      heading.textContent = title;
+
+      const grid = doc.createElement("div");
+      grid.className = "wm-style-box-model-grid";
+
+      for (const side of SIDES) {
+        const { wrap, input } = createField(kind, side);
+        store[side] = input;
+        grid.appendChild(wrap);
+      }
+
+      group.append(heading, grid);
+      return group;
+    };
+
+    root.append(
+      legend,
+      buildGroup("Margin", "margin", marginInputs),
+      buildGroup("Padding", "padding", paddingInputs),
+    );
 
     const applySide = (cssProp: string, value: string) => {
       const element = options.editor.getSelectedElement();

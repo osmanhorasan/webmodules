@@ -149,6 +149,10 @@ async function resolvePageContent(
   };
 }
 
+function isElementNode(node: Node): node is HTMLElement {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
 export namespace ContentApiRuntimeController {
   export async function fetchEndpointData(
     project: ProjectSchema,
@@ -185,10 +189,10 @@ export namespace ContentApiRuntimeController {
     project: ProjectSchema,
     options?: LiveDataBindingOptions,
   ): Promise<void> {
-    const root = doc.body;
-    if (!root) return;
+    const searchRoot = options?.scopeRoot ?? doc.body;
+    if (!searchRoot) return;
 
-    const nodes = root.querySelectorAll(`[${CONTENT_API_ENDPOINT_ATTR}]`);
+    const nodes = searchRoot.querySelectorAll(`[${CONTENT_API_ENDPOINT_ATTR}]`);
     if (!nodes.length) return;
 
     const baseUrl = resolveProjectApiBaseUrl(project);
@@ -198,7 +202,7 @@ export namespace ContentApiRuntimeController {
 
     await Promise.all(
       Array.from(nodes).map(async (node) => {
-        if (!(node instanceof HTMLElement)) return;
+        if (!isElementNode(node)) return;
         if (node.closest(`[${BLOCK_COMPONENT_ATTR}]`)) return;
 
         const endpointId = node.getAttribute(CONTENT_API_ENDPOINT_ATTR)?.trim();

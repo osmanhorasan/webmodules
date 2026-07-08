@@ -28,18 +28,14 @@ const ICON_PUBLISH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.
 const ICON_MOBILE = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.75" width="7" height="12.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="12.25" r="0.55" fill="currentColor"/></svg>`;
 const ICON_TABLET = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="11.75" r="0.55" fill="currentColor"/></svg>`;
 const ICON_DESKTOP = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M6 13.5h4M8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
-const ICON_FULL = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5V2.75h1.75M11.75 2.75H13.5V4.5M13.5 11.5V13.25H11.75M4.25 13.25H2.5V11.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
 const VIEWPORT_PRESETS: readonly {
   readonly id: CanvasViewportPreset;
-  readonly label: string;
   readonly title: string;
   readonly icon: string;
 }[] = [
-  { id: "mobile", label: "Mobil", title: `Mobil (${CANVAS_VIEWPORT_WIDTHS.mobile}px)`, icon: ICON_MOBILE },
-  { id: "tablet", label: "Tablet", title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`, icon: ICON_TABLET },
-  { id: "desktop", label: "PC", title: `Masaüstü (${CANVAS_VIEWPORT_WIDTHS.desktop}px)`, icon: ICON_DESKTOP },
-  { id: "full", label: "Tam", title: "Tam genişlik", icon: ICON_FULL },
+  { id: "mobile", title: `Mobil (${CANVAS_VIEWPORT_WIDTHS.mobile}px)`, icon: ICON_MOBILE },
+  { id: "tablet", title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`, icon: ICON_TABLET },
+  { id: "full", title: "Web (tam genişlik)", icon: ICON_DESKTOP },
 ];
 
 function formatSaveStatus(
@@ -150,7 +146,7 @@ export namespace TopBarController {
     viewportGroup.setAttribute("aria-label", "Önizleme genişliği");
 
     const viewportButtons = new Map<CanvasViewportPreset, HTMLButtonElement>();
-    let activeViewport = options.initialViewport ?? "desktop";
+    let activeViewport = options.initialViewport ?? "full";
 
     const setViewportActive = (preset: CanvasViewportPreset) => {
       activeViewport = preset;
@@ -165,7 +161,8 @@ export namespace TopBarController {
       btn.type = "button";
       btn.className = TOP_BAR_VIEWPORT_BTN_CLASS;
       btn.title = preset.title;
-      btn.innerHTML = `${preset.icon}<span class="wm-top-bar-viewport-label">${preset.label}</span>`;
+      btn.setAttribute("aria-label", preset.title);
+      btn.innerHTML = preset.icon;
       btn.addEventListener("click", () => {
         setViewportActive(preset.id);
         options.onViewportChange?.(preset.id);
@@ -298,11 +295,6 @@ export namespace TopBarController {
         }),
       );
     }
-    viewActions.push(
-      createIconButton(doc, "Editör karanlık mod", ICON_DESKTOP, () => {
-        options.editor.toggleEditorChromeDarkMode();
-      }),
-    );
     if (viewActions.length > 0) {
       if (actions.childElementCount > 0) appendDivider(doc, actions);
       for (const btn of viewActions) actions.appendChild(btn);
