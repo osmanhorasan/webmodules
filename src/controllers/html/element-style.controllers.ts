@@ -139,6 +139,9 @@ const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
       { label: "Bold", value: "700" },
     ],
   }),
+  field("font-family", "Font family", "typography", "select", {
+    options: [SELECT_DEFAULT],
+  }),
   field("line-height", "Line height", "typography", "dimension", {
     ...LINE_HEIGHT_DIMENSION,
     placeholder: "1.5",
@@ -193,9 +196,42 @@ const BORDER_FIELDS: StyleFieldDef[] = [
   }),
 ];
 
+const BORDER_RADIUS_CORNER_FIELDS: StyleFieldDef[] = [
+  field("border-top-left-radius", "Top left", "border", "dimension", RADIUS_DIMENSION),
+  field("border-top-right-radius", "Top right", "border", "dimension", RADIUS_DIMENSION),
+  field("border-bottom-right-radius", "Bottom right", "border", "dimension", RADIUS_DIMENSION),
+  field("border-bottom-left-radius", "Bottom left", "border", "dimension", RADIUS_DIMENSION),
+];
+
+const BORDER_WIDTH_SIDE_FIELDS: StyleFieldDef[] = [
+  field("border-top-width", "Top", "border", "dimension", BORDER_SIZE_DIMENSION),
+  field("border-right-width", "Right", "border", "dimension", BORDER_SIZE_DIMENSION),
+  field("border-bottom-width", "Bottom", "border", "dimension", BORDER_SIZE_DIMENSION),
+  field("border-left-width", "Left", "border", "dimension", BORDER_SIZE_DIMENSION),
+];
+
+const BORDER_COLOR_SIDE_FIELDS: StyleFieldDef[] = [
+  field("border-top-color", "Top", "border", "color", { themeTokens: "colors" }),
+  field("border-right-color", "Right", "border", "color", { themeTokens: "colors" }),
+  field("border-bottom-color", "Bottom", "border", "color", { themeTokens: "colors" }),
+  field("border-left-color", "Left", "border", "color", { themeTokens: "colors" }),
+];
+
+export const BORDER_ADVANCED_FIELDS: StyleFieldDef[] = [
+  ...BORDER_RADIUS_CORNER_FIELDS,
+  ...BORDER_WIDTH_SIDE_FIELDS,
+  ...BORDER_COLOR_SIDE_FIELDS,
+];
+
 const EFFECT_FIELDS: StyleFieldDef[] = [
   field("box-shadow", "Box shadow", "effects", "string", {
     placeholder: "0 4px 12px rgba(0,0,0,0.1)",
+  }),
+  field("filter", "Filter", "effects", "string", {
+    placeholder: "blur(4px)",
+  }),
+  field("transition", "Transition", "effects", "string", {
+    placeholder: "all 0.2s ease",
   }),
   field("cursor", "Cursor", "effects", "select", {
     options: [
@@ -261,6 +297,14 @@ const FLEX_FIELDS: StyleFieldDef[] = [
     ...SPACING_DIMENSION,
     placeholder: "0",
   }),
+  field("row-gap", "Row gap", "flex", "dimension", {
+    ...SPACING_DIMENSION,
+    placeholder: "0",
+  }),
+  field("column-gap", "Column gap", "flex", "dimension", {
+    ...SPACING_DIMENSION,
+    placeholder: "0",
+  }),
   field("grid-template-columns", "Grid columns", "flex", "string", {
     placeholder: "1fr 1fr",
   }),
@@ -273,6 +317,7 @@ const ALL_FIELDS: StyleFieldDef[] = [
   ...TYPOGRAPHY_FIELDS,
   ...COLOR_FIELDS,
   ...BORDER_FIELDS,
+  ...BORDER_ADVANCED_FIELDS,
   ...EFFECT_FIELDS,
   ...FLEX_FIELDS,
 ];

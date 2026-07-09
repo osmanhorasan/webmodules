@@ -15,7 +15,9 @@ import {
 } from "../form-controls/form-controls.helpers";
 import { UnitPickerController } from "../unit-picker/unit-picker.controllers";
 import { createStyleFieldHeader } from "./style-field-header.helpers";
-import { isFieldModified } from "./style-field-state.helpers";
+import { isFieldInherited, isFieldModified } from "./style-field-state.helpers";
+import { getStyleFieldLabel } from "../../panel/style-panel-i18n.helpers";
+import { createStyleBindHandler } from "./style-bind-mount.helpers";
 
 export interface StyleFieldMountContext {
   readonly doc: Document;
@@ -24,6 +26,7 @@ export interface StyleFieldMountContext {
   readonly values: Record<string, unknown>;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onReset: (path: string) => void;
+  readonly onBindElement?: (element: HTMLElementTypes) => void;
   readonly getTheme?: () => Theme | null | undefined;
   readonly previewScope?: Element | null;
 }
@@ -42,6 +45,37 @@ function pathValue(values: Record<string, unknown>, path: string): string {
 
 const noopThemeRefresh = () => undefined;
 
+function createFieldHeader(
+  ctx: StyleFieldMountContext,
+  field: StyleFieldDef,
+): ReturnType<typeof createStyleFieldHeader> {
+  return createStyleFieldHeader({
+    doc: ctx.doc,
+    label: getStyleFieldLabel(field.cssProp),
+    modified: isFieldModified(ctx.element, ctx.editPreset, field),
+    inherited: isFieldInherited(ctx.element, ctx.editPreset, field),
+    onReset: () => ctx.onReset(field.path),
+    onBind: ctx.onBindElement
+      ? createStyleBindHandler({
+          element: ctx.element,
+          cssProp: field.cssProp,
+          onElementUpdate: ctx.onBindElement,
+        })
+      : undefined,
+  });
+}
+
+function syncFieldHeader(
+  header: ReturnType<typeof createStyleFieldHeader>,
+  element: HTMLElementTypes,
+  preset: StyleEditPreset,
+  field: StyleFieldDef,
+): void {
+  const modified = isFieldModified(element, preset, field);
+  header.setModified(modified);
+  header.setInherited(!modified && isFieldInherited(element, preset, field));
+}
+
 export function mountSelectField(
   ctx: StyleFieldMountContext,
   field: StyleFieldDef,
@@ -50,12 +84,7 @@ export function mountSelectField(
   const root = doc.createElement("div");
   root.className = "wm-sp-control-block";
 
-  const header = createStyleFieldHeader({
-    doc,
-    label: field.label,
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    onReset: () => ctx.onReset(field.path),
-  });
+  const header = createFieldHeader(ctx, field);
 
   const select = doc.createElement("select");
   select.className = "wm-sp-select wm-gs-select";
@@ -68,7 +97,7 @@ export function mountSelectField(
 
   const write = (value: string) => {
     select.value = value;
-    header.setModified(isFieldModified(ctx.element, ctx.editPreset, field));
+    syncFieldHeader(header, ctx.element, ctx.editPreset, field);
   };
 
   write(pathValue(ctx.values, field.path));
@@ -84,7 +113,7 @@ export function mountSelectField(
     root,
     refresh(element, values, preset) {
       write(pathValue(values, field.path));
-      header.setModified(isFieldModified(element, preset, field));
+      syncFieldHeader(header, element, preset, field);
     },
     refreshThemePreviews: noopThemeRefresh,
     destroy() {
@@ -102,12 +131,7 @@ export function mountDimensionField(
   const root = doc.createElement("div");
   root.className = "wm-sp-control-block";
 
-  const header = createStyleFieldHeader({
-    doc,
-    label: field.label,
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    onReset: () => ctx.onReset(field.path),
-  });
+  const header = createFieldHeader(ctx, field);
 
   const presetConfig = presetId
     ? UnitPickerController.toDimensionFieldExtra(presetId)
@@ -142,7 +166,7 @@ export function mountDimensionField(
     root,
     refresh(element, values, preset) {
       dimension.writeValue(pathValue(values, field.path));
-      header.setModified(isFieldModified(element, preset, field));
+      syncFieldHeader(header, element, preset, field);
     },
     refreshThemePreviews() {
       dimension.refreshTokenPreview();
@@ -162,12 +186,7 @@ export function mountTextField(
   const root = doc.createElement("div");
   root.className = "wm-sp-control-block";
 
-  const header = createStyleFieldHeader({
-    doc,
-    label: field.label,
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    onReset: () => ctx.onReset(field.path),
-  });
+  const header = createFieldHeader(ctx, field);
 
   const input = doc.createElement("input");
   input.type = inputType;
@@ -187,7 +206,7 @@ export function mountTextField(
     root,
     refresh(element, values, preset) {
       input.value = pathValue(values, field.path);
-      header.setModified(isFieldModified(element, preset, field));
+      syncFieldHeader(header, element, preset, field);
     },
     refreshThemePreviews: noopThemeRefresh,
     destroy() {
@@ -205,12 +224,7 @@ export function mountThemeStringField(
   const root = doc.createElement("div");
   root.className = "wm-sp-control-block";
 
-  const header = createStyleFieldHeader({
-    doc,
-    label: field.label,
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    onReset: () => ctx.onReset(field.path),
-  });
+  const header = createFieldHeader(ctx, field);
 
   const stack = doc.createElement("div");
   stack.className = "wm-sp-token-string";
@@ -249,7 +263,7 @@ export function mountThemeStringField(
     root,
     refresh(element, values, preset) {
       input.value = pathValue(values, field.path);
-      header.setModified(isFieldModified(element, preset, field));
+      syncFieldHeader(header, element, preset, field);
     },
     refreshThemePreviews() {
       tokenMount?.rebuild();
@@ -268,12 +282,7 @@ export function mountColorField(
   const root = doc.createElement("div");
   root.className = "wm-sp-control-block";
 
-  const header = createStyleFieldHeader({
-    doc,
-    label: field.label,
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    onReset: () => ctx.onReset(field.path),
-  });
+  const header = createFieldHeader(ctx, field);
 
   const color = createColorControl({
     doc,
@@ -295,7 +304,7 @@ export function mountColorField(
     root,
     refresh(element, values, preset) {
       color.writeValue(pathValue(values, field.path));
-      header.setModified(isFieldModified(element, preset, field));
+      syncFieldHeader(header, element, preset, field);
     },
     refreshThemePreviews() {
       color.refreshTokenPreview();

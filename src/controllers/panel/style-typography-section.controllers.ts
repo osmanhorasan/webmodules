@@ -29,6 +29,9 @@ import {
   GS_CONTROL_CLASSES,
 } from "../ui/form-controls/form-controls.helpers";
 import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers";
+import { getStyleFieldLabel, getStyleSectionTitle } from "./style-panel-i18n.helpers";
+import { mountFontFamilyField } from "../ui/style-controls/style-font-picker.helpers";
+import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
 
 const TYPO_PAIRS: [string, string][] = [
   ["font-size", "font-weight"],
@@ -77,7 +80,7 @@ export namespace StyleTypographySectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Typography",
+      title: getStyleSectionTitle("typography"),
       open: options.open ?? false,
       modified: isSectionModified(element, preset, fields),
     });
@@ -86,10 +89,14 @@ export namespace StyleTypographySectionController {
     const refreshers: Array<() => void> = [];
     const themeRefreshers: Array<() => void> = [];
 
+    const onBindElement = (next: typeof element) => {
+      options.editor.updateSelectedElement({ attributes: next.attributes });
+    };
+
     const mountSelectCell = (field: StyleFieldDef) => {
       const header = createStyleFieldHeader({
         doc,
-        label: field.label,
+        label: getStyleFieldLabel(field.cssProp),
         modified: isFieldModified(element, preset, field),
         onReset: () => options.onChange(field.path, undefined),
       });
@@ -121,7 +128,7 @@ export namespace StyleTypographySectionController {
       const presetConfig = UnitPickerController.toDimensionFieldExtra(presetId);
       const header = createStyleFieldHeader({
         doc,
-        label: field.label,
+        label: getStyleFieldLabel(field.cssProp),
         modified: isFieldModified(element, preset, field),
         onReset: () => options.onChange(field.path, undefined),
       });
@@ -161,7 +168,7 @@ export namespace StyleTypographySectionController {
     const mountColorCell = (field: StyleFieldDef) => {
       const header = createStyleFieldHeader({
         doc,
-        label: field.label,
+        label: getStyleFieldLabel(field.cssProp),
         modified: isFieldModified(element, preset, field),
         onReset: () => options.onChange(field.path, undefined),
       });
@@ -210,7 +217,7 @@ export namespace StyleTypographySectionController {
       alignBlock.className = "wm-sp-control-block wm-sp-align-block";
       const header = createStyleFieldHeader({
         doc,
-        label: "Align",
+        label: getStyleFieldLabel("text-align"),
         modified: isFieldModified(element, preset, alignField),
         onReset: () => options.onChange(alignField.path, undefined),
       });
@@ -235,6 +242,42 @@ export namespace StyleTypographySectionController {
         const vals = ElementStyleController.getStyleValues(current, p);
         segment.writeValue(String(vals[alignField.path] ?? ""));
         header.setModified(isFieldModified(current, p, alignField));
+      });
+    }
+
+    const fontFamilyField = fields.find((f) => f.cssProp === "font-family");
+    if (fontFamilyField) {
+      const fontBlock = doc.createElement("div");
+      fontBlock.className = "wm-sp-control-block wm-sp-font-family";
+      const fontMount = mountFontFamilyField({
+        doc,
+        element,
+        field: fontFamilyField,
+        editPreset: preset,
+        value: String(values[fontFamilyField.path] ?? ""),
+        getTheme: () => options.editor.getTheme(),
+        onChange: (value) => options.onChange(fontFamilyField.path, value),
+        onReset: () => options.onChange(fontFamilyField.path, undefined),
+        onBind: createStyleBindHandler({
+          element,
+          cssProp: fontFamilyField.cssProp,
+          onElementUpdate: onBindElement,
+        }),
+      });
+      fontBlock.appendChild(fontMount.root);
+      shell.body.prepend(fontBlock);
+      refreshers.push(() => {
+        const current = options.editor.getSelectedElement();
+        if (!current) return;
+        const vals = ElementStyleController.getStyleValues(
+          current,
+          options.getEditPreset(),
+        );
+        fontMount.refresh(
+          current,
+          String(vals[fontFamilyField.path] ?? ""),
+          options.getEditPreset(),
+        );
       });
     }
 

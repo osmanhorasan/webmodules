@@ -10,7 +10,11 @@ import {
   type StyleSectionId,
   getStyleSections,
 } from "../html/element-style.controllers";
-import { type StyleEditPreset } from "../html/responsive-style.helpers";
+import {
+  type StyleEditPreset,
+  styleEditPresetToViewport,
+  viewportToStyleEditPreset,
+} from "../html/responsive-style.helpers";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 import { getMessages } from "../../i18n";
 import { StyleLayoutSectionController } from "./style-layout-section.controllers";
@@ -25,50 +29,47 @@ export const ELEMENT_STYLE_PANEL_ROOT_CLASS = "wm-element-style-panel-root" as c
 
 const ICON_MOBILE = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.75" width="7" height="12.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="12.25" r="0.55" fill="currentColor"/></svg>`;
 const ICON_TABLET = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="11.75" r="0.55" fill="currentColor"/></svg>`;
-const ICON_WEB = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M6 13.5h4M8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
+const ICON_DESKTOP = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M5.5 14h5M8 12v2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
+const ICON_WEB = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="13" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M5 13h6" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
 
-const BREAKPOINT_OPTIONS: readonly {
+function buildBreakpointOptions(): readonly {
   readonly editPreset: StyleEditPreset;
   readonly viewport: CanvasViewportPreset;
   readonly title: string;
   readonly hint: string;
   readonly icon: string;
-}[] = [
-  {
-    editPreset: "mobile",
-    viewport: "mobile",
-    title: `Mobil (${CANVAS_VIEWPORT_WIDTHS.mobile}px)`,
-    hint: getMessages().stylePanel.breakpointMobileHint,
-    icon: ICON_MOBILE,
-  },
-  {
-    editPreset: "tablet",
-    viewport: "tablet",
-    title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`,
-    hint: getMessages().stylePanel.breakpointTabletHint,
-    icon: ICON_TABLET,
-  },
-  {
-    editPreset: "base",
-    viewport: "full",
-    title: "Web (temel stil)",
-    hint: getMessages().stylePanel.breakpointBaseHint,
-    icon: ICON_WEB,
-  },
-];
-
-function viewportToEditPreset(viewport: CanvasViewportPreset): StyleEditPreset {
-  if (viewport === "mobile" || viewport === "tablet") {
-    return viewport;
-  }
-  return "base";
-}
-
-function editPresetToViewport(preset: StyleEditPreset): CanvasViewportPreset {
-  if (preset === "mobile" || preset === "tablet") {
-    return preset;
-  }
-  return "full";
+}[] {
+  const m = getMessages().stylePanel;
+  return [
+    {
+      editPreset: "mobile",
+      viewport: "mobile",
+      title: `Mobil (${CANVAS_VIEWPORT_WIDTHS.mobile}px)`,
+      hint: m.breakpointMobileHint,
+      icon: ICON_MOBILE,
+    },
+    {
+      editPreset: "tablet",
+      viewport: "tablet",
+      title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`,
+      hint: m.breakpointTabletHint,
+      icon: ICON_TABLET,
+    },
+    {
+      editPreset: "desktop",
+      viewport: "desktop",
+      title: `Desktop (${CANVAS_VIEWPORT_WIDTHS.desktop}px)`,
+      hint: m.breakpointDesktopHint,
+      icon: ICON_DESKTOP,
+    },
+    {
+      editPreset: "base",
+      viewport: "full",
+      title: m.breakpointBaseTitle,
+      hint: m.breakpointBaseHint,
+      icon: ICON_WEB,
+    },
+  ];
 }
 
 interface SectionHandle {
@@ -108,7 +109,7 @@ export namespace ElementStylePanelController {
     root.append(breakpointBar, scroll);
     options.container.appendChild(root);
 
-    let editPreset: StyleEditPreset = viewportToEditPreset(
+    let editPreset: StyleEditPreset = viewportToStyleEditPreset(
       options.editor.getCanvasViewport(),
     );
     let activeElementId: string | undefined;
@@ -209,12 +210,12 @@ export namespace ElementStylePanelController {
         btn.setAttribute("aria-selected", String(active));
       }
       if (opts?.syncViewport) {
-        options.editor.setCanvasViewport(editPresetToViewport(preset));
+        options.editor.setCanvasViewport(styleEditPresetToViewport(preset));
       }
       softRefresh();
     };
 
-    for (const entry of BREAKPOINT_OPTIONS) {
+    for (const entry of buildBreakpointOptions()) {
       const btn = doc.createElement("button");
       btn.type = "button";
       btn.className = "wm-style-breakpoint-btn";
@@ -240,8 +241,8 @@ export namespace ElementStylePanelController {
         const isActive = preset === editPreset;
         const hasOverride =
           preset === "base"
-            ? Boolean(indicators.desktop)
-            : preset === "mobile" || preset === "tablet"
+            ? false
+            : preset === "mobile" || preset === "tablet" || preset === "desktop"
               ? Boolean(indicators[preset])
               : false;
         if (hasOverride && !isActive) {
@@ -303,7 +304,7 @@ export namespace ElementStylePanelController {
     setEditPreset(editPreset);
 
     const onViewportChanged = () => {
-      setEditPreset(viewportToEditPreset(options.editor.getCanvasViewport()));
+      setEditPreset(viewportToStyleEditPreset(options.editor.getCanvasViewport()));
     };
 
     const unsubscribeViewport = options.editor.on("viewport:changed", onViewportChanged);

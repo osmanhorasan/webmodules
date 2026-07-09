@@ -156,3 +156,23 @@ export function isPropertyModifiedOnLayer(
   const layerStyle = readStyleLayer(element, editPreset);
   return Boolean(readStyleProperty(layerStyle, cssProp).trim());
 }
+
+/** Canvas viewport → stil düzenleme katmanı */
+export function viewportToStyleEditPreset(
+  viewport: CanvasViewportPreset,
+): StyleEditPreset {
+  if (viewport === "mobile" || viewport === "tablet" || viewport === "desktop") {
+    return viewport;
+  }
+  return "base";
+}
+
+/** Stil düzenleme katmanı → canvas viewport */
+export function styleEditPresetToViewport(
+  preset: StyleEditPreset,
+): CanvasViewportPreset {
+  if (preset === "mobile" || preset === "tablet" || preset === "desktop") {
+    return preset;
+  }
+  return "full";
+}

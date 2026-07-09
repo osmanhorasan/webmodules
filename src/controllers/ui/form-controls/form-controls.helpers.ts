@@ -98,6 +98,8 @@ export interface ColorControlOptions {
   readonly getTheme?: () => Theme | null | undefined;
   readonly previewScope?: Element | null;
   readonly onChange?: () => void;
+  /** Kenar/köşe grid hücreleri için küçük swatch + kısa hex */
+  readonly compact?: boolean;
 }
 
 export interface ColorControlResult {
@@ -329,9 +331,11 @@ export function createDimensionControl(
 export function createColorControl(options: ColorControlOptions): ColorControlResult {
   const classes = options.classes ?? GS_CONTROL_CLASSES;
   const doc = options.doc;
+  const compact = Boolean(options.compact);
 
   const root = doc.createElement("div");
   root.className = classes.colorWrap ?? "wm-prop-color-row";
+  if (compact) root.classList.add("is-compact");
 
   const picker = doc.createElement("input");
   picker.type = "color";
@@ -340,7 +344,7 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
 
   const text = doc.createElement("input");
   text.className = `${classes.input ?? "wm-prop-input"} wm-prop-color-text wm-gs-hex`;
-  text.placeholder = options.placeholder ?? "#2563eb";
+  text.placeholder = compact ? "#000" : (options.placeholder ?? "#2563eb");
   text.readOnly = Boolean(options.readOnly);
 
   picker.addEventListener("input", () => {
@@ -359,7 +363,7 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
 
   let rebuildTokenSelect: (() => void) | undefined;
 
-  if (options.themeTokens === "colors") {
+  if (options.themeTokens === "colors" && !compact) {
     const tokenMount = mountThemeTokenSelect(doc, root, {
       category: "colors",
       getTheme: options.getTheme,
@@ -381,6 +385,8 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
     text.value = normalized;
     if (normalized && /^#[0-9a-fA-F]{6}$/i.test(normalized)) {
       picker.value = normalized;
+    } else if (!normalized) {
+      picker.value = "#000000";
     }
   };
 

@@ -14,15 +14,16 @@ import { isSectionModified } from "../ui/style-controls/style-field-state.helper
 import {
   mountSelectField,
   mountTextField,
-  mountThemeStringField,
   refreshMountedThemePreviews,
   type MountedStyleField,
   type StyleFieldMountContext,
 } from "../ui/style-controls/style-field-mount.helpers";
-
-const EFFECTS_WITH_OPACITY = [
-  ...EFFECT_FIELDS,
-] as StyleFieldDef[];
+import {
+  mountShadowLayersBuilder,
+  mountSimpleEffectField,
+} from "../ui/style-controls/style-effects-builder.helpers";
+import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
+import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
 
 export interface StyleEffectsSectionMountOptions {
   readonly container: HTMLElement;
@@ -58,12 +59,19 @@ export namespace StyleEffectsSectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Effects",
+      title: getStyleSectionTitle("effects"),
       open: options.open ?? false,
       modified: isSectionModified(element, preset, fields),
     });
 
     const mounted: MountedStyleField[] = [];
+    const customRefreshers: Array<() => void> = [];
+    const themeRefreshers: Array<() => void> = [];
+
+    const onBindElement = (next: typeof element) => {
+      options.editor.updateSelectedElement({ attributes: next.attributes });
+    };
+
     const makeCtx = (): StyleFieldMountContext => ({
       doc,
       element,
@@ -71,6 +79,7 @@ export namespace StyleEffectsSectionController {
       values,
       onChange: options.onChange,
       onReset: (path) => options.onChange(path, undefined),
+      onBindElement,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -82,14 +91,80 @@ export namespace StyleEffectsSectionController {
       shell.body.appendChild(opacity.root);
     }
 
-    for (const field of EFFECTS_WITH_OPACITY) {
+    for (const field of EFFECT_FIELDS) {
       if (field.cssProp === "opacity") continue;
+
+      if (field.cssProp === "box-shadow") {
+        const shadow = mountShadowLayersBuilder({
+          doc,
+          element,
+          field,
+          editPreset: preset,
+          value: String(values[field.path] ?? ""),
+          getTheme: () => options.editor.getTheme(),
+          previewScope: options.previewScope,
+          onChange: (value) => options.onChange(field.path, value),
+          onReset: () => options.onChange(field.path, undefined),
+          onBind: createStyleBindHandler({
+            element,
+            cssProp: field.cssProp,
+            onElementUpdate: onBindElement,
+          }),
+        });
+        shell.body.appendChild(shadow.root);
+        customRefreshers.push(() => {
+          const current = options.editor.getSelectedElement();
+          if (!current) return;
+          const vals = ElementStyleController.getStyleValues(
+            current,
+            options.getEditPreset(),
+          );
+          shadow.refresh(
+            current,
+            String(vals[field.path] ?? ""),
+            options.getEditPreset(),
+          );
+        });
+        themeRefreshers.push(() => shadow.refreshThemePreviews());
+        continue;
+      }
+
+      if (field.cssProp === "filter" || field.cssProp === "transition") {
+        const effect = mountSimpleEffectField({
+          doc,
+          element,
+          field,
+          editPreset: preset,
+          value: String(values[field.path] ?? ""),
+          onChange: (value) => options.onChange(field.path, value),
+          onReset: () => options.onChange(field.path, undefined),
+          onBind: createStyleBindHandler({
+            element,
+            cssProp: field.cssProp,
+            onElementUpdate: onBindElement,
+          }),
+        });
+        shell.body.appendChild(effect.root);
+        customRefreshers.push(() => {
+          const current = options.editor.getSelectedElement();
+          if (!current) return;
+          const vals = ElementStyleController.getStyleValues(
+            current,
+            options.getEditPreset(),
+          );
+          effect.refresh(
+            current,
+            String(vals[field.path] ?? ""),
+            options.getEditPreset(),
+          );
+        });
+        continue;
+      }
+
       const control =
-        field.cssProp === "box-shadow"
-          ? mountThemeStringField(makeCtx(), field, "shadows")
-          : field.type === "select"
-            ? mountSelectField(makeCtx(), field)
-            : mountTextField(makeCtx(), field);
+        field.type === "select"
+          ? mountSelectField(makeCtx(), field)
+          : mountTextField(makeCtx(), field);
       mounted.push(control);
       shell.body.appendChild(control.root);
     }
@@ -104,10 +179,12 @@ export namespace StyleEffectsSectionController {
         const p = options.getEditPreset();
         const vals = ElementStyleController.getStyleValues(current, p);
         for (const m of mounted) m.refresh(current, vals, p);
+        for (const fn of customRefreshers) fn();
         shell.setModified(isSectionModified(current, p, fields));
       },
       refreshThemePreviews() {
         refreshMountedThemePreviews(mounted);
+        for (const fn of themeRefreshers) fn();
       },
       destroy() {
         for (const m of mounted) m.destroy();

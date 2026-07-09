@@ -7,19 +7,54 @@ import type { StyleEditPreset } from "../html/responsive-style.helpers";
 import {
   ElementStyleController,
   BORDER_FIELDS,
+  BORDER_ADVANCED_FIELDS,
   type StyleFieldDef,
 } from "../html/element-style.controllers";
 import { createStyleSectionShell } from "../ui/style-controls/style-section-shell.helpers";
-import { isSectionModified } from "../ui/style-controls/style-field-state.helpers";
-import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
 import {
-  mountColorField,
-  mountDimensionField,
+  isAnyPropInherited,
+  isAnyPropModified,
+  isSectionModified,
+} from "../ui/style-controls/style-field-state.helpers";
+import {
   mountSelectField,
   refreshMountedThemePreviews,
   type MountedStyleField,
   type StyleFieldMountContext,
 } from "../ui/style-controls/style-field-mount.helpers";
+import {
+  mountUniformColorRow,
+  mountUniformDimensionRow,
+} from "../ui/style-controls/style-uniform-field.helpers";
+import { getStyleFieldLabel, getStyleSectionTitle } from "./style-panel-i18n.helpers";
+import { getMessages } from "../../i18n";
+
+function toPath(cssProp: string): string {
+  return `style.${cssProp.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())}`;
+}
+
+const RADIUS_SIDES = [
+  { key: "tl", labelKey: "topLeft", cssProp: "border-top-left-radius" },
+  { key: "tr", labelKey: "topRight", cssProp: "border-top-right-radius" },
+  { key: "br", labelKey: "bottomRight", cssProp: "border-bottom-right-radius" },
+  { key: "bl", labelKey: "bottomLeft", cssProp: "border-bottom-left-radius" },
+] as const;
+
+const WIDTH_SIDES = [
+  { key: "t", labelKey: "top", cssProp: "border-top-width" },
+  { key: "r", labelKey: "right", cssProp: "border-right-width" },
+  { key: "b", labelKey: "bottom", cssProp: "border-bottom-width" },
+  { key: "l", labelKey: "left", cssProp: "border-left-width" },
+] as const;
+
+const COLOR_SIDES = [
+  { key: "t", labelKey: "top", cssProp: "border-top-color" },
+  { key: "r", labelKey: "right", cssProp: "border-right-color" },
+  { key: "b", labelKey: "bottom", cssProp: "border-bottom-color" },
+  { key: "l", labelKey: "left", cssProp: "border-left-color" },
+] as const;
+
+const BORDER_SECTION_FIELDS = [...BORDER_FIELDS, ...BORDER_ADVANCED_FIELDS];
 
 export interface StyleBorderSectionMountOptions {
   readonly container: HTMLElement;
@@ -47,15 +82,18 @@ export namespace StyleBorderSectionController {
     const doc = options.container.ownerDocument;
     const preset = options.getEditPreset();
     const values = ElementStyleController.getStyleValues(element, preset);
+    const m = getMessages().stylePanel;
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Borders",
+      title: getStyleSectionTitle("border"),
       open: options.open ?? false,
-      modified: isSectionModified(element, preset, BORDER_FIELDS),
+      modified: isSectionModified(element, preset, BORDER_SECTION_FIELDS),
     });
 
     const mounted: MountedStyleField[] = [];
+    const uniformRows: Array<{ refresh: (v: Record<string, unknown>) => void; refreshThemePreviews: () => void }> = [];
+
     const makeCtx = (): StyleFieldMountContext => ({
       doc,
       element,
@@ -67,23 +105,98 @@ export namespace StyleBorderSectionController {
       previewScope: options.previewScope,
     });
 
-    const mountField = (field: StyleFieldDef) => {
-      if (field.type === "dimension") {
-        const presetId = field.cssProp === "border-radius" ? "radius" : "border";
-        return mountDimensionField(makeCtx(), field, presetId);
+    const resetProps = (cssProps: readonly string[]) => {
+      for (const prop of cssProps) {
+        options.onChange(toPath(prop), undefined);
       }
-      if (field.type === "color") return mountColorField(makeCtx(), field);
-      return mountSelectField(makeCtx(), field);
     };
 
-    const order = ["border-radius", "border-width", "border-style", "border-color"];
-    for (const prop of order) {
-      const field = BORDER_FIELDS.find((f) => f.cssProp === prop);
-      if (!field) continue;
-      const control = mountField(field);
-      mounted.push(control);
-      shell.body.appendChild(control.root);
+    const radiusRow = mountUniformDimensionRow({
+      doc,
+      label: getStyleFieldLabel("border-radius"),
+      dimensionPreset: "radius",
+      sides: RADIUS_SIDES.map((s) => ({
+        key: s.key,
+        label: m.fields[s.labelKey as keyof typeof m.fields] ?? s.labelKey,
+        cssProp: s.cssProp,
+        path: toPath(s.cssProp),
+      })),
+      values,
+      modified: isAnyPropModified(
+        element,
+        preset,
+        RADIUS_SIDES.map((s) => s.cssProp),
+      ),
+      onReset: () => resetProps(RADIUS_SIDES.map((s) => s.cssProp)),
+      onChange: options.onChange,
+      getTheme: () => options.editor.getTheme(),
+      previewScope: options.previewScope,
+    });
+    uniformRows.push(radiusRow);
+    shell.body.appendChild(radiusRow.root);
+
+    const widthRow = mountUniformDimensionRow({
+      doc,
+      label: getStyleFieldLabel("border-width"),
+      dimensionPreset: "border",
+      sides: WIDTH_SIDES.map((s) => ({
+        key: s.key,
+        label: m.fields[s.labelKey as keyof typeof m.fields] ?? s.labelKey,
+        cssProp: s.cssProp,
+        path: toPath(s.cssProp),
+      })),
+      values,
+      modified: isAnyPropModified(
+        element,
+        preset,
+        WIDTH_SIDES.map((s) => s.cssProp),
+      ),
+      onReset: () => resetProps(WIDTH_SIDES.map((s) => s.cssProp)),
+      onChange: options.onChange,
+      getTheme: () => options.editor.getTheme(),
+      previewScope: options.previewScope,
+    });
+    uniformRows.push(widthRow);
+    shell.body.appendChild(widthRow.root);
+
+    const styleField = BORDER_FIELDS.find((f) => f.cssProp === "border-style");
+    if (styleField) {
+      const styleControl = mountSelectField(makeCtx(), styleField);
+      mounted.push(styleControl);
+      shell.body.appendChild(styleControl.root);
     }
+
+    const colorRow = mountUniformColorRow({
+      doc,
+      label: getStyleFieldLabel("border-color"),
+      sides: COLOR_SIDES.map((s) => ({
+        key: s.key,
+        label: m.fields[s.labelKey as keyof typeof m.fields] ?? s.labelKey,
+        cssProp: s.cssProp,
+        path: toPath(s.cssProp),
+      })),
+      values,
+      modified: isAnyPropModified(
+        element,
+        preset,
+        COLOR_SIDES.map((s) => s.cssProp),
+      ),
+      inherited: isAnyPropInherited(
+        element,
+        preset,
+        COLOR_SIDES.map((s) => s.cssProp),
+      ),
+      onReset: () => {
+        resetProps(COLOR_SIDES.map((s) => s.cssProp));
+        options.onChange(toPath("border-color"), undefined);
+      },
+      onChange: options.onChange,
+      shorthandPath: toPath("border-color"),
+      getTheme: () => options.editor.getTheme(),
+      previewScope: options.previewScope,
+    });
+    uniformRows.push(colorRow);
+    shell.body.appendChild(colorRow.root);
 
     options.container.appendChild(shell.section);
 
@@ -94,14 +207,16 @@ export namespace StyleBorderSectionController {
         if (!current) return;
         const p = options.getEditPreset();
         const vals = ElementStyleController.getStyleValues(current, p);
-        for (const m of mounted) m.refresh(current, vals, p);
-        shell.setModified(isSectionModified(current, p, BORDER_FIELDS));
+        for (const row of uniformRows) row.refresh(vals);
+        for (const mnt of mounted) mnt.refresh(current, vals, p);
+        shell.setModified(isSectionModified(current, p, BORDER_SECTION_FIELDS));
       },
       refreshThemePreviews() {
+        for (const row of uniformRows) row.refreshThemePreviews();
         refreshMountedThemePreviews(mounted);
       },
       destroy() {
-        for (const m of mounted) m.destroy();
+        for (const mnt of mounted) mnt.destroy();
         shell.section.remove();
       },
     };

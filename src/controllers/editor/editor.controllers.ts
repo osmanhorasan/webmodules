@@ -325,6 +325,7 @@ import { PanelZoneRail, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.c
 import { CanvasEmptyStateController } from "../canvas/canvas-empty-state.controllers";
 import { CanvasApiBindBadgesController } from "../canvas/canvas-api-bind-badges.controllers";
 import type { StyleEditPreset } from "../html/responsive-style.helpers";
+import { viewportToStyleEditPreset } from "../html/responsive-style.helpers";
 import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
 import { DomLayersListController } from "../panel/dom-layers-list.controllers";
 import {
@@ -897,9 +898,7 @@ export class Editor {
     this.canvasViewportMount?.setPreset(preset);
     this.updateState({ viewport: preset });
     this.topBarMount?.setViewportActive(preset);
-    // Üst bar / stil paneli senkronu: edit preset viewport ile aynı kalsın
-    this.styleEditPreset =
-      preset === "mobile" || preset === "tablet" ? preset : "base";
+    this.styleEditPreset = viewportToStyleEditPreset(preset);
     this.applyViewportEffectiveStyles();
     this.canvasSelectionMount?.refreshHighlight();
     this.canvasResizeMount?.refresh();

@@ -7,7 +7,7 @@ import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers
 function createMockEditor(element?: ReturnType<typeof HTMLElementControllers.create>) {
   let selected = element;
   let viewport: CanvasViewportPreset = "full";
-  let preset: "base" | "mobile" | "tablet" = "base";
+  let preset: "base" | "mobile" | "tablet" | "desktop" = "base";
 
   const listeners = new Map<string, Set<() => void>>();
 
@@ -49,6 +49,29 @@ function createMockEditor(element?: ReturnType<typeof HTMLElementControllers.cre
 }
 
 describe("ElementStylePanelController", () => {
+  it("renders four breakpoint tabs including desktop", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+
+    const element = HTMLElementControllers.create("div", {
+      attributes: {
+        style: "display: flex; gap: 8px",
+        "data-wm-element-id": "el-bp",
+      } as Record<string, unknown>,
+    });
+
+    const { editor } = createMockEditor(element);
+    const panel = ElementStylePanelController.mount({ container: host, editor });
+
+    const tabs = host.querySelectorAll(".wm-style-breakpoint-btn");
+    expect(tabs.length).toBe(4);
+    expect(host.querySelector('[data-preset="desktop"]')).toBeTruthy();
+    expect(host.querySelector('[data-preset="base"]')).toBeTruthy();
+
+    panel.destroy();
+  });
+
   it("renders professional sections when an element is selected", () => {
     const doc = document.implementation.createHTMLDocument("");
     const host = doc.createElement("div");

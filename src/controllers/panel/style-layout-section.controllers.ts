@@ -29,9 +29,12 @@ import {
   ICON_JUSTIFY_START,
 } from "../ui/style-controls/style-control-icons";
 import { createStyleSectionShell } from "../ui/style-controls/style-section-shell.helpers";
-import { isSectionModified } from "../ui/style-controls/style-field-state.helpers";
 import {
-  mountDimensionField,
+  isAnyPropModified,
+  isFieldModified,
+  isSectionModified,
+} from "../ui/style-controls/style-field-state.helpers";
+import {
   mountSelectField,
   mountTextField,
   refreshMountedThemePreviews,
@@ -39,7 +42,11 @@ import {
   type StyleFieldMountContext,
 } from "../ui/style-controls/style-field-mount.helpers";
 import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
-import { isFieldModified } from "../ui/style-controls/style-field-state.helpers";
+import { mountUniformDimensionRow } from "../ui/style-controls/style-uniform-field.helpers";
+import { mountGridBuilder } from "../ui/style-controls/style-grid-builder.helpers";
+import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
+import { getStyleFieldLabel, getStyleSectionTitle } from "./style-panel-i18n.helpers";
+import { getMessages } from "../../i18n";
 
 const LAYOUT_CORE = LAYOUT_FIELDS.filter((f) =>
   ["display", "position", "overflow", "z-index"].includes(f.cssProp),
@@ -70,6 +77,10 @@ const ALIGN_OPTS = [
 
 function findField(cssProp: string): StyleFieldDef | undefined {
   return [...LAYOUT_FIELDS, ...FLEX_FIELDS].find((f) => f.cssProp === cssProp);
+}
+
+function toPath(cssProp: string): string {
+  return `style.${cssProp.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())}`;
 }
 
 export interface StyleLayoutSectionMountOptions {
@@ -107,12 +118,14 @@ export namespace StyleLayoutSectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Layout",
+      title: getStyleSectionTitle("layout"),
       open: options.open ?? true,
       modified: isSectionModified(element, preset, sectionFields),
     });
 
     const mounted: MountedStyleField[] = [];
+    const extraRefreshers: Array<() => void> = [];
+    const themeRefreshers: Array<() => void> = [];
     const flexGroup = doc.createElement("div");
     flexGroup.className = "wm-sp-flex-group";
     flexGroup.hidden = true;
@@ -127,6 +140,8 @@ export namespace StyleLayoutSectionController {
         syncFlexVisibility();
       },
       onReset: (path) => options.onChange(path, undefined),
+      onBindElement: (next) =>
+        options.editor.updateSelectedElement({ attributes: next.attributes }),
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -144,7 +159,7 @@ export namespace StyleLayoutSectionController {
 
       const header = createStyleFieldHeader({
         doc,
-        label,
+        label: getStyleFieldLabel(cssProp),
         modified: isFieldModified(element, preset, field),
         onReset: () => options.onChange(field.path, undefined),
       });
@@ -209,18 +224,90 @@ export namespace StyleLayoutSectionController {
 
       const gapField = FLEX_FIELDS.find((f) => f.cssProp === "gap");
       if (gapField) {
-        const gap = mountDimensionField(makeCtx(element), gapField, "spacing");
-        mounted.push(gap);
-        flexGroup.appendChild(gap.root);
+        const m = getMessages().stylePanel;
+        const gapRow = mountUniformDimensionRow({
+          doc,
+          label: getStyleFieldLabel("gap"),
+          dimensionPreset: "spacing",
+          sides: [
+            {
+              key: "row",
+              label: m.fields.rowGap,
+              cssProp: "row-gap",
+              path: toPath("row-gap"),
+            },
+            {
+              key: "col",
+              label: m.fields.columnGap,
+              cssProp: "column-gap",
+              path: toPath("column-gap"),
+            },
+          ],
+          values,
+          modified: isAnyPropModified(element, preset, ["gap", "row-gap", "column-gap"]),
+          onReset: () => {
+            options.onChange(toPath("gap"), undefined);
+            options.onChange(toPath("row-gap"), undefined);
+            options.onChange(toPath("column-gap"), undefined);
+          },
+          onChange: (path, value) => {
+            options.onChange(path, value);
+            if (path === toPath("gap")) {
+              options.onChange(toPath("row-gap"), undefined);
+              options.onChange(toPath("column-gap"), undefined);
+            }
+          },
+          getTheme: () => options.editor.getTheme(),
+          previewScope: options.previewScope,
+        });
+        flexGroup.appendChild(gapRow.root);
+        extraRefreshers.push(() => {
+          const current = options.editor.getSelectedElement();
+          if (!current) return;
+          gapRow.refresh(
+            ElementStyleController.getStyleValues(current, options.getEditPreset()),
+          );
+        });
+        themeRefreshers.push(() => gapRow.refreshThemePreviews());
       }
 
       const gridField = FLEX_FIELDS.find((f) => f.cssProp === "grid-template-columns");
       if (gridField) {
-        const grid = mountTextField(makeCtx(element), gridField);
-        grid.root.dataset.flexGrid = "true";
-        grid.root.hidden = true;
-        mounted.push(grid);
-        flexGroup.appendChild(grid.root);
+        const gridBlock = doc.createElement("div");
+        gridBlock.dataset.flexGrid = "true";
+        gridBlock.hidden = true;
+
+        const gridMount = mountGridBuilder({
+          doc,
+          element,
+          field: gridField,
+          editPreset: preset,
+          value: String(values[gridField.path] ?? ""),
+          onChange: (value) => options.onChange(gridField.path, value),
+          onReset: () => options.onChange(gridField.path, undefined),
+          onBind: createStyleBindHandler({
+            element,
+            cssProp: gridField.cssProp,
+            onElementUpdate: (next) =>
+              options.editor.updateSelectedElement({ attributes: next.attributes }),
+          }),
+        });
+        gridBlock.appendChild(gridMount.root);
+        flexGroup.appendChild(gridBlock);
+
+        extraRefreshers.push(() => {
+          const current = options.editor.getSelectedElement();
+          if (!current) return;
+          const vals = ElementStyleController.getStyleValues(
+            current,
+            options.getEditPreset(),
+          );
+          gridMount.refresh(
+            current,
+            String(vals[gridField.path] ?? ""),
+            options.getEditPreset(),
+          );
+        });
       }
 
       shell.body.appendChild(flexGroup);
@@ -250,6 +337,7 @@ export namespace StyleLayoutSectionController {
       const p = options.getEditPreset();
       const vals = ElementStyleController.getStyleValues(current, p);
       for (const m of mounted) m.refresh(current, vals, p);
+      for (const fn of extraRefreshers) fn();
       shell.setModified(isSectionModified(current, p, sectionFields));
       syncFlexVisibility();
     };
@@ -259,6 +347,7 @@ export namespace StyleLayoutSectionController {
       refresh,
       refreshThemePreviews() {
         refreshMountedThemePreviews(mounted);
+        for (const fn of themeRefreshers) fn();
       },
       destroy() {
         for (const m of mounted) m.destroy();

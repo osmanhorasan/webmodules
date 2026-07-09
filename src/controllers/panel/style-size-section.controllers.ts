@@ -17,6 +17,7 @@ import {
 } from "../ui/style-controls/style-field-grid.helpers";
 import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
 import { createDimensionControl, GS_CONTROL_CLASSES } from "../ui/form-controls/form-controls.helpers";
+import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
 import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers";
 
 const SIZE_PAIRS: [string, string][] = [
@@ -64,7 +65,7 @@ export namespace StyleSizeSectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Boyut",
+      title: getStyleSectionTitle("size"),
       open: options.open ?? true,
       modified: isSectionModified(element, preset, SIZE_FIELDS),
     });

@@ -15,6 +15,7 @@ import {
   type MountedStyleField,
   type StyleFieldMountContext,
 } from "../ui/style-controls/style-field-mount.helpers";
+import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
 
 const BG_FIELDS = COLOR_FIELDS.filter((f) => f.cssProp === "background-color");
 
@@ -49,7 +50,7 @@ export namespace StyleBackgroundSectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Background",
+      title: getStyleSectionTitle("colors"),
       open: options.open ?? false,
       modified: isSectionModified(element, preset, BG_FIELDS),
     });

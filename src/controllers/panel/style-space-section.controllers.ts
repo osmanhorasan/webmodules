@@ -11,6 +11,7 @@ import { createSegmentedControl } from "../ui/style-controls/segmented-control.h
 import { ICON_LINK_INDIVIDUAL, ICON_LINK_UNIFORM } from "../ui/style-controls/style-control-icons";
 import { createStyleSectionShell } from "../ui/style-controls/style-section-shell.helpers";
 import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
+import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
@@ -67,7 +68,7 @@ export namespace StyleSpaceSectionController {
 
     const shell = createStyleSectionShell({
       doc,
-      title: "Space",
+      title: getStyleSectionTitle("spacing"),
       open: options.open ?? true,
     });
 
