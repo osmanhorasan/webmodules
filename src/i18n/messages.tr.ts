@@ -82,6 +82,19 @@ export const messagesTr = {
     tr: "Türkçe",
     en: "English",
   },
+  stylePanel: {
+    empty: "Stil düzenlemek için bir öğe seçin.",
+    breakpointAria: "Stil breakpoint",
+    breakpointOverrideHint: "Bu ekran için kayıtlı özel stil var",
+    breakpointBaseHint: "Tüm ekranlar için temel stil katmanı",
+    breakpointMobileHint: "Mobil için stil override düzenle",
+    breakpointTabletHint: "Tablet için stil override düzenle",
+    resetField: "Sıfırla",
+    modifiedField: "Bu katmanda özelleştirilmiş",
+    modifiedSection: "Bu bölümde özelleştirilmiş alanlar var",
+    uniformSpacing: "Tüm kenarlar",
+    individualSpacing: "Kenar bazlı",
+  },
 } as const;
 
 type Widen<T> = {

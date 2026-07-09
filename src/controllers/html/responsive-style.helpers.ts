@@ -146,3 +146,13 @@ export function hasBreakpointOverride(
   const style = readBreakpointOverrides(element)[preset];
   return Boolean(style?.trim());
 }
+
+/** Aktif düzenleme katmanında CSS özelliği açıkça set edilmiş mi */
+export function isPropertyModifiedOnLayer(
+  element: HTMLElementTypes,
+  editPreset: StyleEditPreset,
+  cssProp: string,
+): boolean {
+  const layerStyle = readStyleLayer(element, editPreset);
+  return Boolean(readStyleProperty(layerStyle, cssProp).trim());
+}

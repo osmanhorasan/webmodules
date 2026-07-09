@@ -80,4 +80,17 @@ export const messagesEn: Messages = {
     tr: "Türkçe",
     en: "English",
   },
+  stylePanel: {
+    empty: "Select an element to edit styles.",
+    breakpointAria: "Style breakpoint",
+    breakpointOverrideHint: "Custom styles saved for this breakpoint",
+    breakpointBaseHint: "Base style layer for all screen sizes",
+    breakpointMobileHint: "Edit mobile style overrides",
+    breakpointTabletHint: "Edit tablet style overrides",
+    resetField: "Reset",
+    modifiedField: "Customized on this layer",
+    modifiedSection: "This section has customized fields",
+    uniformSpacing: "All sides",
+    individualSpacing: "Per side",
+  },
 };

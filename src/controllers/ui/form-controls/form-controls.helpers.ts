@@ -131,6 +131,60 @@ export function createGsRow(
   return row;
 }
 
+export function mountThemeTokenSelect(
+  doc: Document,
+  host: HTMLElement,
+  options: {
+    readonly category: ThemeTokenCategory;
+    readonly getTheme?: () => Theme | null | undefined;
+    readonly classes: FormControlClasses;
+    readonly previewScope?: Element | null;
+    readonly onPick: (tokenValue: string) => void;
+  },
+): { readonly select: HTMLSelectElement; readonly rebuild: () => void } | undefined {
+  const select = doc.createElement("select");
+  select.className = options.classes.tokenSelect ?? "wm-prop-token-select";
+  select.title = "Tema token seç";
+
+  const rebuild = () => {
+    const tokens = buildThemeTokenOptions(options.getTheme?.(), options.category);
+    const previous = select.value;
+    select.replaceChildren();
+
+    const empty = doc.createElement("option");
+    empty.value = "";
+    empty.textContent = "Tema token…";
+    select.appendChild(empty);
+
+    for (const token of tokens) {
+      const option = doc.createElement("option");
+      option.value = token.value;
+      option.textContent = token.label;
+      select.appendChild(option);
+    }
+
+    if (previous && [...select.options].some((opt) => opt.value === previous)) {
+      select.value = previous;
+    } else {
+      select.value = "";
+    }
+
+    select.hidden = tokens.length === 0;
+  };
+
+  select.addEventListener("change", () => {
+    if (!select.value) return;
+    options.onPick(select.value);
+    select.value = "";
+  });
+
+  host.appendChild(select);
+  rebuild();
+  refreshTokenPreviews(host, options.previewScope);
+  return { select, rebuild };
+}
+
+/** @deprecated use mountThemeTokenSelect */
 function appendTokenSelect(
   doc: Document,
   host: HTMLElement,
@@ -142,34 +196,7 @@ function appendTokenSelect(
     readonly onPick: (tokenValue: string) => void;
   },
 ): HTMLSelectElement | undefined {
-  const tokens = buildThemeTokenOptions(options.getTheme?.(), options.category);
-  if (!tokens.length) return undefined;
-
-  const select = doc.createElement("select");
-  select.className = options.classes.tokenSelect ?? "wm-prop-token-select";
-  select.title = "Tema token seç";
-
-  const empty = doc.createElement("option");
-  empty.value = "";
-  empty.textContent = "Tema token…";
-  select.appendChild(empty);
-
-  for (const token of tokens) {
-    const option = doc.createElement("option");
-    option.value = token.value;
-    option.textContent = token.label;
-    select.appendChild(option);
-  }
-
-  select.addEventListener("change", () => {
-    if (!select.value) return;
-    options.onPick(select.value);
-    select.value = "";
-  });
-
-  host.appendChild(select);
-  refreshTokenPreviews(host, options.previewScope);
-  return select;
+  return mountThemeTokenSelect(doc, host, options)?.select;
 }
 
 export function createDimensionControl(
@@ -188,12 +215,11 @@ export function createDimensionControl(
   const themeTokens = options.themeTokens ?? presetConfig?.themeTokens;
 
   const root = doc.createElement("div");
-  root.className = [
+  const rootClasses = [
     classes.dimension ?? "wm-prop-dimension",
     options.compact ? "is-compact" : "is-stacked",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  ];
+  root.className = rootClasses.filter(Boolean).join(" ");
 
   const valueInput = doc.createElement("input");
   valueInput.type = "text";
@@ -264,8 +290,10 @@ export function createDimensionControl(
     options.onChange?.();
   });
 
-  if (themeTokens && !options.compact) {
-    appendTokenSelect(doc, root, {
+  let rebuildTokenSelect: (() => void) | undefined;
+
+  if (themeTokens) {
+    const tokenMount = mountThemeTokenSelect(doc, root, {
       category: themeTokens,
       getTheme: options.getTheme,
       classes,
@@ -277,6 +305,10 @@ export function createDimensionControl(
         options.onChange?.();
       },
     });
+    if (tokenMount) {
+      rebuildTokenSelect = tokenMount.rebuild;
+      root.classList.add("has-token-select");
+    }
   }
 
   syncInputState();
@@ -288,6 +320,7 @@ export function createDimensionControl(
     readValue,
     writeValue,
     refreshTokenPreview() {
+      rebuildTokenSelect?.();
       refreshTokenPreviews(root, options.previewScope);
     },
   };
@@ -324,8 +357,10 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
 
   root.append(picker, text);
 
+  let rebuildTokenSelect: (() => void) | undefined;
+
   if (options.themeTokens === "colors") {
-    appendTokenSelect(doc, root, {
+    const tokenMount = mountThemeTokenSelect(doc, root, {
       category: "colors",
       getTheme: options.getTheme,
       classes,
@@ -335,6 +370,10 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
         options.onChange?.();
       },
     });
+    rebuildTokenSelect = tokenMount?.rebuild;
+    if (tokenMount) {
+      root.classList.add("has-token-select");
+    }
   }
 
   const writeValue = (value: unknown) => {
@@ -355,6 +394,7 @@ export function createColorControl(options: ColorControlOptions): ColorControlRe
     readValue,
     writeValue,
     refreshTokenPreview() {
+      rebuildTokenSelect?.();
       refreshTokenPreviews(root, options.previewScope);
     },
   };

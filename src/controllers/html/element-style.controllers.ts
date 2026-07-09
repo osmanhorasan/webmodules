@@ -35,10 +35,10 @@ export interface StyleFieldDef extends PropertyField {
 export const STYLE_SECTION_LABELS: Record<StyleSectionId, string> = {
   layout: "Layout",
   size: "Boyut",
-  spacing: "Spacing",
+  spacing: "Space",
   typography: "Typography",
-  colors: "Renkler",
-  border: "Border",
+  colors: "Background",
+  border: "Borders",
   effects: "Effects",
   flex: "Flex / Grid",
 };
@@ -197,6 +197,16 @@ const EFFECT_FIELDS: StyleFieldDef[] = [
   field("box-shadow", "Box shadow", "effects", "string", {
     placeholder: "0 4px 12px rgba(0,0,0,0.1)",
   }),
+  field("cursor", "Cursor", "effects", "select", {
+    options: [
+      SELECT_DEFAULT,
+      { label: "Auto", value: "auto" },
+      { label: "Pointer", value: "pointer" },
+      { label: "Default", value: "default" },
+      { label: "Text", value: "text" },
+      { label: "Not allowed", value: "not-allowed" },
+    ],
+  }),
 ];
 
 const FLEX_FIELDS: StyleFieldDef[] = [
@@ -204,14 +214,17 @@ const FLEX_FIELDS: StyleFieldDef[] = [
     options: [
       SELECT_DEFAULT,
       { label: "Row", value: "row" },
+      { label: "Row reverse", value: "row-reverse" },
       { label: "Column", value: "column" },
+      { label: "Column reverse", value: "column-reverse" },
     ],
   }),
-  field("flex-wrap", "Wrap", "flex", "select", {
+  field("flex-wrap", "Flex wrap", "flex", "select", {
     options: [
       SELECT_DEFAULT,
-      { label: "Nowrap", value: "nowrap" },
+      { label: "No wrap", value: "nowrap" },
       { label: "Wrap", value: "wrap" },
+      { label: "Wrap reverse", value: "wrap-reverse" },
     ],
   }),
   field("justify-content", "Justify", "flex", "select", {
@@ -221,15 +234,18 @@ const FLEX_FIELDS: StyleFieldDef[] = [
       { label: "Center", value: "center" },
       { label: "End", value: "flex-end" },
       { label: "Space between", value: "space-between" },
+      { label: "Space around", value: "space-around" },
+      { label: "Space evenly", value: "space-evenly" },
     ],
   }),
-  field("align-items", "Align items", "flex", "select", {
+  field("align-items", "Align", "flex", "select", {
     options: [
       SELECT_DEFAULT,
       { label: "Start", value: "flex-start" },
       { label: "Center", value: "center" },
       { label: "End", value: "flex-end" },
       { label: "Stretch", value: "stretch" },
+      { label: "Baseline", value: "baseline" },
     ],
   }),
   field("align-content", "Align content", "flex", "select", {
@@ -238,11 +254,12 @@ const FLEX_FIELDS: StyleFieldDef[] = [
       { label: "Start", value: "flex-start" },
       { label: "Center", value: "center" },
       { label: "End", value: "flex-end" },
+      { label: "Stretch", value: "stretch" },
     ],
   }),
   field("gap", "Gap", "flex", "dimension", {
     ...SPACING_DIMENSION,
-    placeholder: "1",
+    placeholder: "0",
   }),
   field("grid-template-columns", "Grid columns", "flex", "string", {
     placeholder: "1fr 1fr",
@@ -351,7 +368,7 @@ export namespace ElementStyleController {
 }
 
 export function getStyleSections(): readonly StyleSectionId[] {
-  return ["layout", "size", "spacing", "typography", "colors", "border", "effects", "flex"];
+  return ["layout", "size", "spacing", "typography", "colors", "border", "effects"];
 }
 
-export { ALL_FIELDS as STYLE_FIELD_CATALOG };
+export { ALL_FIELDS as STYLE_FIELD_CATALOG, LAYOUT_FIELDS, SIZE_FIELDS, FLEX_FIELDS, TYPOGRAPHY_FIELDS, BORDER_FIELDS, EFFECT_FIELDS, COLOR_FIELDS };
