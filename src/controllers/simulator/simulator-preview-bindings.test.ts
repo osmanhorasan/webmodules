@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import JsonConverter from "../common/bundle";
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
-import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
 import { stripEditorChromeFromDom } from "../editor/element-clone.helpers";
 import { buildCanvasContentForPage } from "../layout/layout-compose.helpers";
 import { buildDemoPageContent } from "../demo/demo-page-content.helpers";
@@ -44,10 +43,9 @@ function buildDemoProject(): ProjectSchema {
 }
 
 describe("simulator preview live data", () => {
-  it("resolvePreviewPageContent embeds live API data in rendered HTML", async () => {
+  it("resolveLivePreviewProject is the single source for preview HTML", async () => {
     let project = buildDemoProject();
-    project = await ContentApiRuntimeController.resolveBindingsForProject(project);
-    project = await ComponentDataRuntimeController.resolveBindingsForProject(project);
+    project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
 
     const page = project.pages![0]!;
     const pageContent = buildCanvasContentForPage(page, project);
@@ -56,14 +54,16 @@ describe("simulator preview live data", () => {
     const host = dom.window.document.getElementById("host")!;
 
     JsonConverter.renderAll(pageContent, host);
+    stripEditorChromeFromDom(host);
 
     const html = host.innerHTML;
     expect(html).toContain("Fjallraven");
     expect(html).not.toContain("Paragraf metni");
     expect(html).not.toContain("placehold.co/400x200");
+    expect(html).not.toContain("data-wm-api-endpoint");
   });
 
-  it("starter template block instance resolves in preview pipeline", async () => {
+  it("starter template block instance resolves via resolveLivePreviewProject", async () => {
     const productsEndpointId = "api-products" as ID;
     const block = createProductListTemplateBlock(productsEndpointId);
     const instance = BlockControllers.instantiate(block);
@@ -78,8 +78,7 @@ describe("simulator preview live data", () => {
       ],
     };
 
-    project = await ContentApiRuntimeController.resolveBindingsForProject(project);
-    project = await ComponentDataRuntimeController.resolveBindingsForProject(project);
+    project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
 
     const page = project.pages![0]!;
     const pageContent = buildCanvasContentForPage(page, project);
@@ -106,23 +105,62 @@ describe("simulator preview live data", () => {
       scopeRoot: host,
       editorPreview: false,
     });
+    stripEditorChromeFromDom(host);
 
     const html = host.innerHTML;
     expect(html).toContain("Fjallraven");
     expect(html).not.toContain("Paragraf metni");
+    expect(html).not.toContain("placehold.co/400x200");
   });
 
-  it("simulator strip + bindings keeps live list rows", async () => {
+  it("DOM bind path keeps live data when API container also has wm-row", async () => {
     const productsEndpointId = "api-products" as ID;
-    const block = createProductListTemplateBlock(productsEndpointId);
-    const instance = BlockControllers.instantiate(block);
-    const baseProject = buildDemoProject();
-    const project: ProjectSchema = {
-      ...baseProject,
+    let project = buildDemoProject();
+    project = {
+      ...project,
       pages: [
         {
-          ...baseProject.pages![0]!,
-          content: [instance.element],
+          ...project.pages![0]!,
+          content: [
+            {
+              tag: "div",
+              attributes: {
+                class: "wm-row wm-editor-block",
+                "data-wm-api-endpoint": productsEndpointId,
+                style: "width:100%",
+              } as Record<string, unknown>,
+              children: [
+                {
+                  tag: "div",
+                  attributes: {
+                    class: "wm-row",
+                    style: "display:flex;gap:1rem",
+                  } as Record<string, unknown>,
+                  children: [
+                    {
+                      tag: "img",
+                      attributes: {
+                        "data-wm-bind-mode": "api",
+                        "data-wm-bind-field": "image",
+                        "data-wm-bind-target": "src",
+                        src: "https://placehold.co/400x200",
+                        alt: "Ürün",
+                      } as Record<string, unknown>,
+                    },
+                    {
+                      tag: "p",
+                      attributes: {
+                        "data-wm-bind-mode": "api",
+                        "data-wm-bind-field": "title",
+                        "data-wm-bind-target": "content",
+                      } as Record<string, unknown>,
+                      content: "Paragraf metni",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
         },
       ],
     };
@@ -131,24 +169,94 @@ describe("simulator preview live data", () => {
     const pageContent = buildCanvasContentForPage(page, project);
     const dom = new JSDOM("<div id='host'></div>");
     const doc = dom.window.document;
-    const viewport = doc.createElement("div");
-    viewport.className = "wm-simulator-viewport";
-    doc.body.appendChild(viewport);
+    const host = doc.getElementById("host")!;
 
-    JsonConverter.renderAll(pageContent, viewport);
-    stripEditorChromeFromDom(viewport);
-
+    JsonConverter.renderAll(pageContent, host);
     await ContentApiRuntimeController.applyDataBindings(doc, project, {
-      scopeRoot: viewport,
+      scopeRoot: host,
       editorPreview: false,
     });
-    await ComponentDataRuntimeController.applyComponentDataBindings(doc, project, {
-      scopeRoot: viewport,
-      editorPreview: false,
-    });
-    stripEditorChromeFromDom(viewport);
+    stripEditorChromeFromDom(host);
 
-    expect(viewport.textContent).toContain("Fjallraven");
-    expect(viewport.textContent).not.toContain("Paragraf metni");
+    expect(host.innerHTML).toContain("Fjallraven");
+    expect(host.innerHTML).not.toContain("Paragraf metni");
+    expect(host.innerHTML).not.toContain("placehold.co/400x200");
+  });
+
+  it("resolveLivePreviewProject fills flat API container without wm-row", async () => {
+    const productsEndpointId = "api-products" as ID;
+    let project = buildDemoProject();
+    project = {
+      ...project,
+      pages: [
+        {
+          ...project.pages![0]!,
+          content: [
+            {
+              tag: "div",
+              attributes: {
+                class: "wm-editor-block",
+                "data-wm-api-endpoint": productsEndpointId,
+                style: "display:grid",
+              } as Record<string, unknown>,
+              children: [
+                {
+                  tag: "img",
+                  attributes: {
+                    "data-wm-bind-mode": "api",
+                    "data-wm-bind-field": "image",
+                    "data-wm-bind-target": "src",
+                    src: "https://placehold.co/400x200",
+                    alt: "Ürün",
+                  } as Record<string, unknown>,
+                },
+                {
+                  tag: "p",
+                  attributes: {
+                    "data-wm-bind-mode": "api",
+                    "data-wm-bind-field": "title",
+                    "data-wm-bind-target": "content",
+                  } as Record<string, unknown>,
+                  content: "Paragraf metni",
+                },
+                {
+                  tag: "p",
+                  attributes: {
+                    "data-wm-bind-mode": "api",
+                    "data-wm-bind-field": "description",
+                    "data-wm-bind-target": "content",
+                  } as Record<string, unknown>,
+                  content: "Paragraf metni",
+                },
+                {
+                  tag: "p",
+                  attributes: {
+                    "data-wm-bind-mode": "api",
+                    "data-wm-bind-field": "price",
+                    "data-wm-bind-target": "content",
+                  } as Record<string, unknown>,
+                  content: "Paragraf metni",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
+    const page = project.pages![0]!;
+    const pageContent = buildCanvasContentForPage(page, project);
+
+    const dom = new JSDOM("<div id='host'></div>");
+    const host = dom.window.document.getElementById("host")!;
+    JsonConverter.renderAll(pageContent, host);
+    stripEditorChromeFromDom(host);
+
+    const html = host.innerHTML;
+    expect(html).toContain("Fjallraven");
+    expect(html).not.toContain("Paragraf metni");
+    expect(html).not.toContain("placehold.co/400x200");
+    expect(html).not.toContain("data-wm-api-endpoint");
   });
 });

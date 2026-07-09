@@ -271,14 +271,4 @@ export interface SaveElementAsLayoutOptions {
   readonly applyToCurrentPage?: boolean;
 }
 
-/** @deprecated `EditorOptions` kullanın */
-export type EditorConfig = EditorOptions;
-
-/** @deprecated `EditorPagesPanelOptions` kullanın */
-export type EditorPageListConfig = EditorPagesPanelOptions;
-
-/** @deprecated `PanelMountOptions` kullanın */
-export type EditorPagePropertiesConfig = PanelMountOptions;
-
-/** @deprecated `PanelMountOptions` kullanın */
-export type EditorThemePanelConfig = PanelMountOptions;
+/* Deprecated alias'lar kaldırıldı — EditorOptions / EditorPagesPanelOptions / PanelMountOptions kullanın */

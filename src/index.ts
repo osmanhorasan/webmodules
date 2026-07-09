@@ -40,10 +40,7 @@ export * from "./controllers/dragdrop/index";
 export * from "./controllers/canvas/index";
 export * from "./controllers/ui/property-form/index";
 export * from "./controllers/event/index";
-export * from "./controllers/factory/index";
 export * from "./controllers/guards/index";
-export * from "./controllers/legacy/index";
-export * from "./controllers/log/index";
 export * from "./controllers/navigation/index";
 export * from "./controllers/project/index";
 export * from "./controllers/theme/index";
@@ -55,7 +52,15 @@ export * from "./controllers/editor/index";
 export { buildDemoPageContent } from "./controllers/demo/demo-page-content.helpers";
 export {
   ensureWebmodulesStyles,
-  ensureDefaultStyles,
   WEBMODULES_STYLES_ID,
   EDITOR_STYLES_ID,
 } from "./styles/inject-styles";
+/** @deprecated ensureWebmodulesStyles kullanın — derin import: styles/inject-styles */
+export { ensureDefaultStyles } from "./styles/inject-styles";
+
+/**
+ * Gelişmiş / legacy API — ana barrel'dan çıkarıldı; derin import kullanın:
+ * - `webmodules/dist/controllers/legacy`
+ * - `webmodules/dist/controllers/log`
+ * - `webmodules/dist/controllers/factory`
+ */

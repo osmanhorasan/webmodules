@@ -41,7 +41,7 @@ const DEFAULT_ACTIONS: Record<PanelType, readonly PanelToolbarBuiltinAction[]> =
   routes: ["add", "edit", "delete"],
   navigations: ["add", "edit", "delete"],
   components: ["add", "edit", "delete"],
-  api: ["add", "delete"],
+  api: ["add", "edit", "delete"],
   settings: ["edit"],
   canvas: [],
   custom: ["add", "refresh"],

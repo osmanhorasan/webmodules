@@ -5,6 +5,7 @@
 import type Editor from "../editor/editor.controllers";
 import { EmptyStateController } from "../ui/empty-state.controllers";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { getMessages } from "../../i18n";
 
 const ICON_BLOCKS = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 17h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
@@ -48,11 +49,11 @@ export namespace CanvasEmptyStateController {
       }
 
       overlay.hidden = false;
+      const empty = getMessages().empty;
       emptyRoot = EmptyStateController.mount(overlay, {
         icon: ICON_BLOCKS,
-        title: "Sayfa boş",
-        description:
-          "Sol panelden blok sürükleyin veya hızlı ekleme ile başlayın. API verisi için önce API panelinden endpoint tanımlayın.",
+        title: empty.canvasTitle,
+        description: empty.canvasDescription,
         actions: [
           {
             label: "2 Sütun ekle",

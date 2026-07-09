@@ -13,22 +13,56 @@ import type { SimulatorDevice } from "./simulator.types";
 import { getDeviceViewport, isWebDevice } from "./simulator.types";
 
 export const SIMULATOR_IFRAME_CSS = `
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
 .wm-simulator-iframe-body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
   background: var(--wm-color-bg, #fff);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 .wm-simulator-viewport {
   width: 100%;
+  max-width: 100%;
   min-height: 100%;
   box-sizing: border-box;
+  overflow-x: hidden;
   container-type: inline-size;
   container-name: wm-canvas-viewport;
   background: var(--wm-color-bg, #fff);
   color: var(--wm-color-text, #111);
   font-family: var(--wm-font-body, var(--font-fontFamily, system-ui, sans-serif));
+}
+.wm-simulator-viewport img,
+.wm-simulator-viewport video,
+.wm-simulator-viewport canvas,
+.wm-simulator-viewport svg {
+  max-width: 100%;
+  height: auto;
+}
+.wm-simulator-viewport .wm-row,
+.wm-simulator-viewport .wm-col {
+  max-width: 100%;
+  min-width: 0;
+}
+.wm-simulator-viewport :where(div, section, article, main, header, footer, nav, aside, ul, ol, li, p, h1, h2, h3, h4, h5, h6) {
+  max-width: 100%;
+}
+.wm-simulator-viewport :where([style*="display:flex"], [style*="display: flex"], [style*="display:grid"], [style*="display: grid"]) {
+  max-width: 100%;
+  min-width: 0;
+}
+.wm-simulator-viewport :where([style*="display:flex"], [style*="display: flex"], [style*="display:grid"], [style*="display: grid"]) > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .wm-simulator-viewport .wm-element-selected,
 .wm-simulator-viewport .wm-resize-handle,
@@ -97,18 +131,15 @@ export async function renderPageInSimulator(
   const viewport = doc.createElement("div");
   viewport.className = "wm-simulator-viewport wm-theme-scope";
   if (!isWebDevice(device)) {
-    viewport.style.width = `${viewportWidth}px`;
+    viewport.style.width = "100%";
+    viewport.style.maxWidth = "100%";
     viewport.style.minHeight = `${viewportHeight}px`;
   }
   doc.body.appendChild(viewport);
 
   const pageContent = await host.resolvePreviewPageContent(pageId);
-  const usedLiveCanvas = host.cloneLiveCanvasToPreview?.(viewport, pageId) ?? false;
-
-  if (!usedLiveCanvas) {
-    JsonConverter.renderAll(pageContent, viewport);
-    stripEditorChromeFromDom(viewport);
-  }
+  JsonConverter.renderAll(pageContent, viewport);
+  stripEditorChromeFromDom(viewport);
 
   applyEffectiveStylesToContainer(viewport, pageContent, device.canvasPreset);
 
@@ -123,6 +154,7 @@ export async function renderPageInSimulator(
     pageContent,
   });
 
+  // Model resolve sonrası kalan bağlar (ör. component dataSource) için DOM bind
   await host.applyPreviewBindings(doc, pageId, viewport);
   stripEditorChromeFromDom(viewport);
 

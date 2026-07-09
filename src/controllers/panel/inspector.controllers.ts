@@ -18,7 +18,7 @@ import {
 } from "./element-properties.controllers";
 import { InspectorContextController } from "./inspector-context.controllers";
 import { EmptyStateController } from "../ui/empty-state.controllers";
-import { messages } from "../../i18n/messages.tr";
+import { getMessages } from "../../i18n";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 export const INSPECTOR_ROOT_CLASS = "wm-inspector-root" as const;
@@ -130,11 +130,11 @@ export namespace InspectorController {
       elementSlot.appendChild(wrap);
 
       EmptyStateController.mount(wrap, {
-        title: messages.empty.inspectorTitle,
-        description: messages.empty.inspectorDescription,
+        title: getMessages().empty.inspectorTitle,
+        description: getMessages().empty.inspectorDescription,
         actions: [
           {
-            label: messages.empty.inspectorPageSettings,
+            label: getMessages().empty.inspectorPageSettings,
             primary: true,
             onClick: () => showPage(),
           },

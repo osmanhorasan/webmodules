@@ -218,3 +218,11 @@ export function addApiEndpoint(editor: Editor, endpoint: APIEndpoint): void {
   const endpoints = [...(api.endpoints ?? []), endpoint];
   editor.updateProjectApi({ endpoints });
 }
+
+export function updateApiEndpoint(
+  editor: Editor,
+  endpointId: ID,
+  updates: Partial<Omit<APIEndpoint, "id">>,
+): void {
+  editor.updateApiEndpoint(endpointId, updates);
+}

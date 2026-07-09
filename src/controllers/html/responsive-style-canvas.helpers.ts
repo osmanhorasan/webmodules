@@ -8,16 +8,20 @@ import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers
 import { resolveEffectiveStyle } from "./responsive-style.helpers";
 import { STYLE_BREAKPOINTS_ATTR } from "./responsive-style.helpers";
 
+function readModelElementId(node: HTMLElementTypes): string | undefined {
+  const attrs = (node.attributes ?? {}) as Record<string, unknown>;
+  const id = attrs[BLOCK_ELEMENT_ATTR] ?? attrs["data-wm-element-id"];
+  if (id === undefined || id === null || String(id).trim() === "") return undefined;
+  return String(id);
+}
+
 function buildIdMap(
   nodes: readonly HTMLElementTypes[],
   map = new Map<string, HTMLElementTypes>(),
 ): Map<string, HTMLElementTypes> {
   for (const node of nodes) {
-    const attrs = (node.attributes ?? {}) as Record<string, unknown>;
-    const id = attrs[BLOCK_ELEMENT_ATTR] ?? attrs["data-wm-element-id"];
-    if (id !== undefined && id !== null) {
-      map.set(String(id), node);
-    }
+    const id = readModelElementId(node);
+    if (id) map.set(id, node);
     if (node.children?.length) {
       buildIdMap(node.children, map);
     }
@@ -32,11 +36,14 @@ export function applyEffectiveStylesToContainer(
   viewport: CanvasViewportPreset,
 ): void {
   const modelById = buildIdMap(content);
+  if (modelById.size === 0) return;
+
   const domNodes = container.querySelectorAll(`[${BLOCK_ELEMENT_ATTR}]`);
 
-  for (const domNode of domNodes) {
-    if (!(domNode instanceof HTMLElement)) continue;
-    const id = domNode.getAttribute(BLOCK_ELEMENT_ATTR);
+  for (const domNode of Array.from(domNodes)) {
+    if (domNode.nodeType !== 1) continue;
+    const element = domNode as HTMLElement;
+    const id = element.getAttribute(BLOCK_ELEMENT_ATTR)?.trim();
     if (!id) continue;
 
     const model = modelById.get(id);
@@ -44,11 +51,11 @@ export function applyEffectiveStylesToContainer(
 
     const effective = resolveEffectiveStyle(model, viewport);
     if (effective) {
-      domNode.setAttribute("style", effective);
+      element.setAttribute("style", effective);
     } else {
-      domNode.removeAttribute("style");
+      element.removeAttribute("style");
     }
 
-    domNode.removeAttribute(STYLE_BREAKPOINTS_ATTR);
+    element.removeAttribute(STYLE_BREAKPOINTS_ATTR);
   }
 }

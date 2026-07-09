@@ -30,8 +30,23 @@ function isProjectSchema(value: unknown): value is ProjectSchema {
   return (
     isObject(value) &&
     isObject(value.metadata) &&
-    typeof value.metadata.name === "string"
+    typeof value.metadata.name === "string" &&
+    value.metadata.name.trim().length > 0
   );
+}
+
+/** JSON.parse + şema doğrulama — içe aktarma için */
+export function parseProjectJson(text: string): ProjectSchema {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("Geçersiz JSON dosyası.");
+  }
+  if (!isProjectSchema(parsed)) {
+    throw new Error("Geçersiz proje JSON — metadata.name gerekli.");
+  }
+  return parsed;
 }
 
 export function getDefaultPersistencePreferences(): ProjectPersistencePreferences {
@@ -91,12 +106,15 @@ export function validateDatabaseConfig(
   if (!config) {
     return "Veritabanı bağlantı bilgileri eksik.";
   }
-  if (!config.apiUrl) {
+  if (!config.apiUrl?.trim()) {
     return "API adresi (apiUrl) zorunludur.";
   }
-  if (!config.host) return "Sunucu (host) zorunludur.";
-  if (!config.database) return "Veritabanı adı zorunludur.";
-  if (!config.username) return "Kullanıcı adı zorunludur.";
+  try {
+    // eslint-disable-next-line no-new
+    new URL(config.apiUrl.trim());
+  } catch {
+    return "API adresi geçerli bir URL olmalıdır.";
+  }
   return null;
 }
 

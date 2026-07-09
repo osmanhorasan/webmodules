@@ -210,7 +210,7 @@ function resolveFeatures(
     autoSave: features?.autoSave ?? false,
     autoSaveInterval: features?.autoSaveInterval ?? 30_000,
     validation: features?.validation ?? true,
-    factory: features?.factory ?? true,
+    factory: features?.factory ?? false,
   };
 }
 

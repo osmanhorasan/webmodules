@@ -15,6 +15,10 @@ import {
 } from "../component/component-bind.helpers";
 import { readApiFieldValue } from "./api-field.helpers";
 
+/** content-api-runtime ile döngüsel import olmasın diye yerel kopya */
+const CONTENT_API_ENDPOINT_ATTR = "data-wm-api-endpoint";
+const CONTENT_API_FIELD_ATTR = "data-wm-api-field";
+
 export interface ContainerDomBindingOptions {
   /** Editör canvas: liste klonlamaz, yalnızca şablon satırında önizleme */
   readonly editorPreview?: boolean;
@@ -36,13 +40,36 @@ function hasWmRowClass(classAttr: unknown): boolean {
   return typeof classAttr === "string" && classAttr.split(/\s+/).includes("wm-row");
 }
 
+/** API konteyneri (endpoint kökü) liste şablonu değildir — içindeki satır şablondur */
+function isApiContainerElement(element: HTMLElement): boolean {
+  const endpoint = element.getAttribute(CONTENT_API_ENDPOINT_ATTR)?.trim();
+  if (!endpoint) return false;
+  const field = element.getAttribute(CONTENT_API_FIELD_ATTR)?.trim();
+  return !field;
+}
+
+function isApiContainerNode(node: HTMLElementTypes): boolean {
+  const attrs = (node.attributes ?? {}) as Record<string, unknown>;
+  const endpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
+  const fieldPath = attrs[CONTENT_API_FIELD_ATTR];
+  return (
+    typeof endpointId === "string" &&
+    endpointId.trim().length > 0 &&
+    (fieldPath === undefined || fieldPath === null || String(fieldPath).trim() === "")
+  );
+}
+
 export function isListTemplateElement(element: HTMLElement): boolean {
-  return element.hasAttribute(LIST_TEMPLATE_ATTR) || element.classList.contains("wm-row");
+  if (element.hasAttribute(LIST_TEMPLATE_ATTR)) return true;
+  if (isApiContainerElement(element)) return false;
+  return element.classList.contains("wm-row");
 }
 
 export function isListTemplateNode(node: HTMLElementTypes): boolean {
   const attrs = node.attributes as Record<string, unknown> | undefined;
-  return attrs?.[LIST_TEMPLATE_ATTR] !== undefined || hasWmRowClass(node.attributes?.class);
+  if (attrs?.[LIST_TEMPLATE_ATTR] !== undefined) return true;
+  if (isApiContainerNode(node)) return false;
+  return hasWmRowClass(node.attributes?.class);
 }
 
 function isElementNode(node: Node): node is HTMLElement {
@@ -147,16 +174,17 @@ export function applyListBindingsToRoot(root: HTMLElement, items: readonly unkno
     return;
   }
 
-  template.hidden = true;
-
+  const anchor = template.nextSibling;
   for (const item of items) {
     const clone = template.cloneNode(true) as HTMLElement;
     clone.hidden = false;
     clone.setAttribute(LIST_CLONE_ATTR, "true");
     clone.removeAttribute(LIST_TEMPLATE_ATTR);
     applyBindingsToSubtree(clone, item);
-    container.appendChild(clone);
+    container.insertBefore(clone, anchor);
   }
+  // Şablonu DOM'da bırakma — önizlemede placeholder metin/görsel sızmasın
+  template.remove();
 }
 
 function applyListPreviewToRoot(root: HTMLElement, items: readonly unknown[]): void {
@@ -235,6 +263,14 @@ export function clearUnboundApiDumpContent(root: HTMLElement): void {
   }
 }
 
+function treeHasApiBindFields(node: HTMLElementTypes): boolean {
+  const attrs = (node.attributes ?? {}) as Record<string, unknown>;
+  if (attrs[BIND_MODE_ATTR] === "api" && typeof attrs[BIND_FIELD_ATTR] === "string") {
+    return true;
+  }
+  return (node.children ?? []).some((child) => treeHasApiBindFields(child));
+}
+
 export async function resolveContainerElementTree(
   rootNode: HTMLElementTypes,
   data: unknown,
@@ -250,20 +286,33 @@ export async function resolveContainerElementTree(
     }
 
     const templateChild = findListTemplateIndex(rootNode);
-    if (templateChild === null) return rootNode;
+    if (templateChild !== null) {
+      const template = rootNode.children?.[templateChild];
+      if (template) {
+        const clones = await Promise.all(
+          data.map((item) =>
+            applyComponentBindingsToTree([template], item).then((nodes) => nodes[0]!),
+          ),
+        );
 
-    const template = rootNode.children?.[templateChild];
-    if (!template) return rootNode;
+        const nextChildren = [...(rootNode.children ?? [])];
+        nextChildren.splice(templateChild, 1, ...clones);
+        return { ...rootNode, children: nextChildren };
+      }
+    }
 
-    const clones = await Promise.all(
-      data.map((item) =>
-        applyComponentBindingsToTree([template], item).then((nodes) => nodes[0]!),
-      ),
-    );
+    // Düz şablon: konteyner altında wm-row yok, bind alanları doğrudan çocuklarda.
+    // Kökü her öğe için klonla — aksi halde endpoint strip + placeholder kalır.
+    if (treeHasApiBindFields(rootNode) && data.length > 0) {
+      const clones = await Promise.all(
+        data.map((item) =>
+          applyComponentBindingsToTree([rootNode], item).then((nodes) => nodes[0]!),
+        ),
+      );
+      return clones;
+    }
 
-    const nextChildren = [...(rootNode.children ?? [])];
-    nextChildren.splice(templateChild, 1, ...clones);
-    return { ...rootNode, children: nextChildren };
+    return rootNode;
   }
 
   const children = rootNode.children?.length

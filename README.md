@@ -55,6 +55,8 @@ Bunlar **karıştırılmamalı**. Editör `features.apiBaseUrl` kullanmaz.
 
 ### Proje kayıt API
 
+Bu monorepoda [`webmodules-server`](../webmodules-server/) paketi vardır:
+
 ```bash
 cd ../webmodules-server
 npm start
@@ -68,6 +70,25 @@ Editör ayarlarında:
 Sözleşme:
 - `POST /` veya `POST /project` — `{ project, savedAt }`
 - `GET /project` — `{ project }`
+
+PostgreSQL host/port alanları istemcide isteğe bağlı metadata’dır; sunucu JSON dosyası kullanır.
+
+## Dil
+
+Varsayılan locale `tr`. İngilizce için `src/i18n/messages.en.ts` ve Ayarlar → Dil seçici (`localStorage`: `webmodules.locale`).
+Kodda: `getMessages(locale)` / `editor.setLocale("en")`.
+
+## Gelişmiş API (derin import)
+
+Log, Factory ve Legacy şema dönüşümü ana barrel’dan çıkarılmıştır. İleri kullanım için:
+
+```typescript
+import { LogControllers } from "webmodules/dist/controllers/log";
+import { FactoryRegistry } from "webmodules/dist/controllers/factory";
+import { LegacyControllers } from "webmodules/dist/controllers/legacy";
+```
+
+`features.factory` varsayılanı `false`’tur; fabrika API’sini açmak için `features: { factory: true }` verin.
 
 ## Özellikler
 
@@ -83,6 +104,13 @@ Sözleşme:
 ```bash
 npm test
 ```
+
+## Sürüm / publish
+
+1. `CHANGELOG.md` güncelleyin ([Keep a Changelog](https://keepachangelog.com/))
+2. `package.json` `version` artırın
+3. `npm run build` + `npm test`
+4. `npm publish` (`prepublishOnly` build çalıştırır)
 
 ## Paket yapısı
 

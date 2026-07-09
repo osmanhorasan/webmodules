@@ -8,6 +8,7 @@ import type { ResolvedTopBar } from "../../modules/editor/editor.types";
 import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers";
 import { CANVAS_VIEWPORT_WIDTHS } from "../canvas/canvas-viewport.controllers";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { getMessages } from "../../i18n";
 
 export const TOP_BAR_STYLES_ID = "wm-top-bar-styles" as const;
 export const TOP_BAR_SHELL_CLASS = "wm-top-bar-shell" as const;
@@ -43,16 +44,17 @@ function formatSaveStatus(
   lastSaved?: string,
   saveError?: string,
 ): string {
+  const t = getMessages().topBar;
   if (saveError) return saveError;
-  if (isDirty) return "Kaydedilmedi";
-  if (!lastSaved) return "Güncel";
+  if (isDirty) return t.statusDirty;
+  if (!lastSaved) return t.statusCurrent;
   const diff = Date.now() - new Date(lastSaved).getTime();
-  if (diff < 60_000) return "Az önce kaydedildi";
+  if (diff < 60_000) return t.statusJustSaved;
   const minutes = Math.floor(diff / 60_000);
-  if (minutes < 60) return `${minutes} dk önce kaydedildi`;
+  if (minutes < 60) return t.statusMinutesAgo(minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} sa önce kaydedildi`;
-  return "Güncel";
+  if (hours < 24) return t.statusHoursAgo(hours);
+  return t.statusCurrent;
 }
 
 function createIconButton(
@@ -89,6 +91,7 @@ export interface TopBarMountOptions {
   readonly onExport?: () => void;
   readonly onExportStaticSite?: () => void;
   readonly onExportStaticSiteWithApi?: () => void;
+  readonly onExportStaticSitePublished?: () => void;
   readonly onImport?: (file: File) => void;
   readonly onPageSelect?: (pageId: ID) => void;
   readonly onPublishToggle?: () => void;
@@ -113,6 +116,7 @@ export namespace TopBarController {
     const target = options.container;
     const doc = target.ownerDocument;
     ensureWebmodulesStyles(doc);
+    const t = getMessages().topBar;
 
     const shell = doc.createElement("div");
     shell.className = TOP_BAR_SHELL_CLASS;
@@ -130,7 +134,7 @@ export namespace TopBarController {
     if (options.config.showPageSelector) {
       pageSelect = doc.createElement("select");
       pageSelect.className = "wm-top-bar-page-select";
-      pageSelect.title = "Sayfa seç";
+      pageSelect.title = t.pageSelect;
       pageSelect.addEventListener("change", () => {
         const pageId = pageSelect!.value as ID;
         if (pageId) options.onPageSelect?.(pageId);
@@ -143,7 +147,7 @@ export namespace TopBarController {
     const viewportGroup = doc.createElement("div");
     viewportGroup.className = TOP_BAR_VIEWPORT_CLASS;
     viewportGroup.setAttribute("role", "group");
-    viewportGroup.setAttribute("aria-label", "Önizleme genişliği");
+    viewportGroup.setAttribute("aria-label", t.viewportWidth);
 
     const viewportButtons = new Map<CanvasViewportPreset, HTMLButtonElement>();
     let activeViewport = options.initialViewport ?? "full";
@@ -186,10 +190,10 @@ export namespace TopBarController {
     let importInput: HTMLInputElement | undefined;
 
     if (options.config.showUndoRedo) {
-      undoBtn = createIconButton(doc, "Geri al (Ctrl+Z)", ICON_UNDO, () => {
+      undoBtn = createIconButton(doc, t.undo, ICON_UNDO, () => {
         options.editor.undo();
       });
-      redoBtn = createIconButton(doc, "Yinele (Ctrl+Y)", ICON_REDO, () => {
+      redoBtn = createIconButton(doc, t.redo, ICON_REDO, () => {
         options.editor.redo();
       });
       actions.append(undoBtn, redoBtn);
@@ -198,13 +202,13 @@ export namespace TopBarController {
     const projectActions: HTMLElement[] = [];
     if (options.config.showSave) {
       projectActions.push(
-        createIconButton(doc, "Kaydet (Ctrl+S)", ICON_SAVE, () => {
+        createIconButton(doc, t.save, ICON_SAVE, () => {
           options.onSave?.();
         }),
       );
     }
     if (options.config.showExport) {
-      const exportMenuBtn = createIconButton(doc, "Dışa aktar", ICON_DOWNLOAD, () => {
+      const exportMenuBtn = createIconButton(doc, t.export, ICON_DOWNLOAD, () => {
         exportMenu.hidden = !exportMenu.hidden;
       });
       const exportMenu = doc.createElement("div");
@@ -223,12 +227,17 @@ export namespace TopBarController {
         exportMenu.appendChild(item);
       };
 
-      addExportItem("JSON proje", () => options.onExport?.());
+      addExportItem(t.exportJson, () => options.onExport?.());
       if (options.onExportStaticSite) {
-        addExportItem("Site ZIP", () => options.onExportStaticSite?.());
+        addExportItem(t.exportZip, () => options.onExportStaticSite?.());
+      }
+      if (options.onExportStaticSitePublished) {
+        addExportItem(t.exportZipPublished, () =>
+          options.onExportStaticSitePublished?.(),
+        );
       }
       if (options.onExportStaticSiteWithApi) {
-        addExportItem("Site ZIP (canlı veri)", () => options.onExportStaticSiteWithApi?.());
+        addExportItem(t.exportZipLive, () => options.onExportStaticSiteWithApi?.());
       }
 
       const exportWrap = doc.createElement("div");
@@ -252,7 +261,7 @@ export namespace TopBarController {
         importInput!.value = "";
       });
       projectActions.push(
-        createIconButton(doc, "İçe aktar", ICON_UPLOAD, () => {
+        createIconButton(doc, t.import, ICON_UPLOAD, () => {
           importInput?.click();
         }),
       );
@@ -264,7 +273,7 @@ export namespace TopBarController {
 
     if (options.config.showPublishToggle) {
       if (actions.childElementCount > 0) appendDivider(doc, actions);
-      publishBtn = createIconButton(doc, "Yayınla", ICON_PUBLISH, () => {
+      publishBtn = createIconButton(doc, t.publish, ICON_PUBLISH, () => {
         options.onPublishToggle?.();
         refresh();
       });
@@ -274,7 +283,7 @@ export namespace TopBarController {
     const viewActions: HTMLButtonElement[] = [];
     let codeBtn: HTMLButtonElement | undefined;
     if (options.config.showCodeEditor) {
-      codeBtn = createIconButton(doc, "Kod editörü", ICON_CODE, () => {
+      codeBtn = createIconButton(doc, t.codeEditor, ICON_CODE, () => {
         options.onCodeEditorToggle?.();
       });
       codeBtn.classList.add("wm-top-bar-code-btn");
@@ -283,14 +292,14 @@ export namespace TopBarController {
 
     if (options.config.showPreview) {
       viewActions.push(
-        createIconButton(doc, "Önizle", ICON_PREVIEW, () => {
+        createIconButton(doc, t.preview, ICON_PREVIEW, () => {
           options.onPreview?.();
         }),
       );
     }
     if (options.config.showSettings) {
       viewActions.push(
-        createIconButton(doc, "Ayarlar", ICON_SETTINGS, () => {
+        createIconButton(doc, t.settings, ICON_SETTINGS, () => {
           options.onSettings?.();
         }),
       );
@@ -378,7 +387,8 @@ export namespace TopBarController {
           : undefined;
         const published = page?.published === true;
         publishBtn.classList.toggle("is-active", published);
-        publishBtn.title = published ? "Yayından kaldır" : "Yayınla";
+        const labels = getMessages().topBar;
+        publishBtn.title = published ? labels.unpublish : labels.publish;
       }
       updateHistoryState();
     };
@@ -394,7 +404,8 @@ export namespace TopBarController {
       setCodeEditorActive(active: boolean) {
         codeBtn?.classList.toggle("is-active", active);
         if (codeBtn) {
-          codeBtn.title = active ? "Kod editörünü kapat" : "Kod editörü";
+          const labels = getMessages().topBar;
+          codeBtn.title = active ? labels.codeEditor : labels.codeEditor;
         }
       },
       destroy() {

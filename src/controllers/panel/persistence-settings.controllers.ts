@@ -97,6 +97,11 @@ export namespace PersistenceSettingsController {
         </div>
       </div>
       <div class="wm-persistence-db-fields" hidden>
+        <p class="wm-persistence-hint">
+          Editör yalnızca <strong>Proje kayıt API</strong> adresine HTTP ile bağlanır
+          (<code>POST/GET /project</code>). PostgreSQL bilgileri isteğe bağlıdır;
+          sunucu bunları kendi tarafında kullanır.
+        </p>
         <div class="wm-persistence-field">
           <label class="wm-persistence-label" for="wm-persist-api-url">Proje kayıt API adresi</label>
           <input id="wm-persist-api-url" class="wm-persistence-input" data-persist="apiUrl" type="url" placeholder="http://localhost:3920" />
@@ -104,32 +109,35 @@ export namespace PersistenceSettingsController {
         <div class="wm-persistence-field">
           <button type="button" class="wm-top-bar-btn" data-persist="testConnection">Bağlantıyı test et</button>
         </div>
-        <div class="wm-persistence-db-grid">
-          <div class="wm-persistence-field">
-            <label class="wm-persistence-label" for="wm-persist-host">Sunucu</label>
-            <input id="wm-persist-host" class="wm-persistence-input" data-persist="host" type="text" placeholder="localhost" />
+        <details class="wm-persistence-db-advanced">
+          <summary>Gelişmiş (sunucu metadata)</summary>
+          <div class="wm-persistence-db-grid">
+            <div class="wm-persistence-field">
+              <label class="wm-persistence-label" for="wm-persist-host">Sunucu</label>
+              <input id="wm-persist-host" class="wm-persistence-input" data-persist="host" type="text" placeholder="localhost" />
+            </div>
+            <div class="wm-persistence-field">
+              <label class="wm-persistence-label" for="wm-persist-port">Port</label>
+              <input id="wm-persist-port" class="wm-persistence-input" data-persist="port" type="number" placeholder="5432" />
+            </div>
           </div>
           <div class="wm-persistence-field">
-            <label class="wm-persistence-label" for="wm-persist-port">Port</label>
-            <input id="wm-persist-port" class="wm-persistence-input" data-persist="port" type="number" placeholder="5432" />
+            <label class="wm-persistence-label" for="wm-persist-db-name">Veritabanı adı</label>
+            <input id="wm-persist-db-name" class="wm-persistence-input" data-persist="database" type="text" />
           </div>
-        </div>
-        <div class="wm-persistence-field">
-          <label class="wm-persistence-label" for="wm-persist-db-name">Veritabanı adı</label>
-          <input id="wm-persist-db-name" class="wm-persistence-input" data-persist="database" type="text" />
-        </div>
-        <div class="wm-persistence-field">
-          <label class="wm-persistence-label" for="wm-persist-user">Kullanıcı adı</label>
-          <input id="wm-persist-user" class="wm-persistence-input" data-persist="username" type="text" />
-        </div>
-        <div class="wm-persistence-field">
-          <label class="wm-persistence-label" for="wm-persist-pass">Şifre</label>
-          <input id="wm-persist-pass" class="wm-persistence-input" data-persist="password" type="password" autocomplete="off" />
-        </div>
-        <div class="wm-persistence-field">
-          <label class="wm-persistence-label" for="wm-persist-api-key">API anahtarı (isteğe bağlı)</label>
-          <input id="wm-persist-api-key" class="wm-persistence-input" data-persist="apiKey" type="password" autocomplete="off" />
-        </div>
+          <div class="wm-persistence-field">
+            <label class="wm-persistence-label" for="wm-persist-user">Kullanıcı adı</label>
+            <input id="wm-persist-user" class="wm-persistence-input" data-persist="username" type="text" />
+          </div>
+          <div class="wm-persistence-field">
+            <label class="wm-persistence-label" for="wm-persist-pass">Şifre</label>
+            <input id="wm-persist-pass" class="wm-persistence-input" data-persist="password" type="password" autocomplete="off" />
+          </div>
+          <div class="wm-persistence-field">
+            <label class="wm-persistence-label" for="wm-persist-api-key">API anahtarı (isteğe bağlı)</label>
+            <input id="wm-persist-api-key" class="wm-persistence-input" data-persist="apiKey" type="password" autocomplete="off" />
+          </div>
+        </details>
       </div>
       <p class="wm-persistence-status" data-persist="status" hidden></p>
     `;

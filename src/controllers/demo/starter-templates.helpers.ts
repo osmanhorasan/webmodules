@@ -51,7 +51,7 @@ export function createProductListTemplateBlock(productsEndpointId?: ID): BlockDe
   });
 
   const containerAttrs: Record<string, unknown> = {
-    class: "wm-row wm-editor-block",
+    class: "wm-editor-block",
     style: "width:100%",
   };
   if (productsEndpointId) {
@@ -92,7 +92,7 @@ export function createBlogListTemplateBlock(productsEndpointId?: ID): BlockDefin
   });
 
   const containerAttrs: Record<string, unknown> = {
-    class: "wm-row wm-editor-block",
+    class: "wm-editor-block",
     style: "width:100%;display:flex;flex-direction:column;gap:1rem",
   };
   if (productsEndpointId) {

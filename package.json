@@ -1,7 +1,7 @@
 {
   "name": "webmodules",
   "version": "1.0.0",
-  "description": "",
+  "description": "JSON/HTML tabanlı görsel web editörü motoru — canvas, API bağlama, simülatör, ZIP export",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -13,10 +13,20 @@
     "styles:embed": "node scripts/embed-css.mjs",
     "prepublishOnly": "npm run build"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "web-editor",
+    "page-builder",
+    "json-to-html",
+    "visual-editor",
+    "canvas"
+  ],
+  "author": "Horasan",
   "license": "ISC",
   "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/horasan/webmodules.git"
+  },
   "devDependencies": {
     "@types/js-beautify": "^1.14.3",
     "@types/node": "^25.9.2",

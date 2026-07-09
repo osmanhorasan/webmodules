@@ -126,12 +126,18 @@ async function resolveElementTree(
         );
         if (payload.ok) {
           const resolvedNode = await resolveContainerElementTree(node, payload.data);
-          if (Array.isArray(resolvedNode)) {
+          // Çözümleme yapılamadıysa endpoint'i bırak — DOM bind yedek yolu çalışsın
+          const unresolved =
+            !Array.isArray(resolvedNode) && resolvedNode === node;
+          if (unresolved) {
+            nextNode = node;
+          } else if (Array.isArray(resolvedNode)) {
             resolved.push(...resolvedNode.map(stripContentApiEndpointFromTree));
+            continue;
           } else {
             resolved.push(stripContentApiEndpointFromTree(resolvedNode));
+            continue;
           }
-          continue;
         }
       } else if (trimmedField) {
         const result = await requestEndpointValue(project, trimmedEndpoint, trimmedField);

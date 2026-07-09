@@ -55,30 +55,13 @@ export function stripEditorChromeFromDom(root: HTMLElement): void {
     for (const className of EDITOR_CHROME_CLASSES) {
       element.classList.remove(className);
     }
+    // Liste bağlama sonrası şablon `hidden` kalır; klonlar görünür.
+    // Şablonu kaldırmadan bırakmak placeholder metinlerin önizlemede
+    // görünmesine yol açar (özellikle unhide edilirse).
     if (element.hasAttribute("hidden")) {
       element.remove();
     }
   }
-}
-
-/** Canvas'taki canlı DOM'u önizleme viewport'una klonlar (API verisi dahil) */
-export function cloneEditorCanvasIntoPreview(
-  canvas: HTMLElement,
-  viewport: HTMLElement,
-): boolean {
-  viewport.replaceChildren();
-
-  let cloned = 0;
-  for (const child of canvas.children) {
-    if (!(child instanceof HTMLElement)) continue;
-    viewport.appendChild(child.cloneNode(true));
-    cloned += 1;
-  }
-
-  if (!cloned) return false;
-
-  stripEditorChromeFromDom(viewport);
-  return true;
 }
 
 function stripEditorMetadata(node: HTMLElementTypes): HTMLElementTypes {

@@ -12,7 +12,7 @@ import {
   insertElementRelative,
 } from "./element-tree";
 import { ToastController } from "../ui/toast.controllers";
-import { messages } from "../../i18n/messages.tr";
+import { getMessages } from "../../i18n";
 
 let elementClipboard: HTMLElementTypes | null = null;
 
@@ -78,7 +78,7 @@ export namespace EditorClipboardController {
     if (insertedId) editor.selectElement(insertedId);
     ToastController.success(
       editor.getCanvasContainer().ownerDocument,
-      messages.toast.duplicated,
+      getMessages().toast.duplicated,
     );
   }
 
@@ -88,7 +88,7 @@ export namespace EditorClipboardController {
     elementClipboard = cloneElementForTemplate(element);
     ToastController.info(
       editor.getCanvasContainer().ownerDocument,
-      messages.toast.copied,
+      getMessages().toast.copied,
     );
   }
 
@@ -103,7 +103,7 @@ export namespace EditorClipboardController {
     if (insertedId) editor.selectElement(insertedId);
     ToastController.success(
       editor.getCanvasContainer().ownerDocument,
-      messages.toast.pasted,
+      getMessages().toast.pasted,
     );
   }
 }

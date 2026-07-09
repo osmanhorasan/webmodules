@@ -27,9 +27,8 @@ export interface SimulatorHost {
   getCurrentPageId(): ID | null;
   applyThemeToPreview(doc: Document, target: HTMLElement): void;
   getThemeCss(): string;
+  /** Model seviyesinde API çözümlenmiş sayfa içeriği — önizlemenin tek kaynağı */
   resolvePreviewPageContent(pageId: ID): Promise<readonly HTMLElementTypes[]>;
-  /** Canvas'taki canlı DOM'u önizlemeye taşı — model yeniden render yerine */
-  cloneLiveCanvasToPreview?(viewport: HTMLElement, pageId: ID): boolean;
 }
 
 export interface SimulatorCloseHandle {

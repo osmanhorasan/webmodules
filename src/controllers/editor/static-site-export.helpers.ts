@@ -86,10 +86,24 @@ ${bodyHtml}
 </html>`;
 }
 
+export interface StaticSiteExportResult {
+  readonly blob: Blob;
+  readonly pageCount: number;
+  readonly skippedPageCount: number;
+  readonly assetCount: number;
+}
+
 export function exportStaticSiteZip(
   project: ProjectSchema,
   options: StaticSiteExportOptions = {},
 ): Blob {
+  return buildStaticSiteZip(project, options).blob;
+}
+
+export function buildStaticSiteZip(
+  project: ProjectSchema,
+  options: StaticSiteExportOptions = {},
+): StaticSiteExportResult {
   const pages = (project.pages ?? []).filter((page) =>
     options.publishedOnly ? page.published === true : true,
   );
@@ -100,6 +114,8 @@ export function exportStaticSiteZip(
   const themeCss = options.themeCss ?? "";
   const responsiveCss = buildResponsiveExportCss(project);
   const manifest: AssetExportManifestEntry[] = [...assetBundle.manifest];
+  let skippedPageCount = 0;
+  let exportedPageCount = 0;
 
   for (const page of pages) {
     const htmlPath = routeToFilePath(String(page.route ?? page.name));
@@ -109,8 +125,12 @@ export function exportStaticSiteZip(
       assetRelativePrefix(htmlPath),
     );
     const html = buildPageHtml(project, page, themeCss, urlMap, responsiveCss);
-    if (!html) continue;
+    if (!html) {
+      skippedPageCount += 1;
+      continue;
+    }
     files[htmlPath] = strToU8(html);
+    exportedPageCount += 1;
   }
 
   if (!Object.keys(files).some((path) => path.endsWith(".html")) && project.pages?.length) {
@@ -124,6 +144,9 @@ export function exportStaticSiteZip(
     const html = buildPageHtml(project, fallback, themeCss, urlMap, responsiveCss);
     if (html) {
       files[htmlPath] = strToU8(html);
+      exportedPageCount += 1;
+    } else {
+      skippedPageCount += 1;
     }
   }
 
@@ -136,6 +159,7 @@ export function exportStaticSiteZip(
         assets: manifest,
         contentApiResolved: options.resolveContentApi === true,
         responsiveRuleCount: responsiveCss ? responsiveCss.split("@media").length - 1 : 0,
+        skippedPageCount,
       },
       null,
       2,
@@ -143,22 +167,28 @@ export function exportStaticSiteZip(
   );
 
   const zipped = zipSync(files, { level: 6 });
-  return new Blob([zipped], { type: "application/zip" });
+  return {
+    blob: new Blob([zipped], { type: "application/zip" }),
+    pageCount: exportedPageCount,
+    skippedPageCount,
+    assetCount: usedAssets.length,
+  };
 }
 
 export function downloadStaticSiteZip(
   project: ProjectSchema,
   options: StaticSiteExportOptions = {},
-): void {
-  const blob = exportStaticSiteZip(project, options);
+): StaticSiteExportResult {
+  const result = buildStaticSiteZip(project, options);
   const safeName = sanitizeFileName(project.metadata.name);
   const suffix = options.resolveContentApi ? "-live" : "";
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(result.blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = `${safeName}-site${suffix}.zip`;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return result;
 }
 
 export function listExportablePageIds(

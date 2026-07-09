@@ -3,7 +3,7 @@
  * @module panel/shortcuts-help
  */
 import type Editor from "../editor/editor.controllers";
-import { messages } from "../../i18n/messages.tr";
+import { getMessages } from "../../i18n";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
 
 const SHORTCUTS = [
@@ -32,11 +32,11 @@ export namespace ShortcutsHelpController {
     dialog.className = "wm-shortcuts-dialog";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-label", messages.shortcuts.title);
+    dialog.setAttribute("aria-label", getMessages().shortcuts.title);
 
     const title = doc.createElement("h2");
     title.className = "wm-shortcuts-title";
-    title.textContent = messages.shortcuts.title;
+    title.textContent = getMessages().shortcuts.title;
 
     const table = doc.createElement("div");
     table.className = "wm-shortcuts-table";

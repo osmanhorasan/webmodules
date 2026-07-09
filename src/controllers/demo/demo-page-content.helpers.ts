@@ -65,7 +65,7 @@ export function buildDemoPageContent(productsEndpointId: ID): readonly HTMLEleme
 
   const container = HTMLElementControllers.create("div", {
     attributes: {
-      class: "wm-row wm-editor-block",
+      class: "wm-editor-block",
       [CONTENT_API_ENDPOINT_ATTR]: String(productsEndpointId),
       style: "width:100%;box-sizing:border-box",
     } as Record<string, unknown>,

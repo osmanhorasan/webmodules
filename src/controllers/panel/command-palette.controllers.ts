@@ -4,6 +4,8 @@
  */
 import type Editor from "../editor/editor.controllers";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { ToastController } from "../ui/toast.controllers";
+import { getMessages } from "../../i18n";
 
 interface CommandItem {
   readonly label: string;
@@ -55,9 +57,37 @@ export namespace CommandPaletteController {
         run: () => editor.exportStaticSiteToFile(false, false),
       },
       {
+        label: "Site ZIP (yalnızca yayınlananlar)",
+        keywords: "export zip published",
+        run: () => editor.exportStaticSiteToFile(true, false),
+      },
+      {
         label: "Site ZIP (canlı veri)",
         keywords: "export zip api live",
         run: () => editor.exportStaticSiteToFile(false, true),
+      },
+      {
+        label: "Projeyi doğrula",
+        keywords: "validate validation",
+        run: () => {
+          const result = editor.validateProject();
+          const doc = root.ownerDocument;
+          if (result.valid) {
+            ToastController.success(doc, "Doğrulama başarılı");
+          } else {
+            const first = result.errors[0]?.message ?? "Hata";
+            ToastController.error(
+              doc,
+              getMessages().toast.validationFailed(result.errors.length) + `: ${first}`,
+            );
+          }
+          editor.openProjectSettingsPublic?.();
+        },
+      },
+      {
+        label: "Proje ayarları",
+        keywords: "settings ayarlar",
+        run: () => editor.openProjectSettingsPublic?.(),
       },
       {
         label: "API bağlama rozetleri",

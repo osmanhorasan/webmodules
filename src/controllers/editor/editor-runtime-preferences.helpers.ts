@@ -74,7 +74,7 @@ export function getDefaultEditorUiPreferences(): EditorUiPreferences {
       autoSave: false,
       autoSaveInterval: 30_000,
       validation: true,
-      factory: true,
+      factory: false,
     },
     advanced: {
       syncWithPages: true,

@@ -10,6 +10,7 @@ import {
   applyContainerPayloadToDom,
   applyBindingsToSubtree,
   applyListBindingsToRoot,
+  resolveContainerElementTree,
 } from "./api-container-runtime.helpers";
 import type { HTMLElementTypes } from "../../modules/html/index";
 
@@ -166,5 +167,98 @@ describe("applyContainerPayloadToDom editor preview", () => {
     expect(cards.length).toBe(2);
     expect(cards[0]?.querySelector("p")?.textContent).toBe("Ürün A");
     expect(cards[1]?.querySelector("img")?.getAttribute("src")).toBe("https://example.com/b.jpg");
+  });
+
+  it("does not treat API container with wm-row as the list template", () => {
+    const root = renderElement({
+      tag: "div",
+      attributes: {
+        class: "wm-row wm-editor-block",
+        "data-wm-api-endpoint": "api-products",
+      },
+      children: [
+        {
+          tag: "div",
+          attributes: { class: "wm-row" },
+          children: [
+            {
+              tag: "img",
+              attributes: {
+                [BIND_MODE_ATTR]: "api",
+                [BIND_FIELD_ATTR]: "image",
+                [BIND_TARGET_ATTR]: "src",
+                src: "https://placehold.co/400x200",
+              },
+            },
+            {
+              tag: "p",
+              attributes: {
+                [BIND_MODE_ATTR]: "api",
+                [BIND_FIELD_ATTR]: "title",
+                [BIND_TARGET_ATTR]: "content",
+              },
+              content: "Paragraf metni",
+            },
+          ],
+        },
+      ],
+    });
+
+    applyContainerPayloadToDom(
+      root,
+      [
+        { title: "Ürün A", image: "https://example.com/a.jpg" },
+        { title: "Ürün B", image: "https://example.com/b.jpg" },
+      ],
+      { editorPreview: false },
+    );
+
+    expect(root.querySelectorAll(".wm-row").length).toBe(2);
+    expect(root.innerHTML).toContain("Ürün A");
+    expect(root.innerHTML).toContain("Ürün B");
+    expect(root.innerHTML).not.toContain("Paragraf metni");
+    expect(root.innerHTML).not.toContain("placehold.co/400x200");
+  });
+
+  it("resolves flat API container without wm-row child via model tree", async () => {
+    const rootNode: HTMLElementTypes = {
+      tag: "div",
+      attributes: {
+        class: "wm-editor-block",
+        "data-wm-api-endpoint": "api-products",
+        style: "display:grid",
+      } as Record<string, unknown>,
+      children: [
+        {
+          tag: "img",
+          attributes: {
+            [BIND_MODE_ATTR]: "api",
+            [BIND_FIELD_ATTR]: "image",
+            [BIND_TARGET_ATTR]: "src",
+            src: "https://placehold.co/400x200",
+          } as Record<string, unknown>,
+        },
+        {
+          tag: "p",
+          attributes: {
+            [BIND_MODE_ATTR]: "api",
+            [BIND_FIELD_ATTR]: "title",
+            [BIND_TARGET_ATTR]: "content",
+          } as Record<string, unknown>,
+          content: "Paragraf metni",
+        },
+      ],
+    };
+
+    const resolved = await resolveContainerElementTree(rootNode, [
+      { title: "Fjallraven", image: "https://example.com/bag.png" },
+      { title: "Tee", image: "https://example.com/tee.png" },
+    ]);
+
+    expect(Array.isArray(resolved)).toBe(true);
+    const clones = resolved as HTMLElementTypes[];
+    expect(clones).toHaveLength(2);
+    expect(clones[0]?.children?.[1]?.content).toBe("Fjallraven");
+    expect(JSON.stringify(clones)).not.toContain("Paragraf metni");
   });
 });

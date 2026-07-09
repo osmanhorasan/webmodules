@@ -1898,6 +1898,52 @@
   color: var(--wm-color-error);
 }
 
+/* === src/controllers/panel/validation-results.controllers.ts === */
+.wm-validation-results {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--wm-color-border);
+}
+.wm-validation-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.wm-validation-status {
+  margin: 0 0 0.5rem;
+  font-size: var(--wm-font-size-sm);
+  color: var(--wm-color-text-muted);
+}
+.wm-validation-status.is-ok {
+  color: var(--wm-color-success, #15803d);
+}
+.wm-validation-status.is-error {
+  color: var(--wm-color-error);
+}
+.wm-validation-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.wm-validation-item {
+  font-size: var(--wm-font-size-sm);
+  padding: 0.375rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--wm-color-border);
+  background: var(--wm-color-surface, var(--wm-color-bg));
+}
+.wm-validation-item.is-error {
+  border-color: color-mix(in srgb, var(--wm-color-error) 35%, transparent);
+  color: var(--wm-color-error);
+}
+.wm-validation-item.is-warning {
+  border-color: color-mix(in srgb, #ca8a04 35%, transparent);
+  color: #a16207;
+}
+
 /* === src/controllers/panel/route-list.controllers.ts :: ROUTE_LIST_CSS === */
 .wm-route-list-root {
   display: flex;
@@ -3585,6 +3631,27 @@
   padding: 0 var(--wm-gap-md, 16px);
   font-size: var(--wm-font-size-sm);
   color: var(--wm-color-text-muted);
+}
+.wm-locale-settings {
+  display: flex;
+  align-items: center;
+  gap: var(--wm-gap-sm, 8px);
+  padding: var(--wm-gap-md, 16px);
+  border-bottom: 1px solid var(--wm-color-border);
+}
+.wm-locale-settings-label {
+  font-size: var(--wm-font-size-sm);
+  font-weight: 600;
+  color: var(--wm-color-text);
+}
+.wm-locale-settings-select {
+  min-width: 10rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm, 6px);
+  background: var(--wm-color-surface);
+  color: var(--wm-color-text);
+  font-size: var(--wm-font-size-sm);
 }
 .wm-inspector-root {
   display: flex;
