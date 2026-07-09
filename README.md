@@ -35,6 +35,38 @@ const editor = new Editor({
 editor.destroy();
 ```
 
+## Proje kaydı (`PersistenceController`)
+
+npm kütüphanesi olarak **sunucu başlatmak zorunlu değildir**. Varsayılan kayıt yeri tarayıcı `localStorage`'dır; dosya indirme/içe aktarma da tamamen istemci tarafındadır.
+
+```typescript
+import { Editor, PersistenceController } from "webmodules";
+
+// Sunucu olmadan — localStorage
+await PersistenceController.saveLocal(project);
+const loaded = await PersistenceController.loadLocalHydrated();
+
+// Sunucu olmadan — JSON dosya
+PersistenceController.downloadProjectJson(project);
+const fromFile = await PersistenceController.readProjectFromFile(file);
+
+// Editör ile aynı tercihler (Ayarlar → Kayıt)
+await PersistenceController.save(editor.exportProject());
+const restored = await PersistenceController.load();
+
+// Opsiyonel: kendi API'niz veya demo sunucu (apiUrl gerekir)
+await PersistenceController.saveToApi(project, {
+  host: "", port: 5432, database: "", username: "", password: "",
+  apiUrl: "http://localhost:3920",
+});
+```
+
+| Yöntem | Sunucu |
+|--------|--------|
+| `saveLocal` / `loadLocal` | Hayır |
+| `downloadProjectJson` / `readProjectFromFile` | Hayır |
+| `saveToApi` / `loadFromApi` | Evet (sizin veya referans API) |
+
 ## İki API katmanı
 
 | Katman | Alan | Amaç |
@@ -53,9 +85,11 @@ Bunlar **karıştırılmamalı**. Editör `features.apiBaseUrl` kullanmaz.
 - Canvas ve önizlemede otomatik veri bağlanır
 - **Site ZIP (canlı veri)** ile export sırasında API yanıtları HTML'e gömülür
 
-### Proje kayıt API
+### Proje kayıt API (opsiyonel)
 
-Bu monorepoda [`webmodules-server`](../webmodules-server/) paketi vardır:
+Uzak kayıt istemiyorsanız bu bölümü atlayın — `PersistenceController` ile localStorage veya JSON dosya yeterlidir.
+
+Geliştirme / demo için monorepoda [`webmodules-server`](../webmodules-server/) referans sunucusu vardır:
 
 ```bash
 cd ../webmodules-server
@@ -102,7 +136,7 @@ import { LegacyControllers } from "webmodules/dist/controllers/legacy";
 - Flex sütun layout blokları
 - Kod editörü (HTML/JSON)
 - JSON ve **Site ZIP** dışa aktarma (asset dosyaları + opsiyonel canlı API verisi)
-- localStorage ve API persistence
+- localStorage ve opsiyonel API persistence (`PersistenceController`)
 
 ## Test
 
@@ -119,6 +153,7 @@ npm test
 
 ## Paket yapısı
 
+- `src/controllers/persistence` — `PersistenceController` (kayıt adaptörleri)
 - `src/controllers/editor` — `Editor` sınıfı
 - `src/controllers/api` — içerik API istemcisi
 - `src/modules/project` — `ProjectSchema` tipleri

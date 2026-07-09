@@ -49,7 +49,7 @@ function createMockEditor(element?: ReturnType<typeof HTMLElementControllers.cre
 }
 
 describe("ElementStylePanelController", () => {
-  it("renders four breakpoint tabs including desktop", () => {
+  it("renders three breakpoint tabs aligned with canvas viewport", () => {
     const doc = document.implementation.createHTMLDocument("");
     const host = doc.createElement("div");
     doc.body.appendChild(host);
@@ -65,9 +65,71 @@ describe("ElementStylePanelController", () => {
     const panel = ElementStylePanelController.mount({ container: host, editor });
 
     const tabs = host.querySelectorAll(".wm-style-breakpoint-btn");
-    expect(tabs.length).toBe(4);
-    expect(host.querySelector('[data-preset="desktop"]')).toBeTruthy();
+    expect(tabs.length).toBe(3);
+    expect(host.querySelector('[data-preset="mobile"]')).toBeTruthy();
+    expect(host.querySelector('[data-preset="tablet"]')).toBeTruthy();
     expect(host.querySelector('[data-preset="base"]')).toBeTruthy();
+    expect(host.querySelector('[data-preset="desktop"]')).toBeFalsy();
+
+    panel.destroy();
+  });
+
+  it("syncs canvas viewport when a style breakpoint tab is clicked", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+
+    const element = HTMLElementControllers.create("div", {
+      attributes: { "data-wm-element-id": "el-sync" } as Record<string, unknown>,
+    });
+
+    let viewport: CanvasViewportPreset = "full";
+    const listeners = new Map<string, Set<() => void>>();
+    const editor = {
+      getSelectedElement: () => element,
+      getCanvasViewport: () => viewport,
+      setCanvasViewport: (next: CanvasViewportPreset) => {
+        viewport = next;
+        listeners.get("viewport:changed")?.forEach((fn) => fn());
+      },
+      setStyleEditPreset: () => undefined,
+      updateSelectedElement: () => undefined,
+      getTheme: () => null,
+      getCanvasContainer: () => null,
+      on: (event: string, handler: () => void) => {
+        const set = listeners.get(event) ?? new Set();
+        set.add(handler);
+        listeners.set(event, set);
+        return () => set.delete(handler);
+      },
+    } as unknown as Editor;
+
+    const panel = ElementStylePanelController.mount({ container: host, editor });
+
+    const mobileBtn = host.querySelector('[data-preset="mobile"]') as HTMLButtonElement;
+    mobileBtn.click();
+    expect(viewport).toBe("mobile");
+    expect(mobileBtn.classList.contains("is-active")).toBe(true);
+
+    panel.destroy();
+  });
+
+  it("follows canvas viewport when top bar changes", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+
+    const element = HTMLElementControllers.create("div", {
+      attributes: { "data-wm-element-id": "el-follow" } as Record<string, unknown>,
+    });
+
+    const mock = createMockEditor(element);
+    const panel = ElementStylePanelController.mount({ container: host, editor: mock.editor });
+
+    mock.editor.setCanvasViewport("tablet");
+
+    const tabletBtn = host.querySelector('[data-preset="tablet"]') as HTMLButtonElement;
+    expect(tabletBtn.classList.contains("is-active")).toBe(true);
 
     panel.destroy();
   });

@@ -33,9 +33,9 @@ export const ELEMENT_STYLE_PANEL_ROOT_CLASS = "wm-element-style-panel-root" as c
 
 const ICON_MOBILE = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.75" width="7" height="12.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="12.25" r="0.55" fill="currentColor"/></svg>`;
 const ICON_TABLET = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.15"/><circle cx="8" cy="11.75" r="0.55" fill="currentColor"/></svg>`;
-const ICON_DESKTOP = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M5.5 14h5M8 12v2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
 const ICON_WEB = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="13" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M5 13h6" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
 
+/** Üst bar viewport ile aynı üç seçenek: mobil, tablet, web (tam genişlik / base stil). */
 function buildBreakpointOptions(): readonly {
   readonly editPreset: StyleEditPreset;
   readonly viewport: CanvasViewportPreset;
@@ -58,13 +58,6 @@ function buildBreakpointOptions(): readonly {
       title: `Tablet (${CANVAS_VIEWPORT_WIDTHS.tablet}px)`,
       hint: m.breakpointTabletHint,
       icon: ICON_TABLET,
-    },
-    {
-      editPreset: "desktop",
-      viewport: "desktop",
-      title: `Desktop (${CANVAS_VIEWPORT_WIDTHS.desktop}px)`,
-      hint: m.breakpointDesktopHint,
-      icon: ICON_DESKTOP,
     },
     {
       editPreset: "base",

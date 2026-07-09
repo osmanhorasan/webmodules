@@ -85,7 +85,7 @@ export const messagesEn: Messages = {
     breakpointAria: "Style breakpoint",
     breakpointOverrideHint: "Custom styles saved for this breakpoint",
     breakpointDesktopHint: "Edit desktop style overrides",
-    breakpointBaseTitle: "Web (base style)",
+    breakpointBaseTitle: "Web (full width)",
     breakpointBaseHint: "Base style layer for all screen sizes",
     breakpointMobileHint: "Edit mobile style overrides",
     breakpointTabletHint: "Edit tablet style overrides",

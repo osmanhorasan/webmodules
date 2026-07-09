@@ -1,6 +1,8 @@
 /**
  * @fileoverview Proje kaydetme — localStorage ve veritabanı (API) adaptörleri
  * @module editor/project-persistence
+ *
+ * Dış tüketim için {@link PersistenceController} (`controllers/persistence`) tercih edin.
  */
 import type { ProjectSchema } from "../../modules/project/project.types";
 import type {

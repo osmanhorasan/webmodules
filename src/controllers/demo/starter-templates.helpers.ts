@@ -113,37 +113,5 @@ export function createBlogListTemplateBlock(productsEndpointId?: ID): BlockDefin
   };
 }
 
-export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [
-  createProductListTemplateBlock(),
-  {
-    id: "template-hero",
-    sourceType: "html",
-    label: "Hero bölümü",
-    category: "custom",
-    paletteOrder: 1,
-    description: "Başlık + CTA hero alanı",
-    htmlTemplate: HTMLElementControllers.create("section", {
-      attributes: {
-        class: "wm-row",
-        style:
-          "padding:3rem 1.5rem;text-align:center;background:linear-gradient(135deg,#eef2ff,#f8fafc)",
-      } as Record<string, unknown>,
-      children: [
-        HTMLElementControllers.create("div", {
-          attributes: { class: "wm-col", style: "width:100%" } as Record<string, unknown>,
-          children: [
-            HTMLElementControllers.create("h1", { content: "Hoş geldiniz" }),
-            HTMLElementControllers.create("p", {
-              content: "Modern web sitenizi dakikalar içinde oluşturun.",
-            }),
-            HTMLElementControllers.create("button", {
-              content: "Başlayın",
-              attributes: { type: "button", style: "margin-top:1rem" } as Record<string, unknown>,
-            }),
-          ] as unknown as readonly HTMLElement[],
-        }),
-      ] as unknown as readonly HTMLElement[],
-    }),
-  },
-  createBlogListTemplateBlock(),
-];
+/** Varsayılan palete eklenmez; test veya `EditorOptions.ui.blocks` ile açılabilir. */
+export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [];

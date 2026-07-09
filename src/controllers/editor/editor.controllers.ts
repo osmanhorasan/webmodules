@@ -336,8 +336,6 @@ import { EditorKeyboardController } from "./editor-keyboard.controllers";
 import { EditorClipboardController } from "./editor-clipboard.helpers";
 import { ToastController } from "../ui/toast.controllers";
 import { getMessages, loadStoredLocale, saveStoredLocale, type Locale } from "../../i18n";
-import { STARTER_TEMPLATE_BLOCKS } from "../demo/starter-templates.helpers";
-
 export type {
   BlockManagerBlockInput,
   EditorBlocksOptions,
@@ -5483,7 +5481,7 @@ export class Editor {
       this.getPaletteComponents(),
       BlockControllers.getBuiltinDefinitions(),
       config?.includeBuiltins !== false,
-      [...externalBlocks, ...STARTER_TEMPLATE_BLOCKS],
+      [...externalBlocks],
     );
   }
 

@@ -87,7 +87,7 @@ export const messagesTr = {
     breakpointAria: "Stil breakpoint",
     breakpointOverrideHint: "Bu ekran için kayıtlı özel stil var",
     breakpointDesktopHint: "Desktop için stil override düzenle",
-    breakpointBaseTitle: "Web (temel stil)",
+    breakpointBaseTitle: "Web (tam genişlik)",
     breakpointBaseHint: "Tüm ekranlar için temel stil katmanı",
     breakpointMobileHint: "Mobil için stil override düzenle",
     breakpointTabletHint: "Tablet için stil override düzenle",

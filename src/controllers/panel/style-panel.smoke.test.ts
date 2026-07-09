@@ -40,7 +40,7 @@ function createSmokeEditor(element: ReturnType<typeof HTMLElementControllers.cre
 }
 
 describe("style panel smoke", () => {
-  it("desktop breakpoint tab shows override dot on inactive tab", () => {
+  it("mobile breakpoint tab shows override dot on inactive tab", () => {
     const doc = document.implementation.createHTMLDocument("");
     const host = doc.createElement("div");
     doc.body.appendChild(host);
@@ -51,20 +51,20 @@ describe("style panel smoke", () => {
         "data-wm-element-id": "smoke-1",
       } as Record<string, unknown>,
     }) as ReturnType<typeof HTMLElementControllers.create>;
-    element = writeBreakpointOverride(element, "desktop", "color: red");
+    element = writeBreakpointOverride(element, "mobile", "color: red");
 
     const { editor } = createSmokeEditor(element);
     const panel = ElementStylePanelController.mount({ container: host, editor });
 
-    const desktopBtn = host.querySelector(
-      '[data-preset="desktop"]',
+    const mobileBtn = host.querySelector(
+      '[data-preset="mobile"]',
     ) as HTMLButtonElement;
-    expect(desktopBtn).toBeTruthy();
+    expect(mobileBtn).toBeTruthy();
 
     const baseBtn = host.querySelector('[data-preset="base"]') as HTMLButtonElement;
     baseBtn.click();
 
-    expect(desktopBtn.querySelector(".wm-style-breakpoint-dot")).toBeTruthy();
+    expect(mobileBtn.querySelector(".wm-style-breakpoint-dot")).toBeTruthy();
     expect(baseBtn.querySelector(".wm-style-breakpoint-dot")).toBeFalsy();
 
     panel.destroy();
