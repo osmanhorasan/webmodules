@@ -17,6 +17,10 @@ import {
 } from "../component/component-bind.helpers";
 import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
 import {
+  CONTENT_API_ENDPOINT_ATTR,
+  CONTENT_API_FIELD_ATTR,
+} from "./content-api-runtime.controllers";
+import {
   applyContainerPayloadToDom,
   resolveContainerElementTree,
   type LiveDataBindingOptions,
@@ -145,7 +149,28 @@ async function resolveComponentRootTree(
   const payload = await requestEndpointPayload(project, endpointId);
   if (!payload.ok) return cleanedRoot;
 
-  return resolveContainerElementTree(cleanedRoot, payload.data);
+  const resolvedNode = await resolveContainerElementTree(cleanedRoot, payload.data);
+  if (Array.isArray(resolvedNode)) {
+    return resolvedNode.map(stripResolvedComponentApiAttrs);
+  }
+  return stripResolvedComponentApiAttrs(resolvedNode);
+}
+
+function stripResolvedComponentApiAttrs(node: HTMLElementTypes): HTMLElementTypes {
+  const attrs = { ...(node.attributes ?? {}) } as Record<string, unknown>;
+  delete attrs[CONTENT_API_ENDPOINT_ATTR];
+  delete attrs[CONTENT_API_FIELD_ATTR];
+  delete attrs[COMPONENT_API_ENDPOINT_ATTR];
+
+  const children = node.children?.map((child) => stripResolvedComponentApiAttrs(child));
+
+  return {
+    ...node,
+    attributes: Object.keys(attrs).length
+      ? (attrs as HTMLElementTypes["attributes"])
+      : undefined,
+    ...(children ? { children } : {}),
+  };
 }
 
 async function walkPageNodes(

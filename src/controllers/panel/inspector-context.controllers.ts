@@ -330,7 +330,12 @@ export namespace InspectorContextController {
         }
         const remount = InspectorContextController.mount(container, editor, context);
         if (remount) {
-          form = { root: remount.root, update: () => undefined, destroy: remount.destroy };
+          form = {
+            root: remount.root,
+            update: () => undefined,
+            refreshThemePreviews: () => undefined,
+            destroy: remount.destroy,
+          };
         }
       },
       destroy() {

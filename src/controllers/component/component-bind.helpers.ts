@@ -63,6 +63,35 @@ export function getComponentIdFromRoot(element: HTMLElementTypes): ID | undefine
   return value ? (String(value) as ID) : undefined;
 }
 
+export function componentInstanceUsesDataSource(
+  project: ProjectSchema,
+  node: HTMLElementTypes,
+): boolean {
+  if (!isComponentInstanceRoot(node)) return false;
+  const componentId = getComponentIdFromRoot(node);
+  if (!componentId) return false;
+  const component = project.components?.find((entry) => entry.id === componentId);
+  return Boolean(component?.dataSource?.endpointId);
+}
+
+/** Bileşen dataSource varsa sayfa seviyesi API çözümlemesini atla */
+export function shouldDeferPageApiToComponentDataSource(
+  project: ProjectSchema,
+  insideComponentDataSourceSubtree: boolean,
+  node: HTMLElementTypes,
+): boolean {
+  if (componentInstanceUsesDataSource(project, node)) return true;
+  return insideComponentDataSourceSubtree;
+}
+
+export function findComponentDataSourceEndpointId(
+  project: ProjectSchema,
+  componentId: string,
+): ID | undefined {
+  const component = project.components?.find((entry) => String(entry.id) === componentId);
+  return component?.dataSource?.endpointId;
+}
+
 export function findComponentRootForElement(
   content: readonly HTMLElementTypes[],
   elementId: string,

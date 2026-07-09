@@ -89,7 +89,7 @@ export namespace ElementStylePanelController {
     ensureWebmodulesStyles(doc);
 
     const root = doc.createElement("div");
-    root.className = ELEMENT_STYLE_PANEL_ROOT_CLASS;
+    root.className = `${ELEMENT_STYLE_PANEL_ROOT_CLASS} wm-style-panel-themed`;
 
     const breakpointBar = doc.createElement("div");
     breakpointBar.className = "wm-style-breakpoint-bar";
@@ -110,7 +110,16 @@ export namespace ElementStylePanelController {
     let boxModelMount: ReturnType<typeof StyleBoxModelController.mount> | undefined;
     const breakpointButtons = new Map<StyleEditPreset, HTMLButtonElement>();
 
+    const previewScope = options.editor.getCanvasContainer?.() ?? null;
+
     const getEditPreset = () => editPreset;
+
+    const refreshThemePreviews = () => {
+      for (const form of sectionForms.values()) {
+        form.refreshThemePreviews();
+      }
+      boxModelMount?.refreshThemePreviews();
+    };
 
     const setEditPreset = (
       preset: StyleEditPreset,
@@ -183,6 +192,7 @@ export namespace ElementStylePanelController {
           container: boxHost,
           editor: options.editor,
           getEditPreset,
+          previewScope,
         });
       }
 
@@ -202,6 +212,9 @@ export namespace ElementStylePanelController {
           fields: sectionFields,
           values,
           onChange,
+          variant: "global-styles",
+          getTheme: () => options.editor.getTheme(),
+          previewScope,
         });
         sectionForms.set(sectionId, form);
       }
@@ -341,11 +354,16 @@ export namespace ElementStylePanelController {
     };
 
     const unsubscribeViewport = options.editor.on("viewport:changed", onViewportChanged);
+    const unsubscribeTheme = options.editor.on("theme:applied", () => {
+      refreshThemePreviews();
+      softRefresh();
+    });
 
     return {
       refresh: softRefresh,
       destroy() {
         unsubscribeViewport();
+        unsubscribeTheme();
         destroySectionForms();
         root.remove();
       },

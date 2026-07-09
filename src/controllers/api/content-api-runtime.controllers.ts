@@ -8,7 +8,11 @@ import type { ProjectSchema } from "../../modules/project/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { Page } from "../../modules/page/index";
 import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
-import { isComponentInstanceRoot } from "../component/component-bind.helpers";
+import {
+  componentInstanceUsesDataSource,
+  findComponentDataSourceEndpointId,
+  shouldDeferPageApiToComponentDataSource,
+} from "../component/component-bind.helpers";
 import { ApiControllers } from "./api.controllers";
 import { readApiFieldValue } from "./api-field.helpers";
 import { resolveProjectApiBaseUrl } from "./resolve-project-api.helpers";
@@ -75,15 +79,33 @@ function stripApiBindingAttributes(
   return Object.keys(next).length ? next : undefined;
 }
 
+function stripContentApiEndpointFromTree(node: HTMLElementTypes): HTMLElementTypes {
+  const attrs = stripApiBindingAttributes(
+    (node.attributes ?? {}) as Record<string, unknown>,
+  ) as HTMLElementTypes["attributes"];
+
+  const children = node.children?.map((child) => stripContentApiEndpointFromTree(child));
+
+  return {
+    ...node,
+    attributes: attrs,
+    ...(children ? { children } : {}),
+  };
+}
+
 async function resolveElementTree(
   nodes: readonly HTMLElementTypes[],
   project: ProjectSchema,
-  insideComponent = false,
+  insideComponentDataSourceSubtree = false,
 ): Promise<HTMLElementTypes[]> {
   const resolved: HTMLElementTypes[] = [];
 
   for (const node of nodes) {
-    const inComponent = insideComponent || isComponentInstanceRoot(node);
+    const deferPageApi = shouldDeferPageApiToComponentDataSource(
+      project,
+      insideComponentDataSourceSubtree,
+      node,
+    );
     const attrs = (node.attributes ?? {}) as Record<string, unknown>;
     const endpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
     const fieldPath =
@@ -92,7 +114,7 @@ async function resolveElementTree(
         : undefined;
     let nextNode: HTMLElementTypes = node;
 
-    if (!inComponent && typeof endpointId === "string" && endpointId.trim()) {
+    if (!deferPageApi && typeof endpointId === "string" && endpointId.trim()) {
       const trimmedEndpoint = endpointId.trim();
       const trimmedField =
         typeof fieldPath === "string" && fieldPath.trim() ? fieldPath.trim() : undefined;
@@ -105,9 +127,9 @@ async function resolveElementTree(
         if (payload.ok) {
           const resolvedNode = await resolveContainerElementTree(node, payload.data);
           if (Array.isArray(resolvedNode)) {
-            resolved.push(...resolvedNode);
+            resolved.push(...resolvedNode.map(stripContentApiEndpointFromTree));
           } else {
-            resolved.push(resolvedNode);
+            resolved.push(stripContentApiEndpointFromTree(resolvedNode));
           }
           continue;
         }
@@ -125,10 +147,17 @@ async function resolveElementTree(
       }
     }
 
+    const childInsideComponentDataSource =
+      insideComponentDataSourceSubtree || componentInstanceUsesDataSource(project, node);
+
     if (node.children?.length) {
       nextNode = {
         ...nextNode,
-        children: await resolveElementTree(nextNode.children ?? node.children, project, inComponent),
+        children: await resolveElementTree(
+          nextNode.children ?? node.children,
+          project,
+          childInsideComponentDataSource,
+        ),
       };
     }
 
@@ -184,6 +213,15 @@ export namespace ContentApiRuntimeController {
     return { ...project, pages: resolvedPages };
   }
 
+  /** Önizleme / export öncesi içerik + bileşen API verisini model seviyesinde çöz */
+  export async function resolveLivePreviewProject(
+    project: ProjectSchema,
+  ): Promise<ProjectSchema> {
+    let resolved = await resolveBindingsForProject(project);
+    resolved = await ComponentDataRuntimeController.resolveBindingsForProject(resolved);
+    return resolved;
+  }
+
   export async function applyDataBindings(
     doc: Document,
     project: ProjectSchema,
@@ -203,7 +241,17 @@ export namespace ContentApiRuntimeController {
     await Promise.all(
       Array.from(nodes).map(async (node) => {
         if (!isElementNode(node)) return;
-        if (node.closest(`[${BLOCK_COMPONENT_ATTR}]`)) return;
+
+        const componentRoot = node.closest(`[${BLOCK_COMPONENT_ATTR}]`);
+        if (componentRoot instanceof HTMLElement) {
+          const componentId = componentRoot.getAttribute(BLOCK_COMPONENT_ATTR)?.trim();
+          if (
+            componentId &&
+            findComponentDataSourceEndpointId(project, componentId)
+          ) {
+            return;
+          }
+        }
 
         const endpointId = node.getAttribute(CONTENT_API_ENDPOINT_ATTR)?.trim();
         if (!endpointId) return;

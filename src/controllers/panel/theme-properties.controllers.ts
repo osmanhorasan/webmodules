@@ -7,6 +7,11 @@ import { ThemeSchemaController } from "../theme/theme-schema.controllers";
 import type { ThemePropertyField } from "../../modules/theme/theme-schema.types";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import {
+  createColorControl,
+  createGsRow,
+  createThemeDimensionControlForPath,
+} from "../ui/form-controls/form-controls.helpers";
 
 export const THEME_PROPERTIES_ROOT_CLASS = "wm-global-styles" as const;
 export const THEME_PROPERTIES_STYLES_ID = "wm-global-styles-styles" as const;
@@ -141,11 +146,22 @@ function normalizeHex(value: unknown): string {
   return raw.startsWith("#") ? raw : `#${raw}`;
 }
 
-function parseUnit(value: unknown): { amount: string; unit: string } {
-  const raw = String(value ?? "").trim();
-  const match = raw.match(/^([\d.]+)\s*(.*)$/);
-  if (!match) return { amount: raw, unit: "" };
-  return { amount: match[1] ?? "", unit: match[2] ?? "" };
+function isThemeSizeField(path: string): boolean {
+  return (
+    path.includes("fontSize") ||
+    path.includes("lineHeight") ||
+    path.includes("spacing.") ||
+    path.includes("radius.") ||
+    path.includes("motion.")
+  );
+}
+
+function getDimensionHandle(control: HTMLElement) {
+  return (control as HTMLElement & { __wmDimension?: { readValue(): string; writeValue(v: unknown): void } }).__wmDimension;
+}
+
+function getColorHandle(control: HTMLElement) {
+  return (control as HTMLElement & { __wmColor?: { readValue(): string | undefined; writeValue(v: unknown): void } }).__wmColor;
 }
 
 function iconButton(
@@ -237,25 +253,25 @@ export namespace ThemePropertiesController {
 
     const fieldByPath = new Map<string, ThemePropertyField>();
 
-    const resolveInput = (
-      control: HTMLElement,
-    ): HTMLInputElement | HTMLSelectElement => {
-      if (control.classList.contains("wm-gs-input-unit")) {
-        return control.querySelector(".wm-gs-input") as HTMLInputElement;
-      }
-      return control as HTMLInputElement | HTMLSelectElement;
-    };
-
     const readValue = (
       field: ThemePropertyField,
       control: HTMLElement,
     ): unknown => {
+      const dimension = getDimensionHandle(control);
+      if (dimension) {
+        const raw = dimension.readValue();
+        return raw === "" ? undefined : raw;
+      }
+      const color = getColorHandle(control);
+      if (color) {
+        return color.readValue();
+      }
       if (field.type === "color") {
         const text = control.querySelector(".wm-gs-hex") as HTMLInputElement;
         const raw = text?.value ?? "";
         return raw === "" ? undefined : raw;
       }
-      const input = resolveInput(control);
+      const input = control as HTMLInputElement | HTMLSelectElement;
       if (field.type === "select") {
         return (input as HTMLSelectElement).value || undefined;
       }
@@ -270,10 +286,18 @@ export namespace ThemePropertiesController {
       control: HTMLElement,
       value: unknown,
     ): void => {
+      const dimension = getDimensionHandle(control);
+      if (dimension) {
+        dimension.writeValue(value);
+        return;
+      }
+      const color = getColorHandle(control);
+      if (color) {
+        color.writeValue(value);
+        return;
+      }
       if (field.type === "color") {
-        const swatch = control.querySelector(
-          ".wm-gs-swatch",
-        ) as HTMLInputElement;
+        const swatch = control.querySelector(".wm-gs-swatch") as HTMLInputElement;
         const text = control.querySelector(".wm-gs-hex") as HTMLInputElement;
         const hex = value ? normalizeHex(value) : "";
         if (text) text.value = hex;
@@ -283,98 +307,57 @@ export namespace ThemePropertiesController {
         return;
       }
       if (field.type === "select") {
-        (resolveInput(control) as HTMLSelectElement).value = String(
-          value ?? "",
-        );
+        (control as HTMLSelectElement).value = String(value ?? "");
         return;
       }
-      resolveInput(control).value = String(value ?? "");
+      (control as HTMLInputElement).value = String(value ?? "");
     };
 
-    const createColorControl = (field: ThemePropertyField): HTMLElement => {
-      const wrap = doc.createElement("div");
-      wrap.className = "wm-gs-color-wrap";
+    const createControl = (field: ThemePropertyField): HTMLElement => {
+      if (field.type === "color") {
+        const colorControl = createColorControl({
+          doc,
+          readOnly: field.readOnly,
+          placeholder: field.placeholder,
+          getTheme: () => options.editor.getTheme(),
+          previewScope: options.editor.getCanvasContainer(),
+          onChange: () => scheduleChange(field.path),
+        });
+        (colorControl.root as HTMLElement & { __wmColor?: typeof colorControl }).__wmColor =
+          colorControl;
+        return colorControl.root;
+      }
 
-      const swatch = doc.createElement("input");
-      swatch.type = "color";
-      swatch.className = "wm-gs-swatch";
-
-      const text = doc.createElement("input");
-      text.className = "wm-gs-input wm-gs-hex";
-      text.placeholder = "#000000";
-
-      swatch.addEventListener("input", () => {
-        text.value = swatch.value;
-        scheduleChange(field.path);
-      });
-      text.addEventListener("input", () => {
-        if (/^#[0-9a-fA-F]{6}$/i.test(text.value)) {
-          swatch.value = text.value;
+      if (field.type === "select") {
+        const selectEl = doc.createElement("select");
+        selectEl.className = "wm-gs-select";
+        for (const opt of field.options ?? []) {
+          const option = doc.createElement("option");
+          option.value = opt.value;
+          option.textContent = opt.label;
+          selectEl.appendChild(option);
         }
-        scheduleChange(field.path);
-      });
+        selectEl.addEventListener("change", () => scheduleChange(field.path));
+        return selectEl;
+      }
 
-      wrap.append(swatch, text);
-      return wrap;
-    };
-
-    const createTextControl = (field: ThemePropertyField): HTMLElement => {
-      const placeholder = field.placeholder ?? "";
-      const isSizeField =
-        field.path.includes("fontSize") ||
-        field.path.includes("lineHeight") ||
-        field.path.includes("spacing.") ||
-        field.path.includes("radius.") ||
-        field.path.includes("motion.");
-
-      if (isSizeField) {
-        const wrap = doc.createElement("div");
-        wrap.className = "wm-gs-input-unit";
-        const input = doc.createElement("input");
-        input.className = "wm-gs-input";
-        input.placeholder = placeholder;
-        const unit = doc.createElement("span");
-        unit.className = "wm-gs-unit";
-        unit.textContent =
-          field.path.includes("lineHeight") && !field.path.includes("font")
-            ? ""
-            : field.path.includes("motion.")
-              ? "ms"
-              : field.path.includes("spacing.") ||
-                  field.path.includes("radius.")
-                ? "px"
-                : field.path.includes("fontSize")
-                  ? "rem"
-                  : "";
-        input.addEventListener("input", () => scheduleChange(field.path));
-        wrap.append(input, unit);
-        return wrap;
+      if (isThemeSizeField(field.path)) {
+        const dimension = createThemeDimensionControlForPath(doc, field.path, {
+          readOnly: field.readOnly,
+          getTheme: () => options.editor.getTheme(),
+          previewScope: options.editor.getCanvasContainer(),
+          onChange: () => scheduleChange(field.path),
+        });
+        (dimension.root as HTMLElement & { __wmDimension?: typeof dimension }).__wmDimension =
+          dimension;
+        return dimension.root;
       }
 
       const input = doc.createElement("input");
       input.className = "wm-gs-input";
-      input.placeholder = placeholder;
+      input.placeholder = field.placeholder ?? "";
       input.addEventListener("input", () => scheduleChange(field.path));
       return input;
-    };
-
-    const createSelectControl = (field: ThemePropertyField): HTMLElement => {
-      const selectEl = doc.createElement("select");
-      selectEl.className = "wm-gs-select";
-      for (const opt of field.options ?? []) {
-        const option = doc.createElement("option");
-        option.value = opt.value;
-        option.textContent = opt.label;
-        selectEl.appendChild(option);
-      }
-      selectEl.addEventListener("change", () => scheduleChange(field.path));
-      return selectEl;
-    };
-
-    const createControl = (field: ThemePropertyField): HTMLElement => {
-      if (field.type === "color") return createColorControl(field);
-      if (field.type === "select") return createSelectControl(field);
-      return createTextControl(field);
     };
 
     const buildSections = (
@@ -434,18 +417,11 @@ export namespace ThemePropertiesController {
         for (const field of sectionFields) {
           if (field.readOnly) continue;
 
-          const row = doc.createElement("div");
-          row.className = "wm-gs-row";
-
-          const label = doc.createElement("span");
-          label.className = "wm-gs-label";
-          label.textContent = field.label;
-
           const control = createControl(field);
           writeValue(field, control, values[field.path]);
           controls.set(field.path, control);
 
-          row.append(label, control);
+          const row = createGsRow(doc, field.label, control);
           body.appendChild(row);
         }
 

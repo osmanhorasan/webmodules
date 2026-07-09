@@ -135,6 +135,7 @@ import {
 } from "./element-tree";
 import {
   buildLayoutFromElement,
+  cloneEditorCanvasIntoPreview,
   cloneElementForTemplate,
   suggestElementDisplayName,
 } from "./element-clone.helpers";
@@ -314,9 +315,9 @@ import type { StyleEditPreset } from "../html/responsive-style.helpers";
 import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
 import { DomLayersListController } from "../panel/dom-layers-list.controllers";
 import {
-  PreviewOverlayController,
-  type PreviewOverlayHost,
-} from "../panel/preview-overlay.controllers";
+  SimulatorController,
+  type SimulatorHost,
+} from "../simulator/index";
 import { EditorKeyboardController } from "./editor-keyboard.controllers";
 import { EditorClipboardController } from "./editor-clipboard.helpers";
 import { ToastController } from "../ui/toast.controllers";
@@ -893,7 +894,7 @@ export class Editor {
   }
 
   applyPreviewBindings(doc: Document, pageId: ID, container: HTMLElement): Promise<void> {
-    return this.applyLivePreviewDataBindings(doc, pageId, container);
+    return this.applyLivePreviewDataBindings(doc, pageId, container, false);
   }
 
   openPreviewInNewTabPublic(): void {
@@ -3238,8 +3239,7 @@ export class Editor {
 
     void (async () => {
       let project = this.exportProject();
-      project = await ContentApiRuntimeController.resolveBindingsForProject(project);
-      project = await ComponentDataRuntimeController.resolveBindingsForProject(project);
+      project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
       const page = project.pages?.find((entry) => entry.id === pageId);
       if (!page) return;
 
@@ -3316,23 +3316,25 @@ export class Editor {
     doc: Document,
     pageId: ID,
     scopeRoot?: HTMLElement,
+    editorPreview = true,
+    project: ProjectSchema = this.project,
   ): Promise<void> {
-    const bindingScope = { scopeRoot };
+    const bindingScope = { scopeRoot, editorPreview };
     const componentEditId = this.state.componentEditMode;
     if (componentEditId && this.canvasContainer) {
       await ComponentDataRuntimeController.applyComponentEditCanvasBindings(
         this.canvasContainer,
-        this.project,
+        project,
         componentEditId,
       );
     } else {
       await ComponentDataRuntimeController.applyComponentDataBindings(
         doc,
-        this.project,
+        project,
         bindingScope,
       );
     }
-    await ContentApiRuntimeController.applyDataBindings(doc, this.project, bindingScope);
+    await ContentApiRuntimeController.applyDataBindings(doc, project, bindingScope);
   }
 
   // ============================================
@@ -5696,20 +5698,64 @@ export class Editor {
     const pageId = this.state.currentPage;
     if (!pageId) return;
 
-    const host: PreviewOverlayHost = {
-      getProject: () => this.project,
+    let previewBindingProject: ProjectSchema | undefined;
+
+    const host: SimulatorHost = {
+      getProject: () => previewBindingProject ?? this.project,
       getCanvasViewport: () => this.getCanvasViewport(),
+      setCanvasViewport: (preset) => this.setCanvasViewport(preset),
       getPageCanvasContent: (id) => this.getPageCanvasContent(id),
       applyPreviewBindings: (doc, id, container) =>
-        this.applyPreviewBindings(doc, id, container),
+        this.applyLivePreviewDataBindings(
+          doc,
+          id,
+          container,
+          false,
+          previewBindingProject ?? this.exportProject(),
+        ),
+      getPages: () =>
+        (this.project.pages ?? []).map((page) => ({
+          id: page.id,
+          name: page.name ?? page.title ?? "Sayfa",
+          route: page.route,
+        })),
+      getCurrentPageId: () => this.state.currentPage ?? null,
+      applyThemeToPreview: (doc, target) => {
+        const theme = this.getTheme();
+        if (!theme) return;
+        ThemeRuntimeController.applyThemeToTargets(
+          doc,
+          [target],
+          theme,
+          this.getThemes(),
+        );
+      },
+      getThemeCss: () => this.exportThemeCss(),
+      resolvePreviewPageContent: async (pageId) => {
+        let project = this.exportProject();
+        project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
+        previewBindingProject = project;
+        const page = project.pages?.find((entry) => entry.id === pageId);
+        if (!page) return [];
+        return buildCanvasContentForPage(page, project);
+      },
+      cloneLiveCanvasToPreview: (viewport, pageId) => {
+        if (this.state.currentPage !== pageId) return false;
+        if (this.state.componentEditMode || this.state.layoutEditMode) return false;
+        if (!this.canvasContainer?.childElementCount) return false;
+        return cloneEditorCanvasIntoPreview(this.canvasContainer, viewport);
+      },
     };
 
-    const handle = PreviewOverlayController.open(
+    const handle = SimulatorController.open(
       this.rootContainer,
       host,
       pageId,
     );
-    this.previewOverlayClose = handle.close;
+    this.previewOverlayClose = () => {
+      previewBindingProject = undefined;
+      handle.close();
+    };
   }
 
   private mountAssets(): void {

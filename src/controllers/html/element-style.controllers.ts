@@ -3,6 +3,7 @@
  * @module html/element-style
  */
 import type { PropertyField } from "../ui/property-form/property-form.controllers";
+import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers";
 import {
@@ -43,6 +44,13 @@ export const STYLE_SECTION_LABELS: Record<StyleSectionId, string> = {
 };
 
 const SELECT_DEFAULT = { label: "(Varsayılan)", value: "" };
+
+const SIZE_DIMENSION = UnitPickerController.toDimensionFieldExtra("size");
+const SPACING_DIMENSION = UnitPickerController.toDimensionFieldExtra("spacing");
+const TYPO_SIZE_DIMENSION = UnitPickerController.toDimensionFieldExtra("typography");
+const BORDER_SIZE_DIMENSION = UnitPickerController.toDimensionFieldExtra("border");
+const RADIUS_DIMENSION = UnitPickerController.toDimensionFieldExtra("radius");
+const LINE_HEIGHT_DIMENSION = UnitPickerController.toDimensionFieldExtra("lineHeight");
 
 function field(
   cssProp: string,
@@ -94,16 +102,16 @@ const LAYOUT_FIELDS: StyleFieldDef[] = [
       { label: "Scroll", value: "scroll" },
     ],
   }),
-  field("z-index", "Z-index", "layout", "string", { placeholder: "ör. 1" }),
+  field("z-index", "Z-index", "layout", "number", { placeholder: "1" }),
 ];
 
 const SIZE_FIELDS: StyleFieldDef[] = [
-  field("width", "Width", "size", "string", { placeholder: "ör. 100% / 320px" }),
-  field("height", "Height", "size", "string", { placeholder: "ör. auto / 200px" }),
-  field("min-width", "Min width", "size", "string"),
-  field("max-width", "Max width", "size", "string"),
-  field("min-height", "Min height", "size", "string"),
-  field("max-height", "Max height", "size", "string"),
+  field("width", "Width", "size", "dimension", { ...SIZE_DIMENSION, placeholder: "100" }),
+  field("height", "Height", "size", "dimension", { ...SIZE_DIMENSION, placeholder: "auto" }),
+  field("min-width", "Min width", "size", "dimension", SIZE_DIMENSION),
+  field("max-width", "Max width", "size", "dimension", SIZE_DIMENSION),
+  field("min-height", "Min height", "size", "dimension", SIZE_DIMENSION),
+  field("max-height", "Max height", "size", "dimension", SIZE_DIMENSION),
 ];
 
 const SPACING_FIELDS: StyleFieldDef[] = [
@@ -118,7 +126,10 @@ const SPACING_FIELDS: StyleFieldDef[] = [
 ];
 
 const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
-  field("font-size", "Font size", "typography", "string", { placeholder: "1rem" }),
+  field("font-size", "Font size", "typography", "dimension", {
+    ...TYPO_SIZE_DIMENSION,
+    placeholder: "1",
+  }),
   field("font-weight", "Font weight", "typography", "select", {
     options: [
       SELECT_DEFAULT,
@@ -128,8 +139,14 @@ const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
       { label: "Bold", value: "700" },
     ],
   }),
-  field("line-height", "Line height", "typography", "string", { placeholder: "1.5" }),
-  field("letter-spacing", "Letter spacing", "typography", "string"),
+  field("line-height", "Line height", "typography", "dimension", {
+    ...LINE_HEIGHT_DIMENSION,
+    placeholder: "1.5",
+  }),
+  field("letter-spacing", "Letter spacing", "typography", "dimension", {
+    ...UnitPickerController.toDimensionFieldExtra("typography"),
+    dimensionDefaultUnit: "em",
+  }),
   field("text-align", "Text align", "typography", "select", {
     options: [
       SELECT_DEFAULT,
@@ -147,16 +164,19 @@ const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
       { label: "Line-through", value: "line-through" },
     ],
   }),
-  field("color", "Text color", "colors", "color"),
+  field("color", "Text color", "colors", "color", { themeTokens: "colors" }),
 ];
 
 const COLOR_FIELDS: StyleFieldDef[] = [
-  field("background-color", "Background", "colors", "color"),
-  field("opacity", "Opacity", "effects", "string", { placeholder: "0–1" }),
+  field("background-color", "Background", "colors", "color", { themeTokens: "colors" }),
+  field("opacity", "Opacity", "effects", "number", { placeholder: "1" }),
 ];
 
 const BORDER_FIELDS: StyleFieldDef[] = [
-  field("border-width", "Border width", "border", "string", { placeholder: "1px" }),
+  field("border-width", "Border width", "border", "dimension", {
+    ...BORDER_SIZE_DIMENSION,
+    placeholder: "1",
+  }),
   field("border-style", "Border style", "border", "select", {
     options: [
       SELECT_DEFAULT,
@@ -166,8 +186,11 @@ const BORDER_FIELDS: StyleFieldDef[] = [
       { label: "None", value: "none" },
     ],
   }),
-  field("border-color", "Border color", "border", "color"),
-  field("border-radius", "Radius", "border", "string", { placeholder: "8px" }),
+  field("border-color", "Border color", "border", "color", { themeTokens: "colors" }),
+  field("border-radius", "Radius", "border", "dimension", {
+    ...RADIUS_DIMENSION,
+    placeholder: "8",
+  }),
 ];
 
 const EFFECT_FIELDS: StyleFieldDef[] = [
@@ -217,7 +240,10 @@ const FLEX_FIELDS: StyleFieldDef[] = [
       { label: "End", value: "flex-end" },
     ],
   }),
-  field("gap", "Gap", "flex", "string", { placeholder: "1rem" }),
+  field("gap", "Gap", "flex", "dimension", {
+    ...SPACING_DIMENSION,
+    placeholder: "1",
+  }),
   field("grid-template-columns", "Grid columns", "flex", "string", {
     placeholder: "1fr 1fr",
   }),

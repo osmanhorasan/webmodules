@@ -5,6 +5,7 @@
 import type Editor from "../editor/editor.controllers";
 import { ElementStyleController } from "../html/element-style.controllers";
 import type { StyleEditPreset } from "../html/responsive-style.helpers";
+import { createDimensionControl } from "../ui/form-controls/form-controls.helpers";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
@@ -30,14 +31,23 @@ const PADDING_PROPS: Record<Side, string> = {
   left: "padding-left",
 };
 
+interface SideControl {
+  readonly root: HTMLElement;
+  readonly readValue: () => string;
+  readonly writeValue: (value: unknown) => void;
+  readonly refreshTokenPreview: () => void;
+}
+
 export interface StyleBoxModelMountOptions {
   readonly container: HTMLElement;
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
+  readonly previewScope?: Element | null;
 }
 
 export interface StyleBoxModelMountResult {
   refresh(): void;
+  refreshThemePreviews(): void;
   destroy(): void;
 }
 
@@ -61,36 +71,70 @@ export namespace StyleBoxModelController {
       </div>
     `;
 
-    const marginInputs: Partial<Record<Side, HTMLInputElement>> = {};
-    const paddingInputs: Partial<Record<Side, HTMLInputElement>> = {};
+    const marginControls: Partial<Record<Side, SideControl>> = {};
+    const paddingControls: Partial<Record<Side, SideControl>> = {};
 
-    const createField = (
-      kind: "margin" | "padding",
-      side: Side,
-    ): { wrap: HTMLLabelElement; input: HTMLInputElement } => {
-      const wrap = doc.createElement("label");
+    const applySide = (cssProp: string, value: string) => {
+      const element = options.editor.getSelectedElement();
+      if (!element) return;
+      const preset = options.getEditPreset();
+      const path = `style.${cssProp.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())}`;
+      const next = ElementStyleController.applyStylePatch(element, path, value, preset);
+      options.editor.updateSelectedElement({ attributes: next.attributes });
+    };
+
+    const createSideControl = (kind: "margin" | "padding", side: Side): SideControl => {
+      const cssProp = kind === "margin" ? MARGIN_PROPS[side] : PADDING_PROPS[side];
+      const dimension = createDimensionControl({
+        doc,
+        preset: "spacing",
+        compact: true,
+        getTheme: () => options.editor.getTheme(),
+        previewScope: options.previewScope,
+        placeholder: "0",
+        onChange: () => applySide(cssProp, dimension.readValue()),
+      });
+
+      const wrap = doc.createElement("div");
       wrap.className = "wm-style-box-model-field";
+
+      dimension.root.classList.add(
+        `wm-style-box-model-input-wrap`,
+        `wm-style-box-model-${kind}-${side}`,
+      );
+      dimension.root.setAttribute("aria-label", `${kind} ${SIDE_LABELS[side]}`);
 
       const label = doc.createElement("span");
       label.className = "wm-style-box-model-field-label";
       label.textContent = SIDE_LABELS[side];
 
-      const input = doc.createElement("input");
-      input.type = "text";
-      input.className = `wm-style-box-model-input wm-style-box-model-${kind}-${side}`;
-      input.placeholder = "0";
-      input.setAttribute("aria-label", `${kind} ${SIDE_LABELS[side]}`);
-      input.autocomplete = "off";
-      input.spellcheck = false;
+      wrap.append(label, dimension.root);
 
-      wrap.append(label, input);
-      return { wrap, input };
+      const control: SideControl = {
+        root: wrap,
+        readValue: dimension.readValue,
+        writeValue: dimension.writeValue,
+        refreshTokenPreview: dimension.refreshTokenPreview,
+      };
+
+      dimension.valueInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          applySide(cssProp, dimension.readValue());
+        }
+      });
+
+      dimension.unitSelect.addEventListener("change", () => {
+        applySide(cssProp, dimension.readValue());
+      });
+
+      return control;
     };
 
     const buildGroup = (
       title: string,
       kind: "margin" | "padding",
-      store: Partial<Record<Side, HTMLInputElement>>,
+      store: Partial<Record<Side, SideControl>>,
     ): HTMLElement => {
       const group = doc.createElement("section");
       group.className = `wm-style-box-model-group is-${kind}`;
@@ -103,9 +147,9 @@ export namespace StyleBoxModelController {
       grid.className = "wm-style-box-model-grid";
 
       for (const side of SIDES) {
-        const { wrap, input } = createField(kind, side);
-        store[side] = input;
-        grid.appendChild(wrap);
+        const control = createSideControl(kind, side);
+        store[side] = control;
+        grid.appendChild(control.root);
       }
 
       group.append(heading, grid);
@@ -114,40 +158,16 @@ export namespace StyleBoxModelController {
 
     root.append(
       legend,
-      buildGroup("Margin", "margin", marginInputs),
-      buildGroup("Padding", "padding", paddingInputs),
+      buildGroup("Margin", "margin", marginControls),
+      buildGroup("Padding", "padding", paddingControls),
     );
-
-    const applySide = (cssProp: string, value: string) => {
-      const element = options.editor.getSelectedElement();
-      if (!element) return;
-      const preset = options.getEditPreset();
-      const path = `style.${cssProp.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())}`;
-      const next = ElementStyleController.applyStylePatch(element, path, value, preset);
-      options.editor.updateSelectedElement({ attributes: next.attributes });
-    };
-
-    const bindInput = (input: HTMLInputElement, cssProp: string) => {
-      input.addEventListener("change", () => applySide(cssProp, input.value.trim()));
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          applySide(cssProp, input.value.trim());
-        }
-      });
-    };
-
-    for (const side of SIDES) {
-      bindInput(marginInputs[side]!, MARGIN_PROPS[side]);
-      bindInput(paddingInputs[side]!, PADDING_PROPS[side]);
-    }
 
     const refresh = () => {
       const element = options.editor.getSelectedElement();
       if (!element) {
         for (const side of SIDES) {
-          marginInputs[side]!.value = "";
-          paddingInputs[side]!.value = "";
+          marginControls[side]?.writeValue("");
+          paddingControls[side]?.writeValue("");
         }
         return;
       }
@@ -155,10 +175,19 @@ export namespace StyleBoxModelController {
       const preset = options.getEditPreset();
       const values = ElementStyleController.getStyleValues(element, preset);
       for (const side of SIDES) {
-        marginInputs[side]!.value =
-          values[`style.margin${side.charAt(0).toUpperCase()}${side.slice(1)}`] ?? "";
-        paddingInputs[side]!.value =
-          values[`style.padding${side.charAt(0).toUpperCase()}${side.slice(1)}`] ?? "";
+        marginControls[side]?.writeValue(
+          values[`style.margin${side.charAt(0).toUpperCase()}${side.slice(1)}`] ?? "",
+        );
+        paddingControls[side]?.writeValue(
+          values[`style.padding${side.charAt(0).toUpperCase()}${side.slice(1)}`] ?? "",
+        );
+      }
+    };
+
+    const refreshThemePreviews = () => {
+      for (const side of SIDES) {
+        marginControls[side]?.refreshTokenPreview();
+        paddingControls[side]?.refreshTokenPreview();
       }
     };
 
@@ -166,6 +195,7 @@ export namespace StyleBoxModelController {
 
     return {
       refresh,
+      refreshThemePreviews,
       destroy() {
         root.remove();
       },
