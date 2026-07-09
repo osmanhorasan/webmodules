@@ -327,6 +327,7 @@ import { CanvasApiBindBadgesController } from "../canvas/canvas-api-bind-badges.
 import type { StyleEditPreset } from "../html/responsive-style.helpers";
 import { viewportToStyleEditPreset } from "../html/responsive-style.helpers";
 import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
+import type { StyleBindResolveContext } from "../html/style-bind-runtime.helpers";
 import { DomLayersListController } from "../panel/dom-layers-list.controllers";
 import {
   SimulatorController,
@@ -918,6 +919,10 @@ export class Editor {
   }
 
   /** Viewport değişince modeldeki breakpoint stillerini canvas DOM'a uygula */
+  private getStyleBindContext(): StyleBindResolveContext {
+    return { project: this.project, theme: this.getTheme() };
+  }
+
   private applyViewportEffectiveStyles(): void {
     const container = this.canvasContainer;
     if (!container) return;
@@ -928,7 +933,12 @@ export class Editor {
         (entry) => entry.id === this.state.componentEditMode,
       );
       if (component) {
-        applyEffectiveStylesToContainer(container, [component.element], viewport);
+        applyEffectiveStylesToContainer(
+          container,
+          [component.element],
+          viewport,
+          this.getStyleBindContext(),
+        );
       }
       return;
     }
@@ -938,7 +948,12 @@ export class Editor {
         (entry) => entry.id === this.state.layoutEditMode,
       );
       if (layout) {
-        applyEffectiveStylesToContainer(container, [layout.structure], viewport);
+        applyEffectiveStylesToContainer(
+          container,
+          [layout.structure],
+          viewport,
+          this.getStyleBindContext(),
+        );
       }
       return;
     }
@@ -951,6 +966,7 @@ export class Editor {
         container,
         this.buildCanvasContent(page),
         viewport,
+        this.getStyleBindContext(),
       );
     } catch {
       /* sayfa yoksa sessizce geç */
@@ -1917,6 +1933,7 @@ export class Editor {
       renderTarget,
       canvasContent,
       this.getCanvasViewport(),
+      this.getStyleBindContext(),
     );
     this.syncCodeEditorFromModel();
     this.emit('page:rendered', { pageId, page });
@@ -3207,6 +3224,7 @@ export class Editor {
       this.canvasContainer,
       [component.element],
       this.getCanvasViewport(),
+      this.getStyleBindContext(),
     );
     this.syncCodeEditorFromModel();
     this.canvasEmptyMount?.refresh();
@@ -3377,7 +3395,10 @@ export class Editor {
     void (async () => {
       try {
         let project = this.exportProject();
-        project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
+        project = await ContentApiRuntimeController.resolveLivePreviewProject(
+          project,
+          this.getTheme(),
+        );
         const page = project.pages?.find((entry) => entry.id === pageId);
         if (!page) {
           this.toastError(getMessages().toast.previewFailed);

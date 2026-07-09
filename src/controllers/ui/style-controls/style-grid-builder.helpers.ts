@@ -39,6 +39,9 @@ export function stringifyGridTemplateColumns(columns: readonly GridColumnSpec[])
     .join(" ");
 }
 
+export const parseGridTemplateRows = parseGridTemplateColumns;
+export const stringifyGridTemplateRows = stringifyGridTemplateColumns;
+
 export interface MountGridBuilderOptions {
   readonly doc: Document;
   readonly element: HTMLElementTypes;
@@ -48,6 +51,8 @@ export interface MountGridBuilderOptions {
   readonly onChange: (value: string | undefined) => void;
   readonly onReset: () => void;
   readonly onBind?: () => void;
+  readonly addTrackLabel?: string;
+  readonly tracksClassName?: string;
 }
 
 export function mountGridBuilder(
@@ -69,7 +74,7 @@ export function mountGridBuilder(
   let columns = parseGridTemplateColumns(options.value);
 
   const columnsWrap = doc.createElement("div");
-  columnsWrap.className = "wm-sp-grid-columns";
+  columnsWrap.className = options.tracksClassName ?? "wm-sp-grid-columns";
 
   const preview = doc.createElement("div");
   preview.className = "wm-sp-grid-preview";
@@ -80,7 +85,7 @@ export function mountGridBuilder(
   const addBtn = doc.createElement("button");
   addBtn.type = "button";
   addBtn.className = "wm-sp-grid-add";
-  addBtn.textContent = "+ Sütun";
+  addBtn.textContent = options.addTrackLabel ?? "+ Sütun";
 
   const emit = () => {
     const next = stringifyGridTemplateColumns(columns);

@@ -77,7 +77,9 @@ const LAYOUT_FIELDS: StyleFieldDef[] = [
       SELECT_DEFAULT,
       { label: "Block", value: "block" },
       { label: "Flex", value: "flex" },
+      { label: "Inline flex", value: "inline-flex" },
       { label: "Grid", value: "grid" },
+      { label: "Inline grid", value: "inline-grid" },
       { label: "Inline", value: "inline" },
       { label: "Inline-block", value: "inline-block" },
       { label: "None", value: "none" },
@@ -308,6 +310,9 @@ const FLEX_FIELDS: StyleFieldDef[] = [
   field("grid-template-columns", "Grid columns", "flex", "string", {
     placeholder: "1fr 1fr",
   }),
+  field("grid-template-rows", "Grid rows", "flex", "string", {
+    placeholder: "auto auto",
+  }),
 ];
 
 const ALL_FIELDS: StyleFieldDef[] = [
@@ -398,18 +403,6 @@ export namespace ElementStyleController {
     };
   }
 
-  /** @deprecated use getStyleValues with preset */
-  export function getStyleValuesLegacy(element: HTMLElementTypes): Record<string, string> {
-    const result: Record<string, string> = {};
-    for (const def of buildStyleFields(element)) {
-      result[`attributes.style.${def.path.slice(6)}`] = readStylePropertyFromLayer(
-        element,
-        "base",
-        def.cssProp,
-      );
-    }
-    return result;
-  }
 }
 
 export function getStyleSections(): readonly StyleSectionId[] {

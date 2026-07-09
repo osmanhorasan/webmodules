@@ -17,16 +17,18 @@ import { UnitPickerController } from "../unit-picker/unit-picker.controllers";
 import { createStyleFieldHeader } from "./style-field-header.helpers";
 import { isFieldInherited, isFieldModified } from "./style-field-state.helpers";
 import { getStyleFieldLabel } from "../../panel/style-panel-i18n.helpers";
-import { createStyleBindHandler } from "./style-bind-mount.helpers";
+import { createStyleBindHandler, isFieldBindActive } from "./style-bind-mount.helpers";
 
 export interface StyleFieldMountContext {
   readonly doc: Document;
   readonly element: HTMLElementTypes;
+  readonly getElement?: () => HTMLElementTypes | undefined;
   readonly editPreset: StyleEditPreset;
   readonly values: Record<string, unknown>;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onReset: (path: string) => void;
   readonly onBindElement?: (element: HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly getTheme?: () => Theme | null | undefined;
   readonly previewScope?: Element | null;
 }
@@ -49,17 +51,20 @@ function createFieldHeader(
   ctx: StyleFieldMountContext,
   field: StyleFieldDef,
 ): ReturnType<typeof createStyleFieldHeader> {
+  const el = ctx.getElement?.() ?? ctx.element;
   return createStyleFieldHeader({
     doc: ctx.doc,
     label: getStyleFieldLabel(field.cssProp),
-    modified: isFieldModified(ctx.element, ctx.editPreset, field),
-    inherited: isFieldInherited(ctx.element, ctx.editPreset, field),
+    modified: isFieldModified(el, ctx.editPreset, field),
+    inherited: isFieldInherited(el, ctx.editPreset, field),
+    bound: isFieldBindActive(el, field.cssProp),
     onReset: () => ctx.onReset(field.path),
     onBind: ctx.onBindElement
       ? createStyleBindHandler({
-          element: ctx.element,
+          getElement: () => ctx.getElement?.() ?? ctx.element,
           cssProp: field.cssProp,
           onElementUpdate: ctx.onBindElement,
+          pickBindKey: ctx.pickStyleBindKey,
         })
       : undefined,
   });
@@ -74,6 +79,7 @@ function syncFieldHeader(
   const modified = isFieldModified(element, preset, field);
   header.setModified(modified);
   header.setInherited(!modified && isFieldInherited(element, preset, field));
+  header.setBound(isFieldBindActive(element, field.cssProp));
 }
 
 export function mountSelectField(

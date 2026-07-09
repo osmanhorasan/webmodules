@@ -10,15 +10,16 @@ import {
   type StyleFieldDef,
 } from "../html/element-style.controllers";
 import { createStyleSectionShell } from "../ui/style-controls/style-section-shell.helpers";
-import { isFieldModified, isSectionModified } from "../ui/style-controls/style-field-state.helpers";
+import { isFieldInherited, isFieldModified, isSectionModified } from "../ui/style-controls/style-field-state.helpers";
 import {
   createStyleFieldCell,
   createStyleFieldGrid,
 } from "../ui/style-controls/style-field-grid.helpers";
 import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
 import { createDimensionControl, GS_CONTROL_CLASSES } from "../ui/form-controls/form-controls.helpers";
-import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
+import { getStyleSectionTitle, getStyleFieldLabel } from "./style-panel-i18n.helpers";
 import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers";
+import { createStyleBindHandler, isFieldBindActive } from "../ui/style-controls/style-bind-mount.helpers";
 
 const SIZE_PAIRS: [string, string][] = [
   ["width", "height"],
@@ -41,6 +42,8 @@ export interface StyleSizeSectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -76,9 +79,19 @@ export namespace StyleSizeSectionController {
     const mountCell = (field: StyleFieldDef): HTMLElement => {
       const header = createStyleFieldHeader({
         doc,
-        label: field.label,
+        label: getStyleFieldLabel(field.cssProp),
         modified: isFieldModified(element, preset, field),
+        inherited: isFieldInherited(element, preset, field),
+        bound: isFieldBindActive(element, field.cssProp),
         onReset: () => options.onChange(field.path, undefined),
+        onBind: options.onBindElement
+          ? createStyleBindHandler({
+              getElement: () => options.editor.getSelectedElement() ?? element,
+              cssProp: field.cssProp,
+              onElementUpdate: options.onBindElement,
+              pickBindKey: options.pickStyleBindKey,
+            })
+          : undefined,
       });
 
       const sizePreset = UnitPickerController.toDimensionFieldExtra("size");
@@ -109,6 +122,8 @@ export namespace StyleSizeSectionController {
         refresh(el, vals, p, f) {
           dimension.writeValue(vals[f.path] ?? "");
           header.setModified(isFieldModified(el, p, f));
+          header.setInherited(!isFieldModified(el, p, f) && isFieldInherited(el, p, f));
+          header.setBound(isFieldBindActive(el, f.cssProp));
         },
         refreshThemePreviews() {
           dimension.refreshTokenPreview();

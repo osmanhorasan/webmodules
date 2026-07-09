@@ -51,6 +51,8 @@ export interface StyleTypographySectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -90,7 +92,7 @@ export namespace StyleTypographySectionController {
     const themeRefreshers: Array<() => void> = [];
 
     const onBindElement = (next: typeof element) => {
-      options.editor.updateSelectedElement({ attributes: next.attributes });
+      options.onBindElement?.(next);
     };
 
     const mountSelectCell = (field: StyleFieldDef) => {
@@ -259,9 +261,10 @@ export namespace StyleTypographySectionController {
         onChange: (value) => options.onChange(fontFamilyField.path, value),
         onReset: () => options.onChange(fontFamilyField.path, undefined),
         onBind: createStyleBindHandler({
-          element,
+          getElement: () => options.editor.getSelectedElement() ?? element,
           cssProp: fontFamilyField.cssProp,
           onElementUpdate: onBindElement,
+          pickBindKey: options.pickStyleBindKey,
         }),
       });
       fontBlock.appendChild(fontMount.root);

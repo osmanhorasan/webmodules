@@ -88,6 +88,8 @@ export interface StyleLayoutSectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly onDisplayChange?: () => void;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
@@ -133,6 +135,7 @@ export namespace StyleLayoutSectionController {
     const makeCtx = (el: HTMLElementTypes): StyleFieldMountContext => ({
       doc,
       element: el,
+      getElement: () => options.editor.getSelectedElement() ?? el,
       editPreset: options.getEditPreset(),
       values,
       onChange: (path, value) => {
@@ -140,8 +143,8 @@ export namespace StyleLayoutSectionController {
         syncFlexVisibility();
       },
       onReset: (path) => options.onChange(path, undefined),
-      onBindElement: (next) =>
-        options.editor.updateSelectedElement({ attributes: next.attributes }),
+      onBindElement: (next) => options.onBindElement?.(next),
+      pickStyleBindKey: options.pickStyleBindKey,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -215,6 +218,13 @@ export namespace StyleLayoutSectionController {
       mountSegmentRow("Justify", "justify-content", JUSTIFY_OPTS);
       mountSegmentRow("Align", "align-items", ALIGN_OPTS);
 
+      const alignContentField = FLEX_FIELDS.find((f) => f.cssProp === "align-content");
+      if (alignContentField) {
+        const alignContent = mountSelectField(makeCtx(element), alignContentField);
+        mounted.push(alignContent);
+        flexGroup.appendChild(alignContent.root);
+      }
+
       const wrapField = FLEX_FIELDS.find((f) => f.cssProp === "flex-wrap");
       if (wrapField) {
         const wrap = mountSelectField(makeCtx(element), wrapField);
@@ -286,13 +296,50 @@ export namespace StyleLayoutSectionController {
           onChange: (value) => options.onChange(gridField.path, value),
           onReset: () => options.onChange(gridField.path, undefined),
           onBind: createStyleBindHandler({
-            element,
+            getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: gridField.cssProp,
-            onElementUpdate: (next) =>
-              options.editor.updateSelectedElement({ attributes: next.attributes }),
+            onElementUpdate: (next) => options.onBindElement?.(next),
+            pickBindKey: options.pickStyleBindKey,
           }),
         });
         gridBlock.appendChild(gridMount.root);
+
+        const gridRowsField = FLEX_FIELDS.find((f) => f.cssProp === "grid-template-rows");
+        if (gridRowsField) {
+          const gridRowsMount = mountGridBuilder({
+            doc,
+            element,
+            field: gridRowsField,
+            editPreset: preset,
+            value: String(values[gridRowsField.path] ?? ""),
+            addTrackLabel: "+ Satır",
+            tracksClassName: "wm-sp-grid-rows",
+            onChange: (value) => options.onChange(gridRowsField.path, value),
+            onReset: () => options.onChange(gridRowsField.path, undefined),
+            onBind: createStyleBindHandler({
+              getElement: () => options.editor.getSelectedElement() ?? element,
+              cssProp: gridRowsField.cssProp,
+              onElementUpdate: (next) => options.onBindElement?.(next),
+              pickBindKey: options.pickStyleBindKey,
+            }),
+          });
+          gridBlock.appendChild(gridRowsMount.root);
+
+          extraRefreshers.push(() => {
+            const current = options.editor.getSelectedElement();
+            if (!current) return;
+            const vals = ElementStyleController.getStyleValues(
+              current,
+              options.getEditPreset(),
+            );
+            gridRowsMount.refresh(
+              current,
+              String(vals[gridRowsField.path] ?? ""),
+              options.getEditPreset(),
+            );
+          });
+        }
+
         flexGroup.appendChild(gridBlock);
 
         extraRefreshers.push(() => {

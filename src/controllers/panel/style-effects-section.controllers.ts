@@ -30,6 +30,8 @@ export interface StyleEffectsSectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -69,17 +71,19 @@ export namespace StyleEffectsSectionController {
     const themeRefreshers: Array<() => void> = [];
 
     const onBindElement = (next: typeof element) => {
-      options.editor.updateSelectedElement({ attributes: next.attributes });
+      options.onBindElement?.(next);
     };
 
     const makeCtx = (): StyleFieldMountContext => ({
       doc,
       element,
+      getElement: () => options.editor.getSelectedElement() ?? element,
       editPreset: options.getEditPreset(),
       values,
       onChange: options.onChange,
       onReset: (path) => options.onChange(path, undefined),
       onBindElement,
+      pickStyleBindKey: options.pickStyleBindKey,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -106,9 +110,10 @@ export namespace StyleEffectsSectionController {
           onChange: (value) => options.onChange(field.path, value),
           onReset: () => options.onChange(field.path, undefined),
           onBind: createStyleBindHandler({
-            element,
+            getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: field.cssProp,
             onElementUpdate: onBindElement,
+            pickBindKey: options.pickStyleBindKey,
           }),
         });
         shell.body.appendChild(shadow.root);
@@ -139,9 +144,10 @@ export namespace StyleEffectsSectionController {
           onChange: (value) => options.onChange(field.path, value),
           onReset: () => options.onChange(field.path, undefined),
           onBind: createStyleBindHandler({
-            element,
+            getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: field.cssProp,
             onElementUpdate: onBindElement,
+            pickBindKey: options.pickStyleBindKey,
           }),
         });
         shell.body.appendChild(effect.root);

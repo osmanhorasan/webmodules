@@ -17,6 +17,7 @@ import { ApiControllers } from "./api.controllers";
 import { readApiFieldValue } from "./api-field.helpers";
 import { resolveProjectApiBaseUrl } from "./resolve-project-api.helpers";
 import { ComponentDataRuntimeController } from "./component-data-runtime.controllers";
+import { StyleBindRuntimeController } from "../html/style-bind-runtime.helpers";
 import {
   applyContainerPayloadToDom,
   resolveContainerElementTree,
@@ -222,9 +223,11 @@ export namespace ContentApiRuntimeController {
   /** Önizleme / export öncesi içerik + bileşen API verisini model seviyesinde çöz */
   export async function resolveLivePreviewProject(
     project: ProjectSchema,
+    theme?: import("../../modules/theme/index").Theme | null,
   ): Promise<ProjectSchema> {
     let resolved = await resolveBindingsForProject(project);
     resolved = await ComponentDataRuntimeController.resolveBindingsForProject(resolved);
+    resolved = await StyleBindRuntimeController.resolveStyleBindsForProject(resolved, theme);
     return resolved;
   }
 

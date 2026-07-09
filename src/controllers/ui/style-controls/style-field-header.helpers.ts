@@ -14,6 +14,7 @@ export interface StyleFieldHeaderOptions {
   readonly label: string;
   readonly modified?: boolean;
   readonly inherited?: boolean;
+  readonly bound?: boolean;
   readonly onReset?: () => void;
   readonly onBind?: () => void;
 }
@@ -22,6 +23,7 @@ export interface StyleFieldHeaderResult {
   readonly root: HTMLElement;
   setModified(modified: boolean): void;
   setInherited(inherited: boolean): void;
+  setBound(bound: boolean): void;
 }
 
 export function createStyleFieldHeader(
@@ -74,6 +76,7 @@ export function createStyleFieldHeader(
     bindBtn.title = m.bindField;
     bindBtn.setAttribute("aria-label", m.bindField);
     bindBtn.textContent = "⧉";
+    bindBtn.classList.toggle("is-active", Boolean(options.bound));
     bindBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       options.onBind?.();
@@ -101,6 +104,9 @@ export function createStyleFieldHeader(
       const showInherit = inherited && !modifiedVisible(dot);
       inheritBadge.hidden = !showInherit;
       labelEl.classList.toggle("is-inherited", showInherit);
+    },
+    setBound(bound: boolean) {
+      if (bindBtn) bindBtn.classList.toggle("is-active", bound);
     },
   };
 }

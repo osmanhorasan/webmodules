@@ -186,21 +186,6 @@ export function mountThemeTokenSelect(
   return { select, rebuild };
 }
 
-/** @deprecated use mountThemeTokenSelect */
-function appendTokenSelect(
-  doc: Document,
-  host: HTMLElement,
-  options: {
-    readonly category: ThemeTokenCategory;
-    readonly getTheme?: () => Theme | null | undefined;
-    readonly classes: FormControlClasses;
-    readonly previewScope?: Element | null;
-    readonly onPick: (tokenValue: string) => void;
-  },
-): HTMLSelectElement | undefined {
-  return mountThemeTokenSelect(doc, host, options)?.select;
-}
-
 export function createDimensionControl(
   options: DimensionControlOptions,
 ): DimensionControlResult {

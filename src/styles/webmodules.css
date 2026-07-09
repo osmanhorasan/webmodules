@@ -4470,6 +4470,10 @@
   background: color-mix(in srgb, var(--wm-color-text) 8%, transparent);
   color: var(--wm-color-primary);
 }
+.wm-sp-field-bind.is-active {
+  color: var(--wm-color-primary);
+  background: color-mix(in srgb, var(--wm-color-primary) 14%, transparent);
+}
 
 /* grid builder */
 .wm-sp-grid-preview {

@@ -50,6 +50,7 @@ const CSS_PROP_TO_FIELD_KEY: Record<string, string> = {
   "row-gap": "rowGap",
   "column-gap": "columnGap",
   "grid-template-columns": "gridColumns",
+  "grid-template-rows": "gridRows",
   filter: "filter",
   transition: "transition",
 };

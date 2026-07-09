@@ -11,17 +11,17 @@ import { createSegmentedControl } from "../ui/style-controls/segmented-control.h
 import { ICON_LINK_INDIVIDUAL, ICON_LINK_UNIFORM } from "../ui/style-controls/style-control-icons";
 import { createStyleSectionShell } from "../ui/style-controls/style-section-shell.helpers";
 import { createStyleFieldHeader } from "../ui/style-controls/style-field-header.helpers";
-import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
+import { getStyleSectionTitle, getStyleFieldLabel } from "./style-panel-i18n.helpers";
+import { getMessages } from "../../i18n";
+import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
 
-const SIDE_LABELS: Record<Side, string> = {
-  top: "Üst",
-  right: "Sağ",
-  bottom: "Alt",
-  left: "Sol",
-};
+function getSideLabel(side: Side): string {
+  const fields = getMessages().stylePanel.fields as Record<string, string>;
+  return fields[side] ?? side;
+}
 
 type SpacingKind = "padding" | "margin";
 
@@ -49,6 +49,8 @@ export interface StyleSpaceSectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -88,7 +90,8 @@ export namespace StyleSpaceSectionController {
 
     const spacingPreset = UnitPickerController.toDimensionFieldExtra("spacing");
 
-    const buildRow = (kind: SpacingKind, label: string) => {
+    const buildRow = (kind: SpacingKind) => {
+      const label = getStyleFieldLabel(kind);
       const row = doc.createElement("div");
       row.className = "wm-sp-space-row";
 
@@ -101,15 +104,24 @@ export namespace StyleSpaceSectionController {
           }
           refresh();
         },
+        onBind: options.onBindElement
+          ? createStyleBindHandler({
+              getElement: () => options.editor.getSelectedElement() ?? undefined,
+              cssProp: kind,
+              onElementUpdate: options.onBindElement,
+              pickBindKey: options.pickStyleBindKey,
+            })
+          : undefined,
       });
 
+      const m = getMessages().stylePanel;
       const modeSegment = createSegmentedControl({
         doc,
         name: `${kind}-mode`,
-        ariaLabel: `${label} modu`,
+        ariaLabel: label,
         options: [
-          { value: "uniform", label: "Tüm kenarlar", icon: ICON_LINK_UNIFORM },
-          { value: "individual", label: "Kenar bazlı", icon: ICON_LINK_INDIVIDUAL },
+          { value: "uniform", label: m.uniformSpacing, icon: ICON_LINK_UNIFORM },
+          { value: "individual", label: m.individualSpacing, icon: ICON_LINK_INDIVIDUAL },
         ],
         value: "uniform",
         onChange: () => {
@@ -152,9 +164,9 @@ export namespace StyleSpaceSectionController {
         const sideEl = doc.createElement("div");
         sideEl.className = "wm-sp-space-side";
 
-        const sideLabel = doc.createElement("span");
-        sideLabel.className = "wm-sp-space-side-label";
-        sideLabel.textContent = SIDE_LABELS[side];
+        const sideLabelEl = doc.createElement("span");
+        sideLabelEl.className = "wm-sp-space-side-label";
+        sideLabelEl.textContent = getSideLabel(side);
 
         const control = createDimensionControl({
           doc,
@@ -168,7 +180,7 @@ export namespace StyleSpaceSectionController {
         });
 
         sideControls[side] = control;
-        sideEl.append(sideLabel, control.root);
+        sideEl.append(sideLabelEl, control.root);
         sidesWrap.appendChild(sideEl);
       }
 
@@ -190,8 +202,8 @@ export namespace StyleSpaceSectionController {
       });
     };
 
-    buildRow("padding", "Padding");
-    buildRow("margin", "Margin");
+    buildRow("padding");
+    buildRow("margin");
 
     options.container.appendChild(shell.section);
 

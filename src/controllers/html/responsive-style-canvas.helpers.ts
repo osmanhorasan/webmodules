@@ -7,6 +7,10 @@ import type { HTMLElementTypes } from "../../modules/html/index";
 import type { CanvasViewportPreset } from "../canvas/canvas-viewport.controllers";
 import { resolveEffectiveStyle } from "./responsive-style.helpers";
 import { STYLE_BREAKPOINTS_ATTR } from "./responsive-style.helpers";
+import {
+  mergeStyleBindsOnElement,
+  type StyleBindResolveContext,
+} from "./style-bind-runtime.helpers";
 
 function readModelElementId(node: HTMLElementTypes): string | undefined {
   const attrs = (node.attributes ?? {}) as Record<string, unknown>;
@@ -34,6 +38,7 @@ export function applyEffectiveStylesToContainer(
   container: HTMLElement,
   content: readonly HTMLElementTypes[],
   viewport: CanvasViewportPreset,
+  bindCtx?: StyleBindResolveContext,
 ): void {
   const modelById = buildIdMap(content);
   if (modelById.size === 0) return;
@@ -49,7 +54,9 @@ export function applyEffectiveStylesToContainer(
     const model = modelById.get(id);
     if (!model) continue;
 
-    const effective = resolveEffectiveStyle(model, viewport);
+    const effective = bindCtx
+      ? mergeStyleBindsOnElement(model, viewport, bindCtx)
+      : resolveEffectiveStyle(model, viewport);
     if (effective) {
       element.setAttribute("style", effective);
     } else {

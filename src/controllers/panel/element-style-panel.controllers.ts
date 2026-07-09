@@ -24,6 +24,10 @@ import { StyleTypographySectionController } from "./style-typography-section.con
 import { StyleBackgroundSectionController } from "./style-background-section.controllers";
 import { StyleBorderSectionController } from "./style-border-section.controllers";
 import { StyleEffectsSectionController } from "./style-effects-section.controllers";
+import {
+  buildDefaultStyleBindOptions,
+  pickStyleBindKey,
+} from "../ui/style-controls/style-bind-picker.helpers";
 
 export const ELEMENT_STYLE_PANEL_ROOT_CLASS = "wm-element-style-panel-root" as const;
 
@@ -133,6 +137,16 @@ export namespace ElementStylePanelController {
       softRefresh();
     };
 
+    const onBindElement = (
+      next: NonNullable<ReturnType<typeof options.editor.getSelectedElement>>,
+    ) => {
+      options.editor.updateSelectedElement({ attributes: next.attributes });
+      softRefresh();
+    };
+
+    const pickStyleBindKeyForPanel = (current?: string) =>
+      pickStyleBindKey(buildDefaultStyleBindOptions(), current);
+
     const destroySections = () => {
       for (const handle of sectionHandles.values()) handle.destroy();
       sectionHandles.clear();
@@ -144,6 +158,8 @@ export namespace ElementStylePanelController {
         editor: options.editor,
         getEditPreset,
         onChange,
+        onBindElement,
+        pickStyleBindKey: pickStyleBindKeyForPanel,
         previewScope,
       };
 

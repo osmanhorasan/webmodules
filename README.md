@@ -68,8 +68,13 @@ Editör ayarlarında:
 - Proje kayıt API: `http://localhost:3920`
 
 Sözleşme:
-- `POST /` veya `POST /project` — `{ project, savedAt }`
+- `POST /` veya `POST /project` — `{ project, savedAt }` (varsayılan proje `default`)
 - `GET /project` — `{ project }`
+- `GET /projects` — `{ projects: [{ id, name, savedAt }] }`
+- `GET /projects/:id` — `{ project, savedAt }`
+- `POST /projects/:id` — çoklu proje kaydı
+
+Opsiyonel `WM_API_KEY` ortam değişkeni ayarlanırsa yazma isteklerinde `X-Api-Key` veya `Authorization: Bearer` gerekir.
 
 PostgreSQL host/port alanları istemcide isteğe bağlı metadata’dır; sunucu JSON dosyası kullanır.
 

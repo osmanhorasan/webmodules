@@ -140,6 +140,7 @@ export const messagesTr = {
       rowGap: "Row gap",
       columnGap: "Column gap",
       gridColumns: "Grid columns",
+      gridRows: "Grid rows",
       filter: "Filter",
       transition: "Transition",
       topLeft: "Sol üst",

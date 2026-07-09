@@ -67,7 +67,10 @@ export function createSimulatorHost(
     getThemeCss: () => bridge.exportThemeCss(),
     resolvePreviewPageContent: async (pageId) => {
       let project = bridge.exportProject();
-      project = await ContentApiRuntimeController.resolveLivePreviewProject(project);
+      project = await ContentApiRuntimeController.resolveLivePreviewProject(
+        project,
+        bridge.getTheme(),
+      );
       previewBindingProject = project;
       const page = project.pages?.find((entry) => entry.id === pageId);
       if (!page) return [];

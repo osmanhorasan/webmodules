@@ -61,6 +61,8 @@ export interface StyleBorderSectionMountOptions {
   readonly editor: Editor;
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
+  readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
+  readonly pickStyleBindKey?: (current?: string) => string | undefined;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -97,10 +99,13 @@ export namespace StyleBorderSectionController {
     const makeCtx = (): StyleFieldMountContext => ({
       doc,
       element,
+      getElement: () => options.editor.getSelectedElement() ?? element,
       editPreset: options.getEditPreset(),
       values,
       onChange: options.onChange,
       onReset: (path) => options.onChange(path, undefined),
+      onBindElement: options.onBindElement,
+      pickStyleBindKey: options.pickStyleBindKey,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });

@@ -1,6 +1,8 @@
 import { describe, expect, it, afterEach, beforeAll } from "vitest";
 import Editor from "./editor.controllers";
 import type { ID, Path } from "../../modules/common/index";
+import { HTMLElementControllers } from "../html/html_element.controllers";
+import { writeStyleFieldBind } from "../ui/style-controls/style-bind.helpers";
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === "undefined") {
@@ -43,5 +45,40 @@ describe("Editor smoke", () => {
     expect(exported.pages?.[0]?.title).toBe("Ana");
     expect(host.childElementCount).toBeGreaterThan(0);
     editor.destroy();
+  });
+
+  it("persists style field binds on selected element export", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+
+    const bound = writeStyleFieldBind(
+      HTMLElementControllers.create("div", {
+        attributes: { style: "color: red" } as Record<string, unknown>,
+      }),
+      "background-color",
+      "theme.primary",
+    );
+
+    const editor = new Editor({
+      container: host,
+      project: {
+        metadata: { name: "Bind", version: "1.0.0" },
+        pages: [
+          {
+            id: "p1" as ID,
+            name: "home",
+            title: "Home",
+            route: "/" as Path,
+            content: [bound],
+          },
+        ],
+      },
+    });
+
+    const exported = editor.exportProject();
+    const attrs = exported.pages?.[0]?.content?.[0]?.attributes as Record<string, unknown>;
+    expect(attrs["data-wm-style-binds"]).toContain("theme.primary");
+    editor.destroy();
+    host.remove();
   });
 });
