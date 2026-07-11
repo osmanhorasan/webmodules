@@ -20,8 +20,3 @@ export function ensureWebmodulesStyles(doc: Document): void {
     style.textContent = WEBMODULES_CSS;
   }
 }
-
-/** @deprecated ensureWebmodulesStyles kullanın */
-export function ensureDefaultStyles(doc: Document): void {
-  ensureWebmodulesStyles(doc);
-}

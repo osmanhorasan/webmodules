@@ -12,8 +12,6 @@ export const DEFAULT_LOCALE: Locale = "tr";
 
 export type { Messages };
 export { messagesTr, messagesEn };
-/** Geriye uyumluluk — aktif locale yerine sabit TR; tercih `getMessages()` */
-export { messagesTr as messages } from "./messages.tr";
 
 export function isLocale(value: unknown): value is Locale {
   return value === "tr" || value === "en";

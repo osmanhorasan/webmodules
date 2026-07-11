@@ -6,7 +6,7 @@ export const COMPONENT_HTML_IMPORT_MODAL: ModalConfig = {
   mode: "create",
   title: "HTML'den Component İçe Aktar",
   description:
-    "Tailwind veya başka framework HTML'ini yapıştırın. Derlenmiş CSS dosyasını Medya panelinden proje geneline eklemeyi unutmayın.",
+    "Tailwind veya başka framework HTML'ini yapıştırın. Derlenmiş CSS'i (CLI çıktısı) aşağıya ekleyin — ham @tailwind direktifi kabul edilmez. Mümkünse utilities-only / Preflight kapalı derleme kullanın.",
   confirmLabel: "İçe Aktar",
   cancelLabel: "İptal",
   fields: [
@@ -33,8 +33,25 @@ export const COMPONENT_HTML_IMPORT_MODAL: ModalConfig = {
       label: "HTML",
       type: "textarea",
       required: true,
-      placeholder: "<section class=\"...\">...</section>",
+      placeholder: "<section class=\"rounded-xl p-6 ...\">...</section>",
       description: "script, iframe ve event handler'lar güvenlik nedeniyle kaldırılır.",
+    },
+    {
+      name: "css",
+      label: "Derlenmiş CSS (Tailwind output)",
+      type: "textarea",
+      required: false,
+      placeholder: ".rounded-xl { border-radius: 0.75rem; }\n.p-6 { padding: 1.5rem; }",
+      description:
+        "npx @tailwindcss/cli ile üretilmiş CSS. @tailwind base/components/utilities yazmayın. HTML içindeki <style> blokları da otomatik birleştirilir.",
+    },
+    {
+      name: "alsoRegisterGlobalStyle",
+      label: "CSS'i proje geneli stil asset olarak da kaydet",
+      type: "boolean",
+      defaultValue: false,
+      description:
+        "Ortak design kitleri için Medya + global stil listesine ekler (tüm sayfalarda yüklenir).",
     },
     {
       name: "openInEditor",

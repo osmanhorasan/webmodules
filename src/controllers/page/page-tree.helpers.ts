@@ -166,14 +166,6 @@ export function findNodeParentFolderId(
   return undefined;
 }
 
-/** @deprecated findNodeParentFolderId kullanın */
-export function findPageParentFolderId(
-  folders: readonly PageFolder[],
-  pageId: ID,
-): ID | undefined {
-  return findNodeParentFolderId(folders, pageId);
-}
-
 export function removeIdFromTree(
   treeOrder: readonly ID[],
   folders: readonly PageFolder[],

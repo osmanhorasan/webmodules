@@ -173,16 +173,3 @@ export namespace PanelZoneRail {
     return { setActive, destroy };
   }
 }
-
-/** @deprecated PanelZoneRail kullanın */
-export namespace PanelLeftRail {
-  export function mount(
-    zoneEl: HTMLElement,
-    panelIds: readonly ID[],
-    panels: readonly EditorPanel[],
-    initialPanelId?: ID,
-    groups?: readonly (readonly ID[])[],
-  ): PanelZoneRailMountResult {
-    return PanelZoneRail.mount(zoneEl, panelIds, panels, "left", initialPanelId, groups);
-  }
-}

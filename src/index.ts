@@ -52,12 +52,22 @@ export * from "./modules/editor/runtime-preferences.types";
 export * from "./controllers/editor/index";
 export { buildDemoPageContent } from "./controllers/demo/demo-page-content.helpers";
 export {
+  buildDemoTailwindCardComponent,
+  buildDemoTailwindCardInstance,
+  DEMO_TAILWIND_CARD_COMPONENT_ID,
+  DEMO_TAILWIND_CARD_CSS,
+} from "./controllers/demo/demo-tailwind-card.helpers";
+export {
+  mergeComponentImportStyles,
+  evaluateCssImport,
+  looksLikeTailwindPreflight,
+  encodeCssAsDataUrl,
+} from "./controllers/stylesheet/tailwind-import.helpers";
+export {
   ensureWebmodulesStyles,
   WEBMODULES_STYLES_ID,
   EDITOR_STYLES_ID,
 } from "./styles/inject-styles";
-/** @deprecated ensureWebmodulesStyles kullanın — derin import: styles/inject-styles */
-export { ensureDefaultStyles } from "./styles/inject-styles";
 
 /**
  * Gelişmiş / legacy API — ana barrel'dan çıkarıldı; derin import kullanın:

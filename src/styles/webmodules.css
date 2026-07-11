@@ -1801,22 +1801,21 @@
   padding: 0;
   overflow: hidden;
 }
-.wm-canvas-viewport-inner .wm-editor-block {
-  display: block;
-  min-height: 2rem;
-  min-width: 2rem;
-  padding: var(--wm-gap-xs, var(--space-xs, 4px));
-  margin: var(--wm-gap-xs, var(--space-xs, 4px)) 0;
-  border: 1px dashed color-mix(in srgb, var(--wm-color-border) 55%, var(--wm-color-text-muted) 45%);
-  border-radius: var(--wm-radius-sm, var(--wm-radius-sm));
+/* Editör chrome: layout’u ezme — :where() specificity 0, Tailwind .flex / .p-5 kazanır */
+.wm-canvas-viewport-inner :where(.wm-editor-block) {
   box-sizing: border-box;
-  transition: border-color var(--wm-motion-fast, 120ms ease);
+  outline: 1px dashed color-mix(in srgb, var(--wm-color-border) 55%, var(--wm-color-text-muted) 45%);
+  outline-offset: 1px;
+  transition: outline-color var(--wm-motion-fast, 120ms ease);
 }
-.wm-canvas-viewport-inner .wm-editor-block:hover {
-  border-color: color-mix(in srgb, var(--wm-color-primary) 55%, var(--wm-color-border) 45%);
+.wm-canvas-viewport-inner :where(.wm-editor-block:empty) {
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+}
+.wm-canvas-viewport-inner :where(.wm-editor-block):hover {
+  outline-color: color-mix(in srgb, var(--wm-color-primary) 55%, var(--wm-color-border) 45%);
 }
 .wm-canvas-viewport-inner .wm-editor-block:is(input, textarea, button, img, video, a) {
-  width: auto;
   max-width: 100%;
 }
 .wm-canvas-viewport-inner .wm-editor-block:is(script, link)[data-asset-id]::before {

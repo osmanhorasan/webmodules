@@ -31,46 +31,91 @@ function bindField(
   });
 }
 
+function withEditorId(
+  element: HTMLElementTypes,
+  elementId: string,
+  extra?: Record<string, unknown>,
+): HTMLElementTypes {
+  return {
+    ...element,
+    attributes: {
+      ...(element.attributes as Record<string, unknown> | undefined),
+      ...extra,
+      "data-wm-element-id": elementId,
+      class: mergeEditorClass(
+        (element.attributes as Record<string, unknown> | undefined)?.class,
+      ),
+    } as HTMLElementTypes["attributes"],
+  };
+}
+
+function mergeEditorClass(existing: unknown): string {
+  const current = typeof existing === "string" ? existing : "";
+  return current.includes("wm-editor-block")
+    ? current
+    : `${current} wm-editor-block`.trim();
+}
+
+function bindFieldWithId(
+  elementId: string,
+  tag: keyof HTMLElementTagNameMap,
+  field: string,
+  target: "content" | "src" = "content",
+  attrs?: Record<string, unknown>,
+): HTMLElementTypes {
+  return withEditorId(bindField(tag, field, target, attrs), elementId);
+}
+
 /** FakeStore ürün listesi API'sine bağlı demo kart şablonu */
 export function buildDemoPageContent(productsEndpointId: ID): readonly HTMLElementTypes[] {
-  const card = HTMLElementControllers.create("div", {
-    attributes: {
-      class: "wm-row wm-editor-block",
-      style: ROW_STYLE,
-    } as Record<string, unknown>,
-    children: [
-      bindField("img", "image", "src", {
+  const card = withEditorId(
+    HTMLElementControllers.create("div", {
+      attributes: {
+        class: "wm-row wm-editor-block",
+        style: ROW_STYLE,
+      } as Record<string, unknown>,
+      children: [
+        bindFieldWithId("demo-api-img", "img", "image", "src", {
           alt: "Ürün",
           style: "width:120px;height:120px;object-fit:contain;border-radius:8px",
         }),
-      HTMLElementControllers.create("div", {
-        attributes: { class: "wm-col", style: "flex:1 1 0;min-width:0" } as Record<
-          string,
-          unknown
-        >,
-        children: [
-          bindField("h3", "title", "content", {
-            style: "margin:0 0 0.5rem;font-size:1rem",
+        withEditorId(
+          HTMLElementControllers.create("div", {
+            attributes: {
+              class: "wm-col",
+              style: "flex:1 1 0;min-width:0",
+            } as Record<string, unknown>,
+            children: [
+              bindFieldWithId("demo-api-title", "h3", "title", "content", {
+                style: "margin:0 0 0.5rem;font-size:1rem",
+              }),
+              bindFieldWithId("demo-api-desc", "p", "description", "content", {
+                style: "margin:0 0 0.5rem;font-size:0.875rem;color:#666",
+              }),
+              bindFieldWithId("demo-api-price", "p", "price", "content", {
+                style: "margin:0;font-weight:bold;font-size:1.125rem",
+              }),
+            ] as unknown as readonly HTMLElement[],
           }),
-          bindField("p", "description", "content", {
-            style: "margin:0 0 0.5rem;font-size:0.875rem;color:#666",
-          }),
-          bindField("p", "price", "content", {
-            style: "margin:0;font-weight:bold;font-size:1.125rem",
-          }),
-        ] as unknown as readonly HTMLElement[],
-      }),
-    ] as unknown as readonly HTMLElement[],
-  });
+          "demo-api-col",
+        ),
+      ] as unknown as readonly HTMLElement[],
+    }),
+    "demo-api-row",
+  );
 
-  const container = HTMLElementControllers.create("div", {
-    attributes: {
-      class: "wm-editor-block",
-      [CONTENT_API_ENDPOINT_ATTR]: String(productsEndpointId),
-      style: "width:100%;box-sizing:border-box",
-    } as Record<string, unknown>,
-    children: [card] as unknown as readonly HTMLElement[],
-  });
+  const container = withEditorId(
+    HTMLElementControllers.create("div", {
+      attributes: {
+        class: "wm-editor-block",
+        [CONTENT_API_ENDPOINT_ATTR]: String(productsEndpointId),
+        style: "width:100%;box-sizing:border-box",
+      } as Record<string, unknown>,
+      children: [card] as unknown as readonly HTMLElement[],
+    }),
+    "demo-api-products",
+    { "data-wm-droppable": "true" },
+  );
 
   return [container];
 }

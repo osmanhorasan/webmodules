@@ -53,6 +53,7 @@ const CSS_PROP_TO_FIELD_KEY: Record<string, string> = {
   "grid-template-rows": "gridRows",
   filter: "filter",
   transition: "transition",
+  transform: "transform",
 };
 
 export function getStyleSectionTitle(sectionId: StyleSectionId): string {

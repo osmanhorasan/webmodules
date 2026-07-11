@@ -1,14 +1,14 @@
-# Deprecated API — kaldırma planı
+# Deprecated API — 2.0.0'da kaldırıldı
 
-Bu belge `@deprecated` işaretli public export'ların durumunu özetler. **2.0.0** sürümünde kaldırılması planlanır.
+Aşağıdaki semboller **2.0.0** ile public API'den çıkarıldı.
 
-| Sembol | Yerine | Not |
-|--------|--------|-----|
-| `ensureDefaultStyles` | `ensureWebmodulesStyles` | Derin import: `styles/inject-styles` |
-| `PanelLeftRail` | `PanelZoneRail` | `panel/panel-zone-rail.controllers` |
-| `ComponentEditorController` | `Editor.enterComponentEditMode` | Doğrudan editör API |
-| `findPageParentFolderId` | `findNodeParentFolderId` | `page/page-tree.helpers` |
-| `DEFAULT_LIGHT_THEME_ID` (alias) | `DEFAULT_LIGHT_THEME_ID` | `modules/theme/theme.defaults` |
-| `messagesTr` (alias) | `messagesTr` / `getMessages()` | `i18n/messages.tr` |
+| Eski | Yerine |
+|------|--------|
+| `ensureDefaultStyles` | `ensureWebmodulesStyles` |
+| `PanelLeftRail` | `PanelZoneRail` |
+| `ComponentEditorController` | `Editor.enterComponentEditMode` |
+| `findPageParentFolderId` | `findNodeParentFolderId` |
+| `DEFAULT_THEME_ID` | `DEFAULT_LIGHT_THEME_ID` |
+| `messages` (i18n alias) | `messagesTr` / `getMessages()` |
 
-Repo içi tüm yeni kod `PanelZoneRail`, `ensureWebmodulesStyles` ve `Editor.enterComponentEditMode` kullanmalıdır.
+Sol panel `LEFT_RAIL_*` sabitleri `PanelZoneRail` alias'ı olarak tutulur (davranış aynı).

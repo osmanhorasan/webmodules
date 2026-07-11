@@ -29,6 +29,7 @@ import {
 } from "../layout/layout-compose.helpers";
 import { findEditableElement } from "../layout/layout-element-resolution.helpers";
 import { normalizeProjectLayoutEditorIds, ensureLayoutStructureEditorIds } from "../layout/layout-editor-id.helpers";
+import { normalizeProjectPageEditorIds } from "./editor-element-id.helpers";
 import { Navigation } from "../../modules/navigation/navigation.types";
 import { Page, type PageFolder } from "../../modules/page/page.types";
 import { ProjectSchema, ProjectMetadata } from "../../modules/project/project.types";
@@ -86,7 +87,6 @@ import type {
   BlockInsertOptions,
   BlockLibrary,
 } from "../../modules/block/index";
-import { BLOCK_ELEMENT_ATTR } from "../../modules/block/index";
 import { BlockControllers } from "../block/block.controllers";
 import {
   EDITOR_PANEL_ATTR,
@@ -144,7 +144,14 @@ import {
   parseHtmlToComponentTree,
 } from "../html/html-deserializer.helpers";
 import { StylesheetRuntimeController } from "../stylesheet/stylesheet-runtime.controllers";
+import {
+  encodeCssAsDataUrl,
+  elementTreeHasClassAttributes,
+  evaluateCssImport,
+  htmlSourceHasClassAttributes,
+} from "../stylesheet/tailwind-import.helpers";
 import { ScriptRuntimeController } from "../script/script-runtime.controllers";
+import { ElementStyleController } from "../html/element-style.controllers";
 import {
   CanvasSelectionController,
   type CanvasSelectionMountResult,
@@ -291,6 +298,16 @@ import {
   resolveExitComponentEdit,
   resolveExitLayoutEdit,
 } from "./editor-page-ops.helpers";
+import {
+  highlightCanvasElement as highlightCanvasElementDom,
+  isCanvasInteractionBlocked as computeCanvasInteractionBlocked,
+  resolveElementDomId as resolveElementDomIdFromAttrs,
+  resolveSelectionAfterRender,
+} from "./editor-selection-sync.helpers";
+import {
+  appendPageToProject,
+} from "./editor-project-ops.helpers";
+
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
 import { inferApiFieldPaths } from "../api/api-schema.helpers";
@@ -484,6 +501,9 @@ export class Editor {
     }
 
     this.emit('editor:initialized', { editor: this });
+    ElementStyleController.setClassStyleCssResolver((element) =>
+      this.collectStylesheetCssForStylePanel(element),
+    );
     const prefs = loadPersistencePreferences();
     if (prefs.backend === "database" && prefs.database?.apiUrl) {
       this.databaseBootstrapPending = true;
@@ -1718,9 +1738,9 @@ export class Editor {
    * Sayfa ekler
    */
   addPage(page: Page, folderId?: ID): void {
-    const pages = [...(this.project.pages || []), page];
+    const withPage = appendPageToProject(this.project, page);
     const targetFolder = folderId ?? this.pageCreateTargetFolderId;
-    const tree = resolvePageTree(this.project);
+    const tree = resolvePageTree(withPage);
     const nextTree = addPageToTree(
       tree.treeOrder,
       tree.folders,
@@ -1729,8 +1749,7 @@ export class Editor {
     );
     this.pageCreateTargetFolderId = undefined;
     this.commitProject({
-      ...this.project,
-      pages,
+      ...withPage,
       pageTreeOrder: nextTree.treeOrder,
       pageFolders: nextTree.folders,
     });
@@ -2231,24 +2250,11 @@ export class Editor {
   }
 
   private resolveElementDomId(element?: HTMLElementTypes): ID | undefined {
-    if (!element?.attributes) return undefined;
-    const attrs = element.attributes as Record<string, unknown>;
-    const value = attrs[BLOCK_ELEMENT_ATTR];
-    return value === undefined || value === null ? undefined : String(value);
+    return resolveElementDomIdFromAttrs(element);
   }
 
   private highlightCanvasElement(elementId?: ID): void {
-    if (!elementId) return;
-
-    const el = this.canvasContainer.querySelector(
-      `[${BLOCK_ELEMENT_ATTR}="${elementId}"]`,
-    );
-
-    if (!(el instanceof HTMLElement)) return;
-
-    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    el.classList.add("wm-block-just-added");
-    setTimeout(() => el.classList.remove("wm-block-just-added"), 1200);
+    highlightCanvasElementDom(this.canvasContainer, elementId);
   }
 
   /**
@@ -3481,6 +3487,68 @@ export class Editor {
     });
   }
 
+  /**
+   * Stil paneli: element class'larını çözmek için runtime + layout CSS
+   * (seçim başına cache — büyük Tailwind CSS'i tekrar toplama)
+   */
+  private stylePanelCssEpoch = 0;
+  private stylePanelCssCache: { key: string; css: string } | undefined;
+
+  collectStylesheetCssForStylePanel(_element?: HTMLElementTypes): string {
+    const key = [
+      this.stylePanelCssEpoch,
+      this.state.currentPage ?? "",
+      this.state.componentEditMode ?? "",
+      this.state.layoutEditMode ?? "",
+    ].join("|");
+
+    if (this.stylePanelCssCache?.key === key) {
+      return this.stylePanelCssCache.css;
+    }
+
+    const resolvedPageId = this.state.currentPage;
+    const activeComponentId = this.state.componentEditMode;
+    let pageContent: HTMLElementTypes[] | undefined;
+
+    if (activeComponentId) {
+      const component = this.project.components?.find(
+        (entry) => entry.id === activeComponentId,
+      );
+      pageContent = component ? [component.element] : undefined;
+    } else if (resolvedPageId) {
+      try {
+        const page = this.getPageOrThrow(resolvedPageId);
+        pageContent = this.buildCanvasContent(page);
+      } catch {
+        pageContent = undefined;
+      }
+    }
+
+    const chunks: string[] = [
+      StylesheetRuntimeController.collectRuntimeCss(this.project, {
+        pageId: resolvedPageId,
+        componentId: activeComponentId ?? undefined,
+        pageContent,
+      }),
+    ];
+
+    const layoutEditId = this.state.layoutEditMode;
+    if (layoutEditId) {
+      const layout = this.project.layouts?.find((l) => l.id === layoutEditId);
+      const layoutCss = (layout as { styles?: string } | undefined)?.styles?.trim();
+      if (layoutCss) chunks.push(layoutCss);
+    }
+
+    const css = chunks.filter(Boolean).join("\n\n");
+    this.stylePanelCssCache = { key, css };
+    return css;
+  }
+
+  private invalidateStylePanelCssCache(): void {
+    this.stylePanelCssEpoch += 1;
+    this.stylePanelCssCache = undefined;
+  }
+
   private async applyLivePreviewDataBindings(
     doc: Document,
     pageId: ID,
@@ -4172,7 +4240,11 @@ export class Editor {
           const css = StylesheetRuntimeController.decodeStyleAssetContent(dataUrl);
           if (css && StylesheetRuntimeController.containsTailwindDirectives(css)) {
             console.warn(
-              "[Editor] @tailwind direktifleri algÄ±landÄ±. DerlenmiÅŸ CSS yÃ¼kleyin (npx tailwindcss -o output.css).",
+              "[Editor] @tailwind direktifleri algılandı. Derlenmiş CSS yükleyin (npx @tailwindcss/cli -o output.css).",
+            );
+            ToastController.error(
+              this.rootContainer.ownerDocument,
+              getMessages().toast.htmlImportDirectivesBlocked,
             );
           }
         }
@@ -4658,6 +4730,7 @@ export class Editor {
     this.keyboardMount?.destroy();
     this.keyboardMount = undefined;
     ToastController.destroy();
+    ElementStyleController.setClassStyleCssResolver(undefined);
     this.assetPickerClose?.();
     this.assetPickerClose = undefined;
     this.settingsOverlayClose?.();
@@ -5421,31 +5494,34 @@ export class Editor {
   }
 
   private isCanvasInteractionBlocked(): boolean {
-    return (
-      this.dragDropState.isDragging ||
-      Boolean(this.canvasResizeMount?.isResizing()) ||
-      Boolean(this.canvasReorderMount?.isReordering())
-    );
+    return computeCanvasInteractionBlocked({
+      dragDropDragging: this.dragDropState.isDragging,
+      resizing: Boolean(this.canvasResizeMount?.isResizing()),
+      reordering: Boolean(this.canvasReorderMount?.isReordering()),
+    });
   }
 
   private syncSelectedElementAfterRender(page: Page): void {
-    const selectedId = this.state.selectedElement;
-    if (!selectedId) return;
-
-    const located = findEditableElement(this.project, page, selectedId);
-    if (!located) {
+    const result = resolveSelectionAfterRender(
+      this.project,
+      page,
+      this.state.selectedElement,
+      findEditableElement,
+    );
+    if (result.clear) {
       this.updateState({ selectedElement: undefined });
       this.emit("element:selected", { elementId: null, element: null });
       this.inspectorMount?.refresh();
       return;
     }
+    if (!result.elementId || !result.located) return;
 
     this.emit("element:selected", {
-      elementId: selectedId,
-      element: located.element,
+      elementId: result.elementId,
+      element: result.located.element,
       pageId: page.id,
-      source: located.source,
-      layoutId: located.layoutId,
+      source: result.located.source,
+      layoutId: result.located.layoutId,
     });
   }
 
@@ -6400,16 +6476,19 @@ export class Editor {
     this.openEditorModal({
       config: withComponentGroupField(COMPONENT_HTML_IMPORT_MODAL, existingGroups),
       initialValues: {
-        name: "Ä°Ã§e AktarÄ±lan Component",
+        name: "İçe Aktarılan Component",
         category: "content",
         group: "",
         html: "",
+        css: "",
+        alsoRegisterGlobalStyle: false,
         openInEditor: true,
       },
       onSubmit: ({ values }) => {
         const html = String(values.html ?? "").trim();
         if (!html) return;
 
+        const pastedCss = String(values.css ?? "").trim();
         let parsed;
         try {
           parsed = parseHtmlToComponentTree(html, doc);
@@ -6417,13 +6496,40 @@ export class Editor {
           const message =
             error instanceof HtmlImportError
               ? error.message
-              : "HTML iÃ§e aktarÄ±lamadÄ±.";
-          console.warn("[Editor] HTML import hatasÄ±:", message);
+              : "HTML içe aktarılamadı.";
+          console.warn("[Editor] HTML import hatası:", message);
+          this.toastError(message);
           return;
         }
 
         if (parsed.warnings.length > 0) {
-          console.info("[Editor] HTML import uyarÄ±larÄ±:", parsed.warnings);
+          console.info("[Editor] HTML import uyarıları:", parsed.warnings);
+        }
+
+        const htmlHasClasses =
+          htmlSourceHasClassAttributes(html) ||
+          elementTreeHasClassAttributes(parsed.element);
+
+        const evaluation = evaluateCssImport({
+          extractedStyles: parsed.extractedStyles,
+          pastedCss,
+          htmlHasClasses,
+        });
+
+        if (evaluation.blocked) {
+          this.toastError(getMessages().toast.htmlImportDirectivesBlocked);
+          return;
+        }
+
+        if (evaluation.preflightWarning) {
+          ToastController.info(
+            doc,
+            getMessages().toast.htmlImportPreflightWarning,
+          );
+        }
+
+        if (evaluation.missingCssWarning) {
+          ToastController.info(doc, getMessages().toast.htmlImportMissingCss);
         }
 
         const componentId = `comp-${Date.now()}` as ID;
@@ -6433,7 +6539,7 @@ export class Editor {
           componentId,
         );
 
-        const extractedStyles = parsed.extractedStyles.trim();
+        const mergedStyles = evaluation.mergedCss.trim();
         const component = ComponentControllers.create(
           componentId,
           String(values.name ?? "Component"),
@@ -6441,13 +6547,13 @@ export class Editor {
           {
             category: values.category as Component["category"],
             group: resolveComponentGroupChoice(values.group, existingGroups),
-            ...(extractedStyles ? { styles: extractedStyles } : {}),
+            ...(mergedStyles ? { styles: mergedStyles } : {}),
             metadata: {
               id: componentId,
               type: "component",
               category: values.category as Component["category"],
               label: String(values.name ?? "Component"),
-              description: "HTML iÃ§e aktarÄ±mÄ±",
+              description: "HTML içe aktarımı",
             },
           },
         );
@@ -6456,6 +6562,30 @@ export class Editor {
         this.componentsMount?.update();
         this.syncBlocksFromProject();
         this.selectedComponentId = componentId;
+
+        if (values.alsoRegisterGlobalStyle && mergedStyles) {
+          const assetId = `asset-style-${Date.now()}` as ID;
+          const dataUrl = encodeCssAsDataUrl(mergedStyles) as Path;
+          const asset: Asset = {
+            id: assetId,
+            name: `${String(values.name ?? "Component")} styles.css`,
+            type: "style",
+            path: dataUrl,
+            url: dataUrl,
+            size: mergedStyles.length,
+            mimeType: "text/css",
+            metadata: { applyGlobally: true, format: "css" },
+            createdAt: this.now(),
+          };
+          this.addAsset(asset);
+          this.setAssetGlobalStyle(assetId, true);
+          ToastController.info(
+            doc,
+            getMessages().toast.htmlImportGlobalStyleRegistered,
+          );
+        }
+
+        this.toastSuccess(getMessages().toast.htmlImportSuccess);
 
         if (values.openInEditor !== false) {
           this.prepareEditWorkspaceWithBlocksPanel();
@@ -6684,8 +6814,18 @@ export class Editor {
 
   private prepareProject(project: ProjectSchema): ProjectSchema {
     const cloned = this.cloneProject(project);
-    const { layouts, changed } = normalizeProjectLayoutEditorIds(cloned.layouts);
-    return changed ? { ...cloned, layouts } : cloned;
+    const { layouts, changed: layoutsChanged } = normalizeProjectLayoutEditorIds(
+      cloned.layouts,
+    );
+    const { pages, changed: pagesChanged } = normalizeProjectPageEditorIds(
+      cloned.pages,
+    );
+    if (!layoutsChanged && !pagesChanged) return cloned;
+    return {
+      ...cloned,
+      ...(layoutsChanged ? { layouts } : {}),
+      ...(pagesChanged ? { pages } : {}),
+    };
   }
 
   private layoutRootElementId(layoutId: ID): ID {
@@ -6698,6 +6838,7 @@ export class Editor {
 
   private commitProject(next: ProjectSchema): void {
     this.project = this.prepareProject(next);
+    this.invalidateStylePanelCssCache();
     this.markDirty();
     this.saveToHistory();
   }

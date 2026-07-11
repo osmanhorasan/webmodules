@@ -32,18 +32,22 @@ import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers"
 import { getStyleFieldLabel, getStyleSectionTitle } from "./style-panel-i18n.helpers";
 import { mountFontFamilyField } from "../ui/style-controls/style-font-picker.helpers";
 import { createStyleBindHandler, isFieldBindActive } from "../ui/style-controls/style-bind-mount.helpers";
+import { getMessages } from "../../i18n";
+
+function buildTextAlignOptions() {
+  const f = getMessages().stylePanel.fields;
+  return [
+    { value: "left", label: f.alignLeft, icon: ICON_TEXT_LEFT },
+    { value: "center", label: f.alignCenter, icon: ICON_TEXT_CENTER },
+    { value: "right", label: f.alignRight, icon: ICON_TEXT_RIGHT },
+    { value: "justify", label: f.alignJustify, icon: ICON_TEXT_JUSTIFY },
+  ];
+}
 
 const TYPO_PAIRS: [string, string][] = [
   ["font-size", "font-weight"],
   ["line-height", "letter-spacing"],
   ["text-decoration", "color"],
-];
-
-const TEXT_ALIGN_OPTS = [
-  { value: "left", label: "Sol", icon: ICON_TEXT_LEFT },
-  { value: "center", label: "Orta", icon: ICON_TEXT_CENTER },
-  { value: "right", label: "Sağ", icon: ICON_TEXT_RIGHT },
-  { value: "justify", label: "İki yana", icon: ICON_TEXT_JUSTIFY },
 ];
 
 export interface StyleTypographySectionMountOptions {
@@ -241,7 +245,7 @@ export namespace StyleTypographySectionController {
         name: "text-align",
         ariaLabel: "Text align",
         allowEmpty: true,
-        options: TEXT_ALIGN_OPTS,
+        options: buildTextAlignOptions(),
         value: String(values[alignField.path] ?? ""),
         onChange: (value) => {
           options.onChange(alignField.path, value === "" ? undefined : value);

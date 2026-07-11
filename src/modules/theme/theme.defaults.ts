@@ -7,8 +7,6 @@ import type { Theme } from "./theme.types";
 
 export const DEFAULT_LIGHT_THEME_ID = "theme-light" as ID;
 export const DEFAULT_DARK_THEME_ID = "theme-dark" as ID;
-/** @deprecated DEFAULT_LIGHT_THEME_ID kullanın */
-export const DEFAULT_THEME_ID = DEFAULT_LIGHT_THEME_ID;
 
 const BASE_TYPOGRAPHY = {
   fontFamily: "Inter, system-ui, -apple-system, sans-serif",
@@ -107,6 +105,3 @@ export const DEFAULT_THEME_PRESETS: readonly Theme[] = [
   DEFAULT_LIGHT_THEME,
   DEFAULT_DARK_THEME,
 ];
-
-/** @deprecated DEFAULT_LIGHT_THEME kullanın */
-export const DEFAULT_THEME_PRESET = DEFAULT_LIGHT_THEME;

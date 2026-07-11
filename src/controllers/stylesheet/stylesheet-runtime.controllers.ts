@@ -158,7 +158,7 @@ export namespace StylesheetRuntimeController {
   }
 
   export function injectRuntimeStyles(doc: Document, css: string): void {
-    let style = doc.getElementById(RUNTIME_STYLES_ID);
+    let style = doc.getElementById(RUNTIME_STYLES_ID) as HTMLStyleElement | null;
 
     if (!css.trim()) {
       style?.remove();
@@ -168,10 +168,11 @@ export namespace StylesheetRuntimeController {
     if (!style) {
       style = doc.createElement("style");
       style.id = RUNTIME_STYLES_ID;
-      doc.head.appendChild(style);
     }
 
     style.textContent = css;
+    // Her zaman head sonuna taşı — utility CSS editör chrome’dan sonra gelsin
+    doc.head.appendChild(style);
   }
 
   export function applyRuntimeStyles(

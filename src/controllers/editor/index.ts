@@ -4,3 +4,7 @@ export * from "../persistence/index";
 export * from "./editor-runtime-preferences.helpers";
 export * from "./static-site-export.helpers";
 export * from "./asset-export.helpers";
+export * from "./editor-selection-sync.helpers";
+export * from "./editor-events.helpers";
+export * from "./editor-project-ops.helpers";
+export * from "./editor-page-ops.helpers";

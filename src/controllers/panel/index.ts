@@ -23,7 +23,6 @@ export * from "./route-list.controllers.js";
 export * from "./navigation-list.controllers.js";
 export * from "./component-list.controllers.js";
 export * from "./code-editor.controllers.js";
-export * from "./component-editor.controllers.js";
 export * from "./api-endpoints.controllers.js";
 export * from "./top-bar.controllers.js";
 export * from "./project-settings.controllers.js";

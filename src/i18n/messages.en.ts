@@ -48,6 +48,14 @@ export const messagesEn: Messages = {
     schemaLoaded: (count: number) => `${count} field(s) loaded`,
     apiTestOk: (status: number, ms: number) => `API test OK (${status}, ${ms}ms)`,
     apiTestFail: "API test failed",
+    htmlImportDirectivesBlocked:
+      "Raw @tailwind directives detected. Paste compiled CSS (npx @tailwindcss/cli -o output.css).",
+    htmlImportPreflightWarning:
+      "CSS looks like Tailwind Preflight / a global reset; it may break the editor chrome. Prefer a utilities-only build.",
+    htmlImportMissingCss:
+      "HTML has class attributes but no CSS. Paste compiled CSS or add a global style via Media.",
+    htmlImportSuccess: "Component imported",
+    htmlImportGlobalStyleRegistered: "CSS registered as a project-wide style",
   },
   shortcuts: {
     title: "Keyboard shortcuts",
@@ -149,6 +157,11 @@ export const messagesEn: Messages = {
       gridRows: "Grid rows",
       filter: "Filter",
       transition: "Transition",
+      transform: "Transform",
+      alignLeft: "Left",
+      alignCenter: "Center",
+      alignRight: "Right",
+      alignJustify: "Justify",
       topLeft: "Top left",
       topRight: "Top right",
       bottomRight: "Bottom right",

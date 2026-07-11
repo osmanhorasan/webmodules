@@ -1,7 +1,6 @@
 /**
- * @fileoverview Sol panel ikon navigasyonu (geriye uyumluluk)
+ * @fileoverview Sol panel sabitleri — PanelZoneRail alias re-export
  * @module panel/left-rail
- * @deprecated PanelZoneRail kullanın — `panel-zone-rail.controllers`
  */
 export {
   PanelZoneRail,
@@ -14,6 +13,3 @@ export {
   LEFT_RAIL_SEP_CLASS,
   LEFT_RAIL_STYLES_ID,
 } from "./panel-zone-rail.controllers.js";
-
-/** @deprecated PanelZoneRail kullanın */
-export { PanelLeftRail } from "./panel-zone-rail.controllers.js";

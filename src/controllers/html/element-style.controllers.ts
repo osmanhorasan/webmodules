@@ -16,6 +16,7 @@ import {
   readStylePropertyFromLayer,
   readBreakpointOverrides,
 } from "./responsive-style.helpers";
+import { resolveClassStyleMapForElement } from "./class-style-resolve.helpers";
 
 export type StyleSectionId =
   | "layout"
@@ -235,6 +236,9 @@ const EFFECT_FIELDS: StyleFieldDef[] = [
   field("transition", "Transition", "effects", "string", {
     placeholder: "all 0.2s ease",
   }),
+  field("transform", "Transform", "effects", "string", {
+    placeholder: "translateY(4px) scale(1.02)",
+  }),
   field("cursor", "Cursor", "effects", "select", {
     options: [
       SELECT_DEFAULT,
@@ -333,11 +337,36 @@ function isContainerTag(tag: string): boolean {
   return ["div", "section", "header", "footer", "nav", "main", "article", "aside"].includes(tag);
 }
 
-function isTextTag(tag: string): boolean {
-  return ["p", "h1", "h2", "h3", "h4", "h5", "h6", "span", "a", "button", "label"].includes(tag);
+export type StyleCssResolver = (element: HTMLElementTypes) => string;
+
+let classStyleCssResolver: StyleCssResolver | undefined;
+
+/** Aynı seçim refresh'inde bölümler getStyleValues'ı tekrar tekrar çağırır — tek hesap yeterli */
+let styleValuesBurstCache:
+  | {
+      readonly element: HTMLElementTypes;
+      readonly editPreset: StyleEditPreset;
+      readonly cssText: string;
+      readonly classAttr: string;
+      readonly inlineStyle: string;
+      readonly breakpoints: string;
+      readonly values: Record<string, string>;
+    }
+  | undefined;
+
+function readAttrString(element: HTMLElementTypes, key: string): string {
+  const attrs = element.attributes as Record<string, unknown> | undefined;
+  const value = attrs?.[key];
+  return typeof value === "string" ? value : "";
 }
 
 export namespace ElementStyleController {
+  /** Class tabanlı CSS çözümlemesi için stylesheet sağlayıcı (Editor bağlar) */
+  export function setClassStyleCssResolver(resolver?: StyleCssResolver): void {
+    classStyleCssResolver = resolver;
+    styleValuesBurstCache = undefined;
+  }
+
   export function buildStyleFields(element: HTMLElementTypes): StyleFieldDef[] {
     const tag = String(element.tag).toLowerCase();
     const fields: StyleFieldDef[] = [
@@ -347,11 +376,8 @@ export namespace ElementStyleController {
       ...BORDER_FIELDS,
       ...EFFECT_FIELDS,
       ...COLOR_FIELDS.filter((item) => item.cssProp === "background-color"),
+      ...TYPOGRAPHY_FIELDS,
     ];
-
-    if (isTextTag(tag)) {
-      fields.push(...TYPOGRAPHY_FIELDS);
-    }
 
     if (isContainerTag(tag)) {
       fields.push(...FLEX_FIELDS);
@@ -363,11 +389,53 @@ export namespace ElementStyleController {
   export function getStyleValues(
     element: HTMLElementTypes,
     editPreset: StyleEditPreset,
+    options?: { readonly stylesheetCss?: string },
   ): Record<string, string> {
+    const cssText =
+      options?.stylesheetCss ?? classStyleCssResolver?.(element) ?? "";
+    const classAttr = readAttrString(element, "class");
+    const inlineStyle = readAttrString(element, "style");
+    const breakpoints = readAttrString(element, "data-wm-style-breakpoints");
+
+    if (
+      styleValuesBurstCache &&
+      styleValuesBurstCache.element === element &&
+      styleValuesBurstCache.editPreset === editPreset &&
+      styleValuesBurstCache.cssText === cssText &&
+      styleValuesBurstCache.classAttr === classAttr &&
+      styleValuesBurstCache.inlineStyle === inlineStyle &&
+      styleValuesBurstCache.breakpoints === breakpoints
+    ) {
+      return styleValuesBurstCache.values;
+    }
+
+    const classMap = cssText
+      ? resolveClassStyleMapForElement(element, cssText)
+      : {};
+
     const values: Record<string, string> = {};
     for (const def of ALL_FIELDS) {
-      values[def.path] = readStylePropertyFromLayer(element, editPreset, def.cssProp);
+      const fromLayer = readStylePropertyFromLayer(
+        element,
+        editPreset,
+        def.cssProp,
+      );
+      values[def.path] =
+        fromLayer.trim() ||
+        classMap[def.cssProp] ||
+        classMap[def.cssProp.toLowerCase()] ||
+        "";
     }
+
+    styleValuesBurstCache = {
+      element,
+      editPreset,
+      cssText,
+      classAttr,
+      inlineStyle,
+      breakpoints,
+      values,
+    };
     return values;
   }
 

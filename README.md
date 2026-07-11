@@ -31,9 +31,27 @@ const editor = new Editor({
   },
 });
 
-// Temizlik
+// Temizlik — React useEffect return'ünde çağırın
 editor.destroy();
 ```
+
+### React entegrasyonu
+
+```tsx
+useEffect(() => {
+  const editor = new Editor({ container: "#wm", project });
+  return () => editor.destroy();
+}, []);
+```
+
+## 2.0.0 migration
+
+Kaldırılan deprecated export'lar için bkz. [DEPRECATIONS.md](DEPRECATIONS.md). Özet:
+
+- `ensureDefaultStyles` → `ensureWebmodulesStyles`
+- `PanelLeftRail` → `PanelZoneRail`
+- `ComponentEditorController` → `Editor.enterComponentEditMode`
+- `getMessages()` / `messagesTr` kullanın (`messages` alias kaldırıldı)
 
 ## Proje kaydı (`PersistenceController`)
 
@@ -84,6 +102,28 @@ Bunlar **karıştırılmamalı**. Editör `features.apiBaseUrl` kullanmaz.
 - Tekil elementler için inspector **Veri** bölümünde doğrudan endpoint de kullanılabilir
 - Canvas ve önizlemede otomatik veri bağlanır
 - **Site ZIP (canlı veri)** ile export sırasında API yanıtları HTML'e gömülür
+
+### Tailwind component workflow
+
+CDN veya tarayıcı JIT yok. Tasarımı dışarıda Tailwind ile üretip **derlenmiş CSS** ile birlikte içe aktarın:
+
+1. UI’yi Tailwind class’larıyla yazın (v0, shadcn, kendi projeniz…).
+2. Utilities-only derleyin (Preflight/base mümkünse kapalı):
+
+```bash
+npx @tailwindcss/cli -i ./input.css -o ./output.css
+```
+
+`input.css` örneği: yalnızca `@import "tailwindcss/utilities"` veya content scan ile kullanılan class’lar.
+
+3. Editörde **Components → HTML’den içe aktar**:
+   - HTML’i yapıştırın
+   - Derlenmiş `output.css` içeriğini **Derlenmiş CSS** alanına yapıştırın
+   - Ortak kit ise **CSS’i proje geneli stil asset olarak da kaydet** işaretleyin
+4. Ham `@tailwind base|components|utilities` dosyası **reddedilir**. Preflight benzeri global reset uyarılır.
+5. CSS `component.styles` (ve isteğe bağlı global Media asset) olarak saklanır; canvas ve Site ZIP export CDN’siz çalışır.
+
+Demo uygulamada hazır bir **Tailwind Kart** component’i (`buildDemoTailwindCardComponent`) ve sayfa instance’ı vardır.
 
 ### Proje kayıt API (opsiyonel)
 
@@ -144,7 +184,10 @@ import { LegacyControllers } from "webmodules/dist/controllers/legacy";
 
 ```bash
 npm test
+npm run test:coverage   # persistence / style-bind soft gate
 ```
+
+Monorepo kökünden: `npm run test:all` (unit + Playwright).
 
 ## Sürüm / publish
 
@@ -157,7 +200,7 @@ npm test
 
 - `src/controllers/persistence` — `PersistenceController` (kayıt adaptörleri)
 - `server/` — opsiyonel proje kayıt API (`npm run serve`)
-- `DEPRECATIONS.md` — kaldırılacak public API listesi
+- `DEPRECATIONS.md` — 2.0.0'da kaldırılan API listesi
 - `src/controllers/editor` — `Editor` sınıfı
 - `src/controllers/api` — içerik API istemcisi
 - `src/modules/project` — `ProjectSchema` tipleri
