@@ -20,7 +20,7 @@ import {
 } from "../ui/style-controls/style-field-mount.helpers";
 import {
   mountShadowLayersBuilder,
-  mountSimpleEffectField,
+  mountEffectLayersBuilder,
 } from "../ui/style-controls/style-effects-builder.helpers";
 import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
 import { getStyleSectionTitle } from "./style-panel-i18n.helpers";
@@ -31,7 +31,7 @@ export interface StyleEffectsSectionMountOptions {
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: import("../ui/style-controls/style-bind-mount.helpers").StyleBindPickerOpener;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -83,7 +83,7 @@ export namespace StyleEffectsSectionController {
       onChange: options.onChange,
       onReset: (path) => options.onChange(path, undefined),
       onBindElement,
-      pickStyleBindKey: options.pickStyleBindKey,
+      openStyleBindPicker: options.openStyleBindPicker,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -113,7 +113,7 @@ export namespace StyleEffectsSectionController {
             getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: field.cssProp,
             onElementUpdate: onBindElement,
-            pickBindKey: options.pickStyleBindKey,
+            openBindPicker: options.openStyleBindPicker,
           }),
         });
         shell.body.appendChild(shadow.root);
@@ -135,19 +135,21 @@ export namespace StyleEffectsSectionController {
       }
 
       if (field.cssProp === "filter" || field.cssProp === "transition") {
-        const effect = mountSimpleEffectField({
+        const effect = mountEffectLayersBuilder({
           doc,
           element,
           field,
           editPreset: preset,
           value: String(values[field.path] ?? ""),
+          addLayerLabel:
+            field.cssProp === "filter" ? "+ Filter katmanı" : "+ Transition katmanı",
           onChange: (value) => options.onChange(field.path, value),
           onReset: () => options.onChange(field.path, undefined),
           onBind: createStyleBindHandler({
             getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: field.cssProp,
             onElementUpdate: onBindElement,
-            pickBindKey: options.pickStyleBindKey,
+            openBindPicker: options.openStyleBindPicker,
           }),
         });
         shell.body.appendChild(effect.root);

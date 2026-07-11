@@ -43,7 +43,7 @@ export interface StyleSizeSectionMountOptions {
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: import("../ui/style-controls/style-bind-mount.helpers").StyleBindPickerOpener;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -89,7 +89,7 @@ export namespace StyleSizeSectionController {
               getElement: () => options.editor.getSelectedElement() ?? element,
               cssProp: field.cssProp,
               onElementUpdate: options.onBindElement,
-              pickBindKey: options.pickStyleBindKey,
+              openBindPicker: options.openStyleBindPicker,
             })
           : undefined,
       });

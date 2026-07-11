@@ -170,9 +170,32 @@ export interface MountSimpleEffectFieldOptions {
 export function mountSimpleEffectField(
   options: MountSimpleEffectFieldOptions,
 ): { root: HTMLElement; refresh(el: HTMLElementTypes, value: string, preset: StyleEditPreset): void } {
+  return mountEffectLayersBuilder({
+    ...options,
+    addLayerLabel: "+ Katman",
+  });
+}
+
+export interface MountEffectLayersBuilderOptions extends MountSimpleEffectFieldOptions {
+  readonly addLayerLabel?: string;
+}
+
+function splitEffectLayers(value: string): string[] {
+  const trimmed = value.trim();
+  if (!trimmed) return [""];
+  return trimmed.split(/,(?![^(]*\))/).map((s) => s.trim());
+}
+
+function joinEffectLayers(layers: readonly string[]): string {
+  return layers.map((s) => s.trim()).filter(Boolean).join(", ");
+}
+
+export function mountEffectLayersBuilder(
+  options: MountEffectLayersBuilderOptions,
+): { root: HTMLElement; refresh(el: HTMLElementTypes, value: string, preset: StyleEditPreset): void } {
   const { doc, field } = options;
   const root = doc.createElement("div");
-  root.className = "wm-sp-control-block";
+  root.className = "wm-sp-control-block wm-sp-effect-layers-builder";
 
   const header = createStyleFieldHeader({
     doc,
@@ -183,25 +206,72 @@ export function mountSimpleEffectField(
     onBind: options.onBind,
   });
 
-  const input = doc.createElement("input");
-  input.type = "text";
-  input.className = "wm-sp-input wm-gs-input";
-  input.placeholder = field.placeholder ?? "";
-  input.value = options.value;
+  let layers = splitEffectLayers(options.value);
+  const layersWrap = doc.createElement("div");
+  layersWrap.className = "wm-sp-effect-layers";
 
-  input.addEventListener("change", () => {
-    const raw = input.value.trim();
-    options.onChange(raw === "" ? undefined : raw);
-    header.setModified(raw !== "");
+  const emit = () => {
+    const next = joinEffectLayers(layers);
+    options.onChange(next === "" ? undefined : next);
+    header.setModified(next !== "");
     header.setInherited(false);
+  };
+
+  const renderLayers = () => {
+    layersWrap.replaceChildren();
+
+    layers.forEach((layer, index) => {
+      const row = doc.createElement("div");
+      row.className = "wm-sp-effect-layer";
+
+      const input = doc.createElement("input");
+      input.type = "text";
+      input.className = "wm-sp-input wm-gs-input";
+      input.placeholder = options.field.placeholder ?? "";
+      input.value = layer;
+
+      input.addEventListener("change", () => {
+        layers = layers.map((l, i) => (i === index ? input.value.trim() : l));
+        emit();
+      });
+
+      const removeBtn = doc.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "wm-sp-effect-layer-remove";
+      removeBtn.textContent = "×";
+      removeBtn.disabled = layers.length <= 1;
+      removeBtn.addEventListener("click", () => {
+        if (layers.length <= 1) {
+          layers = [""];
+        } else {
+          layers = layers.filter((_, i) => i !== index);
+        }
+        emit();
+        renderLayers();
+      });
+
+      row.append(input, removeBtn);
+      layersWrap.appendChild(row);
+    });
+  };
+
+  const addBtn = doc.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "wm-sp-effect-layer-add";
+  addBtn.textContent = options.addLayerLabel ?? "+ Katman";
+  addBtn.addEventListener("click", () => {
+    layers = [...layers, ""];
+    renderLayers();
   });
 
-  root.append(header.root, input);
+  renderLayers();
+  root.append(header.root, layersWrap, addBtn);
 
   return {
     root,
     refresh(el, value, preset) {
-      input.value = value;
+      layers = splitEffectLayers(value);
+      renderLayers();
       const modified = isFieldModified(el, preset, field);
       header.setModified(modified);
       header.setInherited(!modified && isFieldInherited(el, preset, field));

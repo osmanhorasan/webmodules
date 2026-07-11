@@ -1,6 +1,6 @@
 {
   "name": "webmodules",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "JSON/HTML tabanlı görsel web editörü motoru — canvas, API bağlama, simülatör, ZIP export",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "styles:extract": "node scripts/extract-css.mjs",
     "styles:embed": "node scripts/embed-css.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "serve": "node server/server.mjs"
   },
   "keywords": [
     "web-editor",

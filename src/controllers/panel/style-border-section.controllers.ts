@@ -62,7 +62,7 @@ export interface StyleBorderSectionMountOptions {
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: import("../ui/style-controls/style-bind-mount.helpers").StyleBindPickerOpener;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -105,7 +105,7 @@ export namespace StyleBorderSectionController {
       onChange: options.onChange,
       onReset: (path) => options.onChange(path, undefined),
       onBindElement: options.onBindElement,
-      pickStyleBindKey: options.pickStyleBindKey,
+      openStyleBindPicker: options.openStyleBindPicker,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });

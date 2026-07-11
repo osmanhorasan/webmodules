@@ -31,7 +31,7 @@ import {
 import { UnitPickerController } from "../ui/unit-picker/unit-picker.controllers";
 import { getStyleFieldLabel, getStyleSectionTitle } from "./style-panel-i18n.helpers";
 import { mountFontFamilyField } from "../ui/style-controls/style-font-picker.helpers";
-import { createStyleBindHandler } from "../ui/style-controls/style-bind-mount.helpers";
+import { createStyleBindHandler, isFieldBindActive } from "../ui/style-controls/style-bind-mount.helpers";
 
 const TYPO_PAIRS: [string, string][] = [
   ["font-size", "font-weight"],
@@ -52,7 +52,7 @@ export interface StyleTypographySectionMountOptions {
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: import("../ui/style-controls/style-bind-mount.helpers").StyleBindPickerOpener;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
 }
@@ -172,7 +172,14 @@ export namespace StyleTypographySectionController {
         doc,
         label: getStyleFieldLabel(field.cssProp),
         modified: isFieldModified(element, preset, field),
+        bound: isFieldBindActive(element, field.cssProp),
         onReset: () => options.onChange(field.path, undefined),
+        onBind: createStyleBindHandler({
+          getElement: () => options.editor.getSelectedElement() ?? element,
+          cssProp: field.cssProp,
+          onElementUpdate: onBindElement,
+          openBindPicker: options.openStyleBindPicker,
+        }),
       });
       const color = createColorControl({
         doc,
@@ -193,6 +200,7 @@ export namespace StyleTypographySectionController {
         const vals = ElementStyleController.getStyleValues(current, p);
         color.writeValue(vals[field.path] ?? "");
         header.setModified(isFieldModified(current, p, field));
+        header.setBound(isFieldBindActive(current, field.cssProp));
       });
       themeRefreshers.push(() => color.refreshTokenPreview());
       return createStyleFieldCell(doc, header.root, color.root);
@@ -210,6 +218,11 @@ export namespace StyleTypographySectionController {
             ? mountColorCell(rightField)
             : mountSelectCell(rightField),
         );
+        continue;
+      }
+
+      if (leftField.type === "select" && rightField.type === "color") {
+        grid.append(mountSelectCell(leftField), mountColorCell(rightField));
       }
     }
 
@@ -264,7 +277,7 @@ export namespace StyleTypographySectionController {
           getElement: () => options.editor.getSelectedElement() ?? element,
           cssProp: fontFamilyField.cssProp,
           onElementUpdate: onBindElement,
-          pickBindKey: options.pickStyleBindKey,
+          openBindPicker: options.openStyleBindPicker,
         }),
       });
       fontBlock.appendChild(fontMount.root);

@@ -21,6 +21,16 @@ export const SYSTEM_FONT_OPTIONS = [
   { label: "Roboto", value: "Roboto, system-ui, sans-serif" },
 ] as const;
 
+/** Opsiyonel Google Fonts — export sırasında `<link>` enjeksiyonu uygulama sorumluluğundadır */
+export const GOOGLE_FONT_OPTIONS = [
+  { label: "Open Sans", value: "'Open Sans', sans-serif", googleId: "Open+Sans" },
+  { label: "Lato", value: "'Lato', sans-serif", googleId: "Lato" },
+  { label: "Montserrat", value: "'Montserrat', sans-serif", googleId: "Montserrat" },
+  { label: "Poppins", value: "'Poppins', sans-serif", googleId: "Poppins" },
+  { label: "Roboto Slab", value: "'Roboto Slab', serif", googleId: "Roboto+Slab" },
+  { label: "Playfair Display", value: "'Playfair Display', serif", googleId: "Playfair+Display" },
+] as const;
+
 export function collectThemeFontOptions(
   theme: Theme | null | undefined,
 ): Array<{ label: string; value: string }> {
@@ -98,6 +108,17 @@ export function mountFontFamilyField(
       systemGroup.appendChild(option);
     }
     select.appendChild(systemGroup);
+
+    const googleGroup = doc.createElement("optgroup");
+    googleGroup.label = "Google Fonts";
+    for (const opt of GOOGLE_FONT_OPTIONS) {
+      const option = doc.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      option.dataset.googleFont = opt.googleId;
+      googleGroup.appendChild(option);
+    }
+    select.appendChild(googleGroup);
 
     select.value = current || options.value;
   };

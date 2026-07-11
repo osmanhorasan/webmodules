@@ -26,8 +26,9 @@ import { StyleBorderSectionController } from "./style-border-section.controllers
 import { StyleEffectsSectionController } from "./style-effects-section.controllers";
 import {
   buildDefaultStyleBindOptions,
-  pickStyleBindKey,
+  openStyleBindPickerModal,
 } from "../ui/style-controls/style-bind-picker.helpers";
+import type { StyleBindPickerOpener } from "../ui/style-controls/style-bind-mount.helpers";
 
 export const ELEMENT_STYLE_PANEL_ROOT_CLASS = "wm-element-style-panel-root" as const;
 
@@ -137,8 +138,12 @@ export namespace ElementStylePanelController {
       softRefresh();
     };
 
-    const pickStyleBindKeyForPanel = (current?: string) =>
-      pickStyleBindKey(buildDefaultStyleBindOptions(), current);
+    const openStyleBindPickerForPanel: StyleBindPickerOpener = (current) =>
+      openStyleBindPickerModal({
+        mountTarget: options.container,
+        bindOptions: buildDefaultStyleBindOptions(),
+        current,
+      });
 
     const destroySections = () => {
       for (const handle of sectionHandles.values()) handle.destroy();
@@ -152,7 +157,7 @@ export namespace ElementStylePanelController {
         getEditPreset,
         onChange,
         onBindElement,
-        pickStyleBindKey: pickStyleBindKeyForPanel,
+        openStyleBindPicker: openStyleBindPickerForPanel,
         previewScope,
       };
 

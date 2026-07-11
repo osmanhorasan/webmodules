@@ -17,7 +17,7 @@ import { UnitPickerController } from "../unit-picker/unit-picker.controllers";
 import { createStyleFieldHeader } from "./style-field-header.helpers";
 import { isFieldInherited, isFieldModified } from "./style-field-state.helpers";
 import { getStyleFieldLabel } from "../../panel/style-panel-i18n.helpers";
-import { createStyleBindHandler, isFieldBindActive } from "./style-bind-mount.helpers";
+import { createStyleBindHandler, isFieldBindActive, type StyleBindPickerOpener } from "./style-bind-mount.helpers";
 
 export interface StyleFieldMountContext {
   readonly doc: Document;
@@ -28,7 +28,7 @@ export interface StyleFieldMountContext {
   readonly onChange: (path: string, value: unknown) => void;
   readonly onReset: (path: string) => void;
   readonly onBindElement?: (element: HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: StyleBindPickerOpener;
   readonly getTheme?: () => Theme | null | undefined;
   readonly previewScope?: Element | null;
 }
@@ -64,7 +64,7 @@ function createFieldHeader(
           getElement: () => ctx.getElement?.() ?? ctx.element,
           cssProp: field.cssProp,
           onElementUpdate: ctx.onBindElement,
-          pickBindKey: ctx.pickStyleBindKey,
+          openBindPicker: ctx.openStyleBindPicker,
         })
       : undefined,
   });

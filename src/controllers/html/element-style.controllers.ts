@@ -169,7 +169,7 @@ const TYPOGRAPHY_FIELDS: StyleFieldDef[] = [
       { label: "Line-through", value: "line-through" },
     ],
   }),
-  field("color", "Text color", "colors", "color", { themeTokens: "colors" }),
+  field("color", "Text color", "typography", "color", { themeTokens: "colors" }),
 ];
 
 const COLOR_FIELDS: StyleFieldDef[] = [

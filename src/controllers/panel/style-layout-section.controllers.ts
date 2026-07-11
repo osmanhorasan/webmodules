@@ -89,7 +89,7 @@ export interface StyleLayoutSectionMountOptions {
   readonly getEditPreset: () => StyleEditPreset;
   readonly onChange: (path: string, value: unknown) => void;
   readonly onBindElement?: (element: import("../../modules/html/index").HTMLElementTypes) => void;
-  readonly pickStyleBindKey?: (current?: string) => string | undefined;
+  readonly openStyleBindPicker?: import("../ui/style-controls/style-bind-mount.helpers").StyleBindPickerOpener;
   readonly onDisplayChange?: () => void;
   readonly previewScope?: Element | null;
   readonly open?: boolean;
@@ -144,7 +144,7 @@ export namespace StyleLayoutSectionController {
       },
       onReset: (path) => options.onChange(path, undefined),
       onBindElement: (next) => options.onBindElement?.(next),
-      pickStyleBindKey: options.pickStyleBindKey,
+      openStyleBindPicker: options.openStyleBindPicker,
       getTheme: () => options.editor.getTheme(),
       previewScope: options.previewScope,
     });
@@ -299,7 +299,7 @@ export namespace StyleLayoutSectionController {
             getElement: () => options.editor.getSelectedElement() ?? element,
             cssProp: gridField.cssProp,
             onElementUpdate: (next) => options.onBindElement?.(next),
-            pickBindKey: options.pickStyleBindKey,
+            openBindPicker: options.openStyleBindPicker,
           }),
         });
         gridBlock.appendChild(gridMount.root);
@@ -320,7 +320,7 @@ export namespace StyleLayoutSectionController {
               getElement: () => options.editor.getSelectedElement() ?? element,
               cssProp: gridRowsField.cssProp,
               onElementUpdate: (next) => options.onBindElement?.(next),
-              pickBindKey: options.pickStyleBindKey,
+              openBindPicker: options.openStyleBindPicker,
             }),
           });
           gridBlock.appendChild(gridRowsMount.root);

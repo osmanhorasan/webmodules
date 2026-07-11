@@ -89,11 +89,11 @@ Bunlar **karıştırılmamalı**. Editör `features.apiBaseUrl` kullanmaz.
 
 Uzak kayıt istemiyorsanız bu bölümü atlayın — `PersistenceController` ile localStorage veya JSON dosya yeterlidir.
 
-Geliştirme / demo için monorepoda [`webmodules-server`](../webmodules-server/) referans sunucusu vardır:
+Geliştirme / demo için monorepoda opsiyonel referans sunucusu vardır:
 
 ```bash
-cd ../webmodules-server
-npm start
+cd webmodules
+npm run serve
 # http://localhost:3920
 ```
 
@@ -136,7 +136,9 @@ import { LegacyControllers } from "webmodules/dist/controllers/legacy";
 - Flex sütun layout blokları
 - Kod editörü (HTML/JSON)
 - JSON ve **Site ZIP** dışa aktarma (asset dosyaları + opsiyonel canlı API verisi)
-- localStorage ve opsiyonel API persistence (`PersistenceController`)
+- Stil paneli: 3 breakpoint (mobil / tablet / web tam genişlik) + viewport sync
+- Stil veri bağlama modal picker (`theme.*`, `api.*`)
+- Opsiyonel persistence sunucusu: `npm run serve` ([server/README.md](server/README.md))
 
 ## Test
 
@@ -154,6 +156,8 @@ npm test
 ## Paket yapısı
 
 - `src/controllers/persistence` — `PersistenceController` (kayıt adaptörleri)
+- `server/` — opsiyonel proje kayıt API (`npm run serve`)
+- `DEPRECATIONS.md` — kaldırılacak public API listesi
 - `src/controllers/editor` — `Editor` sınıfı
 - `src/controllers/api` — içerik API istemcisi
 - `src/modules/project` — `ProjectSchema` tipleri
