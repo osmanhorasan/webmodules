@@ -12,3 +12,4 @@ export * from "./component-modal.schemas.js";
 export * from "./component-html-import-modal.schemas.js";
 export * from "./element-promote-modal.schemas.js";
 export * from "./api-endpoint-modal.schemas.js";
+export * from "./theme-family-modal.schemas.js";

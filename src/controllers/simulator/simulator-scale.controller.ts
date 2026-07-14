@@ -4,6 +4,28 @@
  */
 import type { SimulatorZoomMode } from "./simulator.types";
 
+const FIT_PADDING = 24;
+
+export function computeFitScale(
+  stageWidth: number,
+  stageHeight: number,
+  frameWidth: number,
+  frameHeight: number,
+  zoom: SimulatorZoomMode,
+  padding: number = FIT_PADDING,
+): number {
+  if (!stageWidth || !stageHeight || !frameWidth || !frameHeight) return 1;
+
+  const fitScale = Math.min(
+    1,
+    (stageHeight - padding) / frameHeight,
+    (stageWidth - padding) / frameWidth,
+  );
+
+  if (zoom === "fit") return fitScale;
+  return fitScale * zoom;
+}
+
 export function computeShellTransform(
   stageWidth: number,
   stageHeight: number,
@@ -11,26 +33,14 @@ export function computeShellTransform(
   frameHeight: number,
   zoom: SimulatorZoomMode,
 ): string {
-  if (!stageWidth || !stageHeight || !frameWidth || !frameHeight) return "";
-
-  const padding = 16;
-
-  if (zoom === "fit") {
-    const scale = Math.min(
-      1,
-      (stageHeight - padding) / frameHeight,
-      (stageWidth - padding) / frameWidth,
-    );
-    return scale < 0.99 ? `scale(${scale})` : "";
-  }
-
-  const fitScale = Math.min(
-    1,
-    (stageHeight - padding) / frameHeight,
-    (stageWidth - padding) / frameWidth,
+  const scale = computeFitScale(
+    stageWidth,
+    stageHeight,
+    frameWidth,
+    frameHeight,
+    zoom,
   );
-  const targetScale = fitScale * zoom;
-  return targetScale < 0.99 ? `scale(${targetScale})` : targetScale > 1.01 ? `scale(${targetScale})` : "";
+  return Math.abs(scale - 1) < 0.01 ? "" : `scale(${scale})`;
 }
 
 export const ZOOM_OPTIONS: readonly {

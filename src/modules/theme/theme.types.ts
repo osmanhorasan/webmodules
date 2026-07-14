@@ -66,6 +66,10 @@ export interface Theme {
   readonly mode?: ThemeMode;
   /** system modunda kullanılacak koyu tema eşlemesi */
   readonly pairedThemeId?: ID;
+  /** Palet ailesi (Red, Blue, Neutral…) */
+  readonly familyId?: ID;
+  /** Swatch rengi (aile seçici) */
+  readonly swatch?: string;
   readonly colors?: ThemeColors;
   readonly typography?: ThemeTypography;
   readonly spacing?: ThemeSpacing;
@@ -75,6 +79,15 @@ export interface Theme {
   readonly variables?: Readonly<Record<string, string>>;
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
+}
+
+/** Light/dark çiftinden türetilen aile özeti */
+export interface ThemeFamilySummary {
+  readonly id: ID;
+  readonly name: string;
+  readonly swatch: string;
+  readonly lightThemeId: ID;
+  readonly darkThemeId: ID;
 }
 
 export interface ThemeLibrary {

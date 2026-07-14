@@ -20,7 +20,7 @@ import {
   getRenderViewport,
   renderPageInSimulator,
 } from "./simulator-runtime.controller";
-import { computeShellTransform, ZOOM_OPTIONS } from "./simulator-scale.controller";
+import { computeFitScale, ZOOM_OPTIONS } from "./simulator-scale.controller";
 import type {
   SimulatorDevice,
   SimulatorOrientation,
@@ -220,20 +220,36 @@ export namespace SimulatorController {
       if (isWebDevice(activeDevice)) {
         scaleShell.style.width = "100%";
         scaleShell.style.height = "100%";
+        scaleShell.style.transform = "";
+        scaleShell.style.marginRight = "";
+        scaleShell.style.marginBottom = "";
+        scaleShell.style.transformOrigin = "";
         deviceMount.root.style.width = "100%";
         deviceMount.root.style.height = "100%";
+        deviceMount.viewportSlot.style.width = "";
+        deviceMount.viewportSlot.style.height = "";
+        deviceMount.viewportSlot.style.maxHeight = "";
+        deviceMount.viewportSlot.style.flex = "";
         deviceMount.viewportSlot.style.minHeight = "0";
         iframe.style.width = "100%";
         iframe.style.height = "100%";
       } else {
         const size = getDeviceViewport(activeDevice, activeOrientation);
-        deviceMount.root.style.width = `${size.width}px`;
-        scaleShell.style.width = `${size.width}px`;
+        scaleShell.style.transform = "";
+        scaleShell.style.marginRight = "";
+        scaleShell.style.marginBottom = "";
+        scaleShell.style.width = "";
         scaleShell.style.height = "";
+        scaleShell.style.transformOrigin = "top left";
+        deviceMount.root.style.width = "";
+        deviceMount.root.style.height = "";
+        // Ekran alanı cihaz viewport'u; bezel padding dışarıda kalsın
+        deviceMount.viewportSlot.style.width = `${size.width}px`;
         deviceMount.viewportSlot.style.height = `${size.height}px`;
         deviceMount.viewportSlot.style.maxHeight = `${size.height}px`;
-        iframe.style.width = `${size.width}px`;
-        iframe.style.height = `${size.height}px`;
+        deviceMount.viewportSlot.style.flex = "0 0 auto";
+        iframe.style.width = "100%";
+        iframe.style.height = "100%";
       }
 
       host.setCanvasViewport?.(activeDevice.canvasPreset);
@@ -258,20 +274,51 @@ export namespace SimulatorController {
     const fitToStage = () => {
       if (isWebDevice(activeDevice)) {
         scaleShell.style.transform = "";
+        scaleShell.style.marginRight = "";
+        scaleShell.style.marginBottom = "";
+        scaleShell.style.transformOrigin = "";
         return;
       }
-      scaleShell.style.transform = "";
-      const stageRect = stage.getBoundingClientRect();
-      const frameRect = scaleShell.getBoundingClientRect();
-      if (!stageRect.width || !frameRect.width) return;
 
-      scaleShell.style.transform = computeShellTransform(
+      // Ölçüm için transform/margin sıfırla
+      scaleShell.style.transform = "";
+      scaleShell.style.marginRight = "0px";
+      scaleShell.style.marginBottom = "0px";
+      scaleShell.style.width = "";
+      scaleShell.style.height = "";
+      scaleShell.style.transformOrigin = "top left";
+
+      const stageRect = stage.getBoundingClientRect();
+      const frameWidth = Math.max(
+        scaleShell.scrollWidth,
+        scaleShell.offsetWidth,
+        deviceMount.root.offsetWidth,
+      );
+      const frameHeight = Math.max(
+        scaleShell.scrollHeight,
+        scaleShell.offsetHeight,
+        deviceMount.root.offsetHeight,
+      );
+      if (!stageRect.width || !stageRect.height || !frameWidth || !frameHeight) {
+        return;
+      }
+
+      const scale = computeFitScale(
         stageRect.width,
         stageRect.height,
-        frameRect.width,
-        frameRect.height,
+        frameWidth,
+        frameHeight,
         activeZoom,
       );
+
+      // Layout kutusu ölçeklenmiş boyut kadar yer kaplasın (transform tek başına yer kaplamaz)
+      scaleShell.style.width = `${frameWidth}px`;
+      scaleShell.style.height = `${frameHeight}px`;
+      scaleShell.style.transformOrigin = "top left";
+      scaleShell.style.transform =
+        Math.abs(scale - 1) < 0.01 ? "" : `scale(${scale})`;
+      scaleShell.style.marginRight = `${frameWidth * (scale - 1)}px`;
+      scaleShell.style.marginBottom = `${frameHeight * (scale - 1)}px`;
     };
 
     const renderPreview = async () => {

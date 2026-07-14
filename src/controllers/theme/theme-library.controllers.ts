@@ -1,24 +1,35 @@
 /**
- * @fileoverview Proje tema kütüphanesi CRUD
+ * @fileoverview Proje tema kütüphanesi CRUD + aile (family) API
  * @module theme/library
  */
 import type { ID, Timestamp } from "../../modules/common/index";
 import type { ProjectSchema } from "../../modules/project/index";
-import type { Theme, ThemeLibrary } from "../../modules/theme/index";
+import type {
+  Theme,
+  ThemeFamilySummary,
+  ThemeLibrary,
+  ThemeMode,
+} from "../../modules/theme/index";
 import {
   DEFAULT_DARK_THEME,
   DEFAULT_LIGHT_THEME,
   DEFAULT_LIGHT_THEME_ID,
   DEFAULT_THEME_PRESETS,
+  FAMILY_NEUTRAL_ID,
 } from "../../modules/theme/theme.defaults";
 import { ThemeControllers } from "./theme.controllers";
+import { generateThemeFamilyPair } from "./theme-palette.helpers";
 
 function cloneTheme(theme: Theme): Theme {
   return JSON.parse(JSON.stringify(theme)) as Theme;
 }
 
 function generateThemeId(): ID {
-  return `theme-${Date.now()}` as ID;
+  return `theme-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` as ID;
+}
+
+function resolveFamilyId(theme: Theme): ID {
+  return theme.familyId ?? (`family-${theme.id}` as ID);
 }
 
 export namespace ThemeLibraryController {
@@ -111,7 +122,10 @@ export namespace ThemeLibraryController {
   ): ProjectSchema {
     const themes = getThemes(project).map((theme) =>
       theme.id === themeId
-        ? ThemeControllers.mergeTheme(theme, { ...patch, updatedAt: new Date().toISOString() as Timestamp })
+        ? ThemeControllers.mergeTheme(theme, {
+            ...patch,
+            updatedAt: new Date().toISOString() as Timestamp,
+          })
         : theme,
     );
     return syncProjectThemes(project, themes, getActiveThemeId(project));
@@ -159,8 +173,146 @@ export namespace ThemeLibraryController {
     const theme = ThemeControllers.create(generateThemeId(), name ?? `Yeni ${base.name}`, {
       ...rest,
       pairedThemeId: undefined,
+      familyId: undefined,
     });
     return addTheme(project, theme, true);
+  }
+
+  export function listFamilies(
+    themes: readonly Theme[] | ProjectSchema,
+  ): ThemeFamilySummary[] {
+    const list = Array.isArray(themes)
+      ? themes
+      : getThemes(themes as ProjectSchema);
+    const byFamily = new Map<
+      string,
+      { name: string; swatch: string; light?: Theme; dark?: Theme }
+    >();
+
+    for (const theme of list) {
+      const familyId = String(resolveFamilyId(theme));
+      const entry = byFamily.get(familyId) ?? {
+        name: theme.name,
+        swatch: theme.swatch ?? theme.colors?.primary ?? "#2563eb",
+        light: undefined as Theme | undefined,
+        dark: undefined as Theme | undefined,
+      };
+      if (theme.mode === "dark") entry.dark = theme;
+      else entry.light = theme;
+      entry.name = theme.name || entry.name;
+      entry.swatch = theme.swatch ?? theme.colors?.primary ?? entry.swatch;
+      byFamily.set(familyId, entry);
+    }
+
+    const summaries: ThemeFamilySummary[] = [];
+    for (const [id, entry] of byFamily) {
+      const light = entry.light ?? entry.dark;
+      const dark = entry.dark ?? entry.light;
+      if (!light || !dark) continue;
+      summaries.push({
+        id: id as ID,
+        name: entry.name,
+        swatch: entry.swatch,
+        lightThemeId: light.id,
+        darkThemeId: dark.id,
+      });
+    }
+
+    // Neutral önce
+    summaries.sort((a, b) => {
+      if (a.id === FAMILY_NEUTRAL_ID) return -1;
+      if (b.id === FAMILY_NEUTRAL_ID) return 1;
+      return a.name.localeCompare(b.name, "tr");
+    });
+
+    return summaries;
+  }
+
+  export function createFamily(
+    project: ProjectSchema,
+    options: { readonly name: string; readonly primary: string },
+  ): ProjectSchema {
+    const pair = generateThemeFamilyPair({
+      name: options.name,
+      primary: options.primary,
+    });
+    const themes = [
+      ...getThemes(project),
+      ThemeControllers.refreshVariables(pair.light),
+      ThemeControllers.refreshVariables(pair.dark),
+    ];
+    return syncProjectThemes(project, themes, pair.light.id);
+  }
+
+  export function setActiveFamily(
+    project: ProjectSchema,
+    familyId: ID,
+    mode: ThemeMode = "light",
+  ): ProjectSchema {
+    const families = listFamilies(project);
+    const family = families.find((entry) => entry.id === familyId);
+    if (!family) {
+      throw new Error(`Tema ailesi bulunamadı: ${familyId}`);
+    }
+
+    if (mode === "dark") {
+      return setActiveTheme(project, family.darkThemeId);
+    }
+
+    if (mode === "system") {
+      let next = setActiveTheme(project, family.lightThemeId);
+      next = updateThemeInLibrary(next, family.lightThemeId, {
+        mode: "system",
+        pairedThemeId: family.darkThemeId,
+      });
+      return next;
+    }
+
+    let next = setActiveTheme(project, family.lightThemeId);
+    next = updateThemeInLibrary(next, family.lightThemeId, {
+      mode: "light",
+      pairedThemeId: family.darkThemeId,
+    });
+    return next;
+  }
+
+  export function duplicateFamily(
+    project: ProjectSchema,
+    familyId: ID,
+    newName?: string,
+  ): ProjectSchema {
+    const family = listFamilies(project).find((entry) => entry.id === familyId);
+    if (!family) {
+      throw new Error(`Tema ailesi bulunamadı: ${familyId}`);
+    }
+    const themes = getThemes(project);
+    const light = themes.find((t) => t.id === family.lightThemeId);
+    const primary = light?.swatch ?? light?.colors?.primary ?? family.swatch;
+    return createFamily(project, {
+      name: newName ?? `${family.name} Kopya`,
+      primary,
+    });
+  }
+
+  export function removeFamily(project: ProjectSchema, familyId: ID): ProjectSchema {
+    const families = listFamilies(project);
+    if (families.length <= 1) {
+      throw new Error("Son tema ailesi silinemez");
+    }
+    const family = families.find((entry) => entry.id === familyId);
+    if (!family) {
+      throw new Error(`Tema ailesi bulunamadı: ${familyId}`);
+    }
+
+    const removeIds = new Set([family.lightThemeId, family.darkThemeId]);
+    const filtered = getThemes(project).filter((theme) => !removeIds.has(theme.id));
+    if (!filtered.length) {
+      throw new Error("Son tema ailesi silinemez");
+    }
+
+    const activeId = getActiveThemeId(project);
+    const nextActive = removeIds.has(activeId) ? filtered[0]!.id : activeId;
+    return syncProjectThemes(project, filtered, nextActive);
   }
 
   export function toLibrary(project: ProjectSchema): ThemeLibrary {

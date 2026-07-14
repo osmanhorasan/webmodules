@@ -204,6 +204,7 @@ import {
   SAVE_AS_LAYOUT_MODAL,
   API_ENDPOINT_CREATE_MODAL,
   API_ENDPOINT_EDIT_MODAL,
+  THEME_FAMILY_CREATE_MODAL,
 } from "../ui/modal/index";
 import {
   buildDefaultPanelLayout,
@@ -3726,8 +3727,59 @@ export class Editor {
     this.themeMount?.refresh();
   }
 
+  getThemeFamilies(): ReturnType<typeof ThemeLibraryController.listFamilies> {
+    return ThemeLibraryController.listFamilies(this.project);
+  }
+
+  setActiveFamily(familyId: ID, mode: Theme["mode"] = "light"): void {
+    const next = ThemeLibraryController.setActiveFamily(
+      this.project,
+      familyId,
+      mode ?? "light",
+    );
+    this.commitProject(next);
+    this.applyTheme(ThemeLibraryController.getActiveThemeId(next));
+    this.themeMount?.refresh();
+  }
+
+  createThemeFamily(name: string, primary: string): void {
+    const next = ThemeLibraryController.createFamily(this.project, { name, primary });
+    this.commitProject(next);
+    const active = ThemeLibraryController.getActiveTheme(next);
+    this.applyTheme(active.id);
+    this.emit("theme:created", { theme: active });
+    this.themeMount?.refresh();
+  }
+
+  removeThemeFamily(familyId?: ID): void {
+    const active = ThemeLibraryController.getActiveTheme(this.project);
+    const target =
+      familyId ??
+      active.familyId ??
+      ThemeLibraryController.listFamilies(this.project)[0]?.id;
+    if (!target) return;
+    const next = ThemeLibraryController.removeFamily(this.project, target);
+    this.commitProject(next);
+    this.applyTheme();
+    this.emit("theme:deleted", { themeId: target });
+    this.themeMount?.refresh();
+  }
+
+  openCreateThemeFamilyModal(): void {
+    this.openEditorModal({
+      config: THEME_FAMILY_CREATE_MODAL,
+      initialValues: { name: "Yeni Tema", primary: "#16a34a" },
+      onSubmit: ({ values }) => {
+        const name = String(values.name ?? "").trim();
+        const primary = String(values.primary ?? "").trim();
+        if (!name || !primary) return;
+        this.createThemeFamily(name, primary);
+      },
+    });
+  }
+
   /**
-   * Theme ekler (kÃ¼tÃ¼phaneye)
+   * Theme ekler (kütüphaneye)
    */
   addTheme(theme: Theme, makeActive = false): void {
     const normalized = ThemeControllers.refreshVariables(theme);
@@ -6820,12 +6872,12 @@ export class Editor {
     const { pages, changed: pagesChanged } = normalizeProjectPageEditorIds(
       cloned.pages,
     );
-    if (!layoutsChanged && !pagesChanged) return cloned;
-    return {
+    const withIds = {
       ...cloned,
       ...(layoutsChanged ? { layouts } : {}),
       ...(pagesChanged ? { pages } : {}),
     };
+    return ThemeLibraryController.ensureLibrary(withIds);
   }
 
   private layoutRootElementId(layoutId: ID): ID {

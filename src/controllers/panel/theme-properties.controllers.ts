@@ -35,12 +35,7 @@ interface UiSection {
 }
 
 const UI_SECTIONS: readonly UiSection[] = [
-  {
-    id: "theme",
-    title: "Tema",
-    defaultOpen: false,
-    paths: ["name", "mode", "pairedThemeId"],
-  },
+  // name / mode / pairedThemeId üst bardaki swatch + mod ile yönetilir
   {
     id: "colors",
     title: "Renkler",
@@ -132,6 +127,18 @@ const ICON_COPY = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5"
 const ICON_TRASH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M6 7v5M10 7v5M4 4l.5 9a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9L12 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_CODE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M9 3l-2 10" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>`;
 const ICON_CHEVRON = `<svg class="wm-gs-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_PLUS = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_PALETTE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12h1.2a1.8 1.8 0 0 0 0-3.6H8.6a.8.8 0 0 1 0-1.6h.9A3.2 3.2 0 1 0 8 2Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.2" cy="6.2" r="0.9" fill="currentColor"/><circle cx="7.8" cy="4.8" r="0.9" fill="currentColor"/><circle cx="10.4" cy="6.2" r="0.9" fill="currentColor"/></svg>`;
+
+function resolveFamilyMode(
+  theme: { mode?: string; id: string },
+  family: { lightThemeId: string; darkThemeId: string } | undefined,
+): "light" | "dark" | "system" {
+  if (theme.mode === "system") return "system";
+  if (family && theme.id === family.darkThemeId) return "dark";
+  if (theme.mode === "dark") return "dark";
+  return "light";
+}
 
 function resolveMountTarget(container: HTMLElement): HTMLElement {
   const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
@@ -198,35 +205,68 @@ export namespace ThemePropertiesController {
     const header = doc.createElement("header");
     header.className = "wm-gs-header";
 
+    const titleRow = doc.createElement("div");
+    titleRow.className = "wm-gs-title-row";
+
     const title = doc.createElement("h2");
     title.className = "wm-gs-title";
-    title.textContent = "Tema";
+    title.innerHTML = `${ICON_PALETTE}<span>Tema</span>`;
+
+    const modeSelect = doc.createElement("select");
+    modeSelect.className = "wm-gs-theme-select wm-gs-mode-select";
+    modeSelect.title = "Mod";
+    for (const opt of [
+      { value: "light", label: "Açık" },
+      { value: "dark", label: "Koyu" },
+      { value: "system", label: "Sistem" },
+    ]) {
+      const option = doc.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      modeSelect.appendChild(option);
+    }
+
+    titleRow.append(title, modeSelect);
+
+    const swatchBar = doc.createElement("div");
+    swatchBar.className = "wm-gs-swatch-bar";
+    swatchBar.setAttribute("role", "listbox");
+    swatchBar.setAttribute("aria-label", "Tema ailesi");
+
+    const swatchList = doc.createElement("div");
+    swatchList.className = "wm-gs-swatch-list";
 
     const tools = doc.createElement("div");
     tools.className = "wm-gs-header-tools";
-
-    const select = doc.createElement("select");
-    select.className = "wm-gs-theme-select";
-    select.title = "Aktif tema";
-
     tools.append(
-      select,
-      iconButton(doc, "Kopyala", ICON_COPY, () =>
-        options.editor.duplicateTheme(),
-      ),
+      iconButton(doc, "Kopyala aile", ICON_COPY, () => {
+        const theme = options.editor.getTheme();
+        const familyId = theme?.familyId;
+        if (!familyId) {
+          options.editor.duplicateTheme();
+          return;
+        }
+        const next = options.editor.getThemeFamilies().find((f) => f.id === familyId);
+        if (!next) return;
+        options.editor.createThemeFamily(
+          `${next.name} Kopya`,
+          next.swatch,
+        );
+      }),
       iconButton(doc, "CSS kopyala", ICON_CODE, () => {
         void navigator.clipboard?.writeText(options.editor.exportThemeCss());
       }),
       iconButton(
         doc,
-        "Sil",
+        "Aileyi sil",
         ICON_TRASH,
-        () => options.editor.removeTheme(),
+        () => options.editor.removeThemeFamily(),
         true,
       ),
     );
 
-    header.append(title, tools);
+    swatchBar.append(swatchList, tools);
+    header.append(titleRow, swatchBar);
 
     const scroll = doc.createElement("div");
     scroll.className = "wm-gs-scroll";
@@ -236,6 +276,7 @@ export namespace ThemePropertiesController {
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
     let suppressChange = false;
     let activeThemeId: string | undefined;
+    let activeFamilyId: string | undefined;
 
     const scheduleChange = (path: string) => {
       if (suppressChange) return;
@@ -347,6 +388,7 @@ export namespace ThemePropertiesController {
           getTheme: () => options.editor.getTheme(),
           previewScope: options.editor.getCanvasContainer(),
           onChange: () => scheduleChange(field.path),
+          disableThemeTokens: true,
         });
         (dimension.root as HTMLElement & { __wmDimension?: typeof dimension }).__wmDimension =
           dimension;
@@ -430,17 +472,66 @@ export namespace ThemePropertiesController {
       }
     };
 
-    const render = () => {
-      const themes = options.editor.getThemes();
+    const renderSwatches = () => {
+      const families = options.editor.getThemeFamilies();
       const theme = options.editor.getTheme();
+      const currentFamilyId =
+        theme?.familyId ??
+        families.find(
+          (f) => f.lightThemeId === theme?.id || f.darkThemeId === theme?.id,
+        )?.id;
 
-      select.replaceChildren();
-      for (const item of themes) {
-        const opt = doc.createElement("option");
-        opt.value = item.id;
-        opt.textContent = item.name;
-        select.appendChild(opt);
+      swatchList.replaceChildren();
+      for (const family of families) {
+        const btn = doc.createElement("button");
+        btn.type = "button";
+        btn.className = "wm-gs-family-swatch";
+        btn.title = family.name;
+        btn.setAttribute("role", "option");
+        btn.setAttribute(
+          "aria-selected",
+          String(family.id === currentFamilyId),
+        );
+        btn.style.setProperty("--wm-gs-swatch", family.swatch);
+        if (family.id === currentFamilyId) {
+          btn.classList.add("is-active");
+        }
+        btn.addEventListener("click", () => {
+          const mode = resolveFamilyMode(
+            theme ?? { id: "", mode: "light" },
+            family,
+          );
+          options.editor.setActiveFamily(family.id, mode);
+        });
+        swatchList.appendChild(btn);
       }
+
+      const addBtn = doc.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "wm-gs-family-swatch wm-gs-family-swatch-add";
+      addBtn.title = "Yeni tema";
+      addBtn.setAttribute("aria-label", "Yeni tema ailesi");
+      addBtn.innerHTML = ICON_PLUS;
+      addBtn.addEventListener("click", () =>
+        options.editor.openCreateThemeFamilyModal(),
+      );
+      swatchList.appendChild(addBtn);
+
+      activeFamilyId = currentFamilyId ? String(currentFamilyId) : undefined;
+      void activeFamilyId;
+    };
+
+    const render = () => {
+      const theme = options.editor.getTheme();
+      const families = options.editor.getThemeFamilies();
+      const family = families.find(
+        (f) =>
+          f.id === theme?.familyId ||
+          f.lightThemeId === theme?.id ||
+          f.darkThemeId === theme?.id,
+      );
+
+      renderSwatches();
 
       if (!theme) {
         activeThemeId = undefined;
@@ -449,7 +540,7 @@ export namespace ThemePropertiesController {
         return;
       }
 
-      select.value = theme.id;
+      modeSelect.value = resolveFamilyMode(theme, family);
 
       const fields = ThemeSchemaController.buildFieldsForTheme(theme);
       const values = ThemeSchemaController.getValuesForTheme(theme, fields);
@@ -470,8 +561,17 @@ export namespace ThemePropertiesController {
       suppressChange = false;
     };
 
-    select.addEventListener("change", () => {
-      options.editor.setActiveTheme(select.value);
+    modeSelect.addEventListener("change", () => {
+      const theme = options.editor.getTheme();
+      const families = options.editor.getThemeFamilies();
+      const family =
+        families.find((f) => f.id === theme?.familyId) ??
+        families.find(
+          (f) => f.lightThemeId === theme?.id || f.darkThemeId === theme?.id,
+        );
+      if (!family) return;
+      const mode = modeSelect.value as "light" | "dark" | "system";
+      options.editor.setActiveFamily(family.id, mode);
     });
 
     render();

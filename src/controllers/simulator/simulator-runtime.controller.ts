@@ -53,16 +53,19 @@ html,
   max-width: 100%;
   min-width: 0;
 }
+/*
+ * Block'lara max-width:100% verme: width:100%/fill-available + yatay margin
+ * ile kutu parent'ı aşar (margin max-width dışında kalır).
+ * Block'lar width:auto ile margin'i zaten hesaba katar.
+ */
 .wm-simulator-viewport :where(div, section, article, main, header, footer, nav, aside, ul, ol, li, p, h1, h2, h3, h4, h5, h6) {
-  max-width: 100%;
+  min-width: 0;
 }
 .wm-simulator-viewport :where([style*="display:flex"], [style*="display: flex"], [style*="display:grid"], [style*="display: grid"]) {
-  max-width: 100%;
   min-width: 0;
 }
 .wm-simulator-viewport :where([style*="display:flex"], [style*="display: flex"], [style*="display:grid"], [style*="display: grid"]) > * {
   min-width: 0;
-  max-width: 100%;
 }
 .wm-simulator-viewport .wm-element-selected,
 .wm-simulator-viewport .wm-resize-handle,

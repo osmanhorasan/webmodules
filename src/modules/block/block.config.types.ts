@@ -21,7 +21,6 @@ export interface BlockManagerBlockInput {
 }
 
 /**
- * Block manager yapılandırması — GrapesJS benzeri global blok kaynağı.
  * Bloklar yalnızca `project` içinden gelmek zorunda değildir.
  */
 export interface EditorBlockManagerConfig {

@@ -157,6 +157,17 @@ PostgreSQL host/port alanları istemcide isteğe bağlı metadata’dır; sunucu
 Varsayılan locale `tr`. İngilizce için `src/i18n/messages.en.ts` ve Ayarlar → Dil seçici (`localStorage`: `webmodules.locale`).
 Kodda: `getMessages(locale)` / `editor.setLocale("en")`.
 
+## Tema aileleri (Neutral / Red / Blue)
+
+Temalar **aile + light/dark** modeliyle gelir:
+
+- Swatch çubuğundan aile seçin (Neutral, Red, Blue…)
+- Mod: Açık / Koyu / Sistem
+- **+** ile yeni aile: ad + primary hex → light+dark otomatik üretilir
+- Renkler paneli aktif yüzü (light veya dark) düzenler
+
+API: `editor.getThemeFamilies()`, `setActiveFamily()`, `createThemeFamily()`, `openCreateThemeFamilyModal()`.
+
 ## Gelişmiş API (derin import)
 
 Log, Factory ve Legacy şema dönüşümü ana barrel’dan çıkarılmıştır. İleri kullanım için:

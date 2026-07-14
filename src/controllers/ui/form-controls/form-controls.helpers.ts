@@ -74,6 +74,8 @@ export interface DimensionControlOptions {
   readonly placeholder?: string;
   readonly readOnly?: boolean;
   readonly themeTokens?: ThemeTokenCategory;
+  /** true ise preset’teki themeTokens yok sayılır (tema paneli) */
+  readonly disableThemeTokens?: boolean;
   readonly getTheme?: () => Theme | null | undefined;
   readonly previewScope?: Element | null;
   readonly onChange?: () => void;
@@ -199,7 +201,10 @@ export function createDimensionControl(
   const defaultUnit =
     options.defaultUnit ?? presetConfig?.dimensionDefaultUnit ?? units[0] ?? "px";
   const allowUnitless = options.allowUnitless ?? presetConfig?.dimensionAllowUnitless ?? false;
-  const themeTokens = options.themeTokens ?? presetConfig?.themeTokens;
+  const themeTokens =
+    options.disableThemeTokens === true
+      ? undefined
+      : (options.themeTokens ?? presetConfig?.themeTokens);
 
   const root = doc.createElement("div");
   const rootClasses = [
@@ -399,6 +404,7 @@ export function createThemeDimensionControlForPath(
     readonly onChange?: () => void;
     readonly getTheme?: () => Theme | null | undefined;
     readonly previewScope?: Element | null;
+    readonly disableThemeTokens?: boolean;
   },
 ): DimensionControlResult {
   const preset = UnitPickerController.presetForThemePath(path);
@@ -411,6 +417,7 @@ export function createThemeDimensionControlForPath(
     onChange: options?.onChange,
     getTheme: options?.getTheme,
     previewScope: options?.previewScope,
+    disableThemeTokens: options?.disableThemeTokens,
     placeholder: preset === "lineHeight" ? "1.5" : "0",
   });
 }

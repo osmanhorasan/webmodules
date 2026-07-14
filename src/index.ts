@@ -22,6 +22,7 @@ export * from "./modules/layout/index";
 export * from "./modules/api/index";
 export * from "./modules/builder/index";
 export * from "./modules/project/index";
+export * from "./modules/theme/index";
 export * from "./modules/panel/index";
 export * from "./modules/block/index";
 export * from "./modules/ui/modal/index";
