@@ -26,6 +26,34 @@ import { compareSemVer, parseSemVer } from "../extension/extension-semver.helper
 
 export const EXTENSIONS_PANEL_ROOT_CLASS = "wm-extensions-panel" as const;
 
+const ICON_DETAIL = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.6M8 5.2v.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const ICON_DETAIL_OPEN = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_ENABLE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.8a4.2 4.2 0 1 1-1.4 6.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M8 2.5v5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const ICON_DISABLE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.2a4.2 4.2 0 1 0 5.6 5.6M3.5 3.5l9 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const ICON_REMOVE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.4c0-.5.4-.9.9-.9h2.2c.5 0 .9.4.9.9v1.1M5.2 4.5l.5 8c0 .5.4.9.9.9h3.8c.5 0 .9-.4.9-.9l.5-8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function iconBtn(
+  doc: Document,
+  opts: {
+    readonly title: string;
+    readonly icon: string;
+    readonly danger?: boolean;
+    readonly active?: boolean;
+    readonly onClick: () => void;
+  },
+): HTMLButtonElement {
+  const btn = doc.createElement("button");
+  btn.type = "button";
+  btn.className = "wm-ext-icon-btn";
+  if (opts.danger) btn.classList.add("is-danger");
+  if (opts.active) btn.classList.add("is-active");
+  btn.title = opts.title;
+  btn.setAttribute("aria-label", opts.title);
+  btn.innerHTML = opts.icon;
+  btn.addEventListener("click", opts.onClick);
+  return btn;
+}
+
 export interface ExtensionsPanelEditorHost {
   listExtensions(): readonly InstalledExtension[];
   installExtension(
@@ -110,42 +138,6 @@ function openModal(
   });
   doc.body.appendChild(root);
   return close;
-}
-
-function askConflict(doc: Document): Promise<ExtensionConflictPolicy | null> {
-  const t = tExt();
-  return new Promise((resolve) => {
-    const body = el(doc, "div");
-    body.appendChild(el(doc, "p", "wm-ext-modal-text", t.conflictBody));
-    const actions = el(doc, "div", "wm-ext-modal-actions");
-    let settled = false;
-    const finish = (policy: ExtensionConflictPolicy | null) => {
-      if (settled) return;
-      settled = true;
-      close();
-      resolve(policy);
-    };
-    const close = openModal(doc, t.conflictTitle, body, actions, () =>
-      finish(null),
-    );
-    const mk = (label: string, policy: ExtensionConflictPolicy | null, primary = false) => {
-      const btn = el(
-        doc,
-        "button",
-        primary ? "wm-ext-btn wm-ext-btn-primary" : "wm-ext-btn",
-        label,
-      );
-      btn.type = "button";
-      btn.addEventListener("click", () => finish(policy));
-      return btn;
-    };
-    actions.append(
-      mk(t.conflictSkip, "skip"),
-      mk(t.conflictReplace, "replace", true),
-      mk(t.conflictRename, "rename"),
-      mk(t.conflictCancel, null),
-    );
-  });
 }
 
 function askUninstall(
@@ -260,15 +252,20 @@ export namespace ExtensionsPanelController {
       pkg: ExtensionPackage,
       source: "file" | "registry",
     ) => {
-      const conflict = await askConflict(doc);
-      if (!conflict) return;
+      // Magaza / kurulum: içerik id'leri kit namespace'inde birleşir.
+      // Aynı kit güncellemesi replace; kullanıcıya çakışma sormayız.
       const res = options.editor.installExtension(pkg, {
-        conflict,
+        conflict: "replace",
         source,
         allowUpdate: true,
       });
       if (res.ok) {
-        setStatus(`${t().installedOk(pkg.manifest.name)} · ${summarizeInstall(res)}`, "ok");
+        const warn =
+          res.warnings.length > 0 ? ` · ${res.warnings.join(" · ")}` : "";
+        setStatus(
+          `${t().installedOk(pkg.manifest.name)} · ${summarizeInstall(res)}${warn}`,
+          res.warnings.length ? "info" : "ok",
+        );
       } else {
         setStatus(res.errors.join("; "), "err");
       }
@@ -286,30 +283,114 @@ export namespace ExtensionsPanelController {
       const ul = el(doc, "ul", "wm-ext-list");
       for (const ext of list) {
         const li = el(doc, "li", "wm-ext-item");
-        const main = el(doc, "div", "wm-ext-item-main");
-        main.append(
-          el(doc, "div", "wm-ext-item-title", ext.name),
-          el(
-            doc,
-            "div",
-            "wm-ext-item-meta",
-            `${ext.id} · v${ext.version} · ${ext.kind} · ${ext.source}`,
-          ),
-          el(
-            doc,
-            "div",
-            "wm-ext-item-owned",
-            t().ownedBreakdown(
-              ext.ownedIds.components?.length ?? 0,
-              ext.ownedIds.layouts?.length ?? 0,
-              ext.ownedIds.themes?.length ?? 0,
-              ext.ownedIds.assets?.length ?? 0,
-              ext.ownedIds.apiEndpoints?.length ?? 0,
-            ),
+        if (!ext.enabled) li.classList.add("is-disabled");
+
+        const head = el(doc, "div", "wm-ext-item-head");
+        const titleWrap = el(doc, "div", "wm-ext-item-title-wrap");
+        titleWrap.appendChild(el(doc, "div", "wm-ext-item-title", ext.name));
+
+        const badges = el(doc, "div", "wm-ext-item-badges");
+        const kindBadge = el(doc, "span", "wm-ext-badge", ext.kind);
+        const verBadge = el(doc, "span", "wm-ext-badge", `v${ext.version}`);
+        const statusBadge = el(
+          doc,
+          "span",
+          `wm-ext-badge ${ext.enabled ? "is-ok" : "is-muted"}`,
+          ext.enabled ? t().statusEnabled : t().statusDisabled,
+        );
+        badges.append(kindBadge, verBadge, statusBadge);
+        titleWrap.appendChild(badges);
+
+        const isOpen = expandedId === ext.id;
+        const actions = el(doc, "div", "wm-ext-item-actions");
+        actions.append(
+          iconBtn(doc, {
+            title: t().details,
+            icon: isOpen ? ICON_DETAIL_OPEN : ICON_DETAIL,
+            active: isOpen,
+            onClick: () => {
+              expandedId = isOpen ? null : ext.id;
+              renderInstalled();
+            },
+          }),
+          iconBtn(doc, {
+            title: ext.enabled ? t().disable : t().enable,
+            icon: ext.enabled ? ICON_DISABLE : ICON_ENABLE,
+            onClick: () => {
+              const res = options.editor.setExtensionEnabled(
+                ext.id,
+                !ext.enabled,
+              );
+              setStatus(
+                res.ok
+                  ? ext.enabled
+                    ? t().disabledOk
+                    : t().enabledOk
+                  : res.errors.join("; "),
+                res.ok ? "ok" : "err",
+              );
+              render();
+            },
+          }),
+          iconBtn(doc, {
+            title: t().remove,
+            icon: ICON_REMOVE,
+            danger: true,
+            onClick: () => {
+              void (async () => {
+                const answer = await askUninstall(doc, ext.name);
+                if (!answer?.confirmed) return;
+                const res = options.editor.uninstallExtension(ext.id, {
+                  keepContent: answer.keepContent,
+                });
+                setStatus(
+                  res.ok
+                    ? answer.keepContent
+                      ? t().removedKeepOk
+                      : t().removedOk
+                    : res.errors.join("; "),
+                  res.ok ? "ok" : "err",
+                );
+                render();
+              })();
+            },
+          }),
+        );
+        head.append(titleWrap, actions);
+
+        const meta = el(doc, "div", "wm-ext-item-meta", ext.id);
+
+        const stats = el(doc, "div", "wm-ext-item-stats");
+        const msg = t();
+        const counts: Array<[string, number]> = [
+          [msg.ownedChipComponent, ext.ownedIds.components?.length ?? 0],
+          [msg.ownedChipLayout, ext.ownedIds.layouts?.length ?? 0],
+          [msg.ownedChipTheme, ext.ownedIds.themes?.length ?? 0],
+          [msg.ownedChipAsset, ext.ownedIds.assets?.length ?? 0],
+          [msg.ownedChipApi, ext.ownedIds.apiEndpoints?.length ?? 0],
+        ];
+        stats.setAttribute(
+          "aria-label",
+          msg.ownedBreakdown(
+            counts[0]![1],
+            counts[1]![1],
+            counts[2]![1],
+            counts[3]![1],
+            counts[4]![1],
           ),
         );
+        for (const [label, count] of counts) {
+          if (count <= 0) continue;
+          const chip = el(doc, "span", "wm-ext-stat", `${label} ${count}`);
+          stats.appendChild(chip);
+        }
+        if (!stats.childElementCount) {
+          stats.appendChild(el(doc, "span", "wm-ext-stat is-empty", "—"));
+        }
 
-        if (expandedId === ext.id) {
+        li.append(head, meta, stats);
+
+        if (isOpen) {
           const detail = el(doc, "div", "wm-ext-item-detail");
           detail.append(
             el(doc, "div", "wm-ext-item-meta", `${t().source}: ${ext.source}`),
@@ -321,60 +402,9 @@ export namespace ExtensionsPanelController {
               `${t().changelog}: ${t().noChangelog}`,
             ),
           );
-          main.appendChild(detail);
+          li.appendChild(detail);
         }
 
-        const actions = el(doc, "div", "wm-ext-item-actions");
-        const detailBtn = el(doc, "button", "wm-ext-btn", t().details);
-        detailBtn.type = "button";
-        detailBtn.addEventListener("click", () => {
-          expandedId = expandedId === ext.id ? null : ext.id;
-          renderInstalled();
-        });
-
-        const toggle = el(
-          doc,
-          "button",
-          "wm-ext-btn",
-          ext.enabled ? t().disable : t().enable,
-        );
-        toggle.type = "button";
-        toggle.addEventListener("click", () => {
-          const res = options.editor.setExtensionEnabled(ext.id, !ext.enabled);
-          setStatus(
-            res.ok
-              ? ext.enabled
-                ? t().disabledOk
-                : t().enabledOk
-              : res.errors.join("; "),
-            res.ok ? "ok" : "err",
-          );
-          render();
-        });
-
-        const remove = el(doc, "button", "wm-ext-btn wm-ext-btn-danger", t().remove);
-        remove.type = "button";
-        remove.addEventListener("click", () => {
-          void (async () => {
-            const answer = await askUninstall(doc, ext.name);
-            if (!answer?.confirmed) return;
-            const res = options.editor.uninstallExtension(ext.id, {
-              keepContent: answer.keepContent,
-            });
-            setStatus(
-              res.ok
-                ? answer.keepContent
-                  ? t().removedKeepOk
-                  : t().removedOk
-                : res.errors.join("; "),
-              res.ok ? "ok" : "err",
-            );
-            render();
-          })();
-        });
-
-        actions.append(detailBtn, toggle, remove);
-        li.append(main, actions);
         ul.appendChild(li);
       }
       body.appendChild(ul);

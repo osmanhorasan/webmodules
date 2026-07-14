@@ -7,19 +7,30 @@ import type { Page, PageFolder } from "../../modules/page/index";
 import type { ProjectSchema } from "../../modules/project/index";
 
 export function createPageId(prefix = "page"): ID {
-  return `${prefix}-${Date.now().toString(36)}` as ID;
+  const rand =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}-${rand}` as ID;
 }
 
 export function createFolderId(prefix = "folder"): ID {
-  return `${prefix}-${Date.now().toString(36)}` as ID;
+  const rand =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${Date.now().toString(36)}-${rand}` as ID;
 }
 
 export function appendPageToProject(
   project: ProjectSchema,
   page: Page,
 ): ProjectSchema {
-  const pages = [...(project.pages ?? []), page];
-  return { ...project, pages };
+  const existing = project.pages ?? [];
+  if (existing.some((entry) => entry.id === page.id)) {
+    return project;
+  }
+  return { ...project, pages: [...existing, page] };
 }
 
 export function removePageFromProject(

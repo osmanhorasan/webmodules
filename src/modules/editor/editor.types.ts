@@ -94,6 +94,8 @@ export interface EditorFeaturesOptions {
   readonly autoSaveInterval?: number;
   readonly validation?: boolean;
   readonly factory?: boolean;
+  /** Boş / sayfasız projede ilk açılış sihirbazı (varsayılan: true) */
+  readonly onboarding?: boolean;
 }
 
 /** Yerleşik UI panelleri */
@@ -148,6 +150,7 @@ export interface ResolvedEditorFeatures {
   readonly autoSaveInterval: number;
   readonly validation: boolean;
   readonly factory: boolean;
+  readonly onboarding: boolean;
 }
 
 export interface ResolvedPagesPanel extends EditorPagesPanelOptions {

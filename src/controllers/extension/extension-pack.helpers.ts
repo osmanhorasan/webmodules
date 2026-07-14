@@ -9,7 +9,10 @@ import type {
   ExtensionPackage,
 } from "../../modules/extension/index";
 import type { Asset } from "../../modules/asset/index";
-import { withComputedIntegrity } from "./extension-integrity.helpers";
+import {
+  decodeDataUrlToBytes,
+  withComputedIntegrity,
+} from "./extension-integrity.helpers";
 
 function readJson<T>(files: Record<string, Uint8Array>, path: string): T | undefined {
   const bytes = files[path] ?? files[`/${path}`];
@@ -32,15 +35,70 @@ function normalizeZipPaths(
   return out;
 }
 
+/**
+ * data: URL asset'lerini zip girdilerine ayırır; content.assets pack formuna geçer.
+ * Integrity bu form üzerinden hesaplanmalı (unpack sonrası data: geri gelse de digest aynı).
+ */
+function materializePackedAssets(
+  assets: readonly Asset[] | undefined,
+  files: Record<string, Uint8Array>,
+): Asset[] {
+  if (!assets?.length) return [];
+  const index: Asset[] = [];
+  for (const asset of assets) {
+    const entryName = `content/assets/${asset.id}`;
+    if (asset.url?.startsWith("data:")) {
+      const raw = decodeDataUrlToBytes(asset.url);
+      if (raw) {
+        files[entryName] = raw;
+        index.push({
+          ...asset,
+          url: undefined,
+          path: (`assets/${asset.id}` as Asset["path"]),
+          size: asset.size ?? raw.length,
+        });
+        continue;
+      }
+    }
+    index.push(asset);
+  }
+  return index;
+}
+
 /** Bellekteki paketi .wmkit (zip) byte dizisine çevir */
 export function packExtensionToWmkit(pkg: ExtensionPackage): Uint8Array {
-  const sealed = withComputedIntegrity(pkg);
-  const files: Record<string, Uint8Array> = {
-    "manifest.json": strToU8(JSON.stringify(sealed.manifest, null, 2)),
-  };
-  pkg = sealed;
+  const files: Record<string, Uint8Array> = {};
+  const packedAssets = materializePackedAssets(pkg.content?.assets, files);
 
-  const content = pkg.content ?? {};
+  // Integrity: pack sonrası asset şekli + (unpack’te data: geri gelse de) aynı digest
+  const forSeal: ExtensionPackage = {
+    ...pkg,
+    content: {
+      ...pkg.content,
+      assets: packedAssets.map((asset) => {
+        const bin = files[`content/assets/${asset.id}`];
+        if (!bin) return asset;
+        // Geçici data: — canonicalizeAssetsForIntegrity contentDigest üretir
+        let binary = "";
+        for (let i = 0; i < bin.length; i++) {
+          binary += String.fromCharCode(bin[i]!);
+        }
+        const mime = asset.mimeType || "application/octet-stream";
+        return {
+          ...asset,
+          url: `data:${mime};base64,${btoa(binary)}`,
+        };
+      }),
+    },
+  };
+  const sealed = withComputedIntegrity(forSeal);
+  files["manifest.json"] = strToU8(JSON.stringify(sealed.manifest, null, 2));
+
+  const content = {
+    ...sealed.content,
+    assets: packedAssets,
+  };
+
   if (content.components?.length) {
     files["content/components.json"] = strToU8(
       JSON.stringify(content.components, null, 2),
@@ -67,41 +125,20 @@ export function packExtensionToWmkit(pkg: ExtensionPackage): Uint8Array {
     );
   }
 
-  if (content.assets?.length) {
-    const index: Asset[] = [];
-    for (const asset of content.assets) {
-      const entryName = `content/assets/${asset.id}`;
-      if (asset.url?.startsWith("data:")) {
-        const comma = asset.url.indexOf(",");
-        const meta = asset.url.slice(5, comma);
-        const data = asset.url.slice(comma + 1);
-        const isBase64 = meta.includes(";base64");
-        const raw = isBase64
-          ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
-          : strToU8(decodeURIComponent(data));
-        files[entryName] = raw;
-        index.push({
-          ...asset,
-          url: undefined,
-          path: (`assets/${asset.id}` as Asset["path"]),
-        });
-      } else {
-        index.push(asset);
-      }
-    }
-    files["content/assets.json"] = strToU8(JSON.stringify(index, null, 2));
+  if (packedAssets.length) {
+    files["content/assets.json"] = strToU8(JSON.stringify(packedAssets, null, 2));
   }
 
-  if (pkg.readme) {
-    files["README.md"] = strToU8(pkg.readme);
+  if (sealed.readme) {
+    files["README.md"] = strToU8(sealed.readme);
   }
-  if (pkg.iconBytes) {
-    files["icon.png"] = pkg.iconBytes;
+  if (sealed.iconBytes) {
+    files["icon.png"] = sealed.iconBytes;
   }
-  if (pkg.pluginSource) {
-    files["plugin/index.js"] = strToU8(pkg.pluginSource);
-  } else if (pkg.manifest.entry) {
-    files[pkg.manifest.entry.replace(/^\//, "")] = strToU8(
+  if (sealed.pluginSource) {
+    files["plugin/index.js"] = strToU8(sealed.pluginSource);
+  } else if (sealed.manifest.entry) {
+    files[sealed.manifest.entry.replace(/^\//, "")] = strToU8(
       "// plugin entry placeholder\n",
     );
   }

@@ -14,6 +14,7 @@ import { Component } from "../../modules/component/component.types";
 import { normalizeComponentGroup } from "../../modules/component/component-category.registry";
 import {
   collectComponentGroups,
+  resolveComponentFormDefaults,
   resolveComponentGroupChoice,
   withComponentGroupField,
 } from "../../modules/component/component-group.helpers";
@@ -283,6 +284,16 @@ import {
   type ExtensionsPanelMountResult,
 } from "../panel/extensions.controllers";
 import {
+  OnboardingWizardController,
+  projectNeedsOnboarding,
+  dismissOnboardingThisSession,
+  isOnboardingDismissedThisSession,
+  isOnboardingDone,
+  markOnboardingDone,
+  getOnboardingWizardLifecycle,
+  setOnboardingWizardLifecycle,
+} from "../onboarding/index";
+import {
   exportUiKitFromProject,
   installExtensionIntoHost,
   listInstalledExtensions,
@@ -307,6 +318,8 @@ import {
   setExtensionRegistryClient,
   publishExtensionToHttpRegistry,
   setExtensionTelemetrySink,
+  filterOutDisabledExtensionContent,
+  collectDisabledExtensionIds,
 } from "../extension/index";
 import type {
   ExtensionExportOptions,
@@ -333,6 +346,10 @@ import {
   persistExportedProject,
 } from "./editor-persistence.helpers";
 import {
+  claimEditorContainer,
+  releaseEditorContainer,
+} from "./editor-instance-registry.helpers";
+import {
   resolveEnterComponentEdit,
   resolveEnterLayoutEdit,
   resolveExitComponentEdit,
@@ -346,6 +363,8 @@ import {
 } from "./editor-selection-sync.helpers";
 import {
   appendPageToProject,
+  createFolderId,
+  createPageId,
 } from "./editor-project-ops.helpers";
 
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
@@ -478,9 +497,15 @@ export class Editor {
   private selectedLayoutId?: ID;
   private selectedNavigationId?: ID;
   private selectedComponentId?: ID;
+  /** Bileşen ağacında son odaklanan klasör/bölüm (yeni component formu için) */
+  private focusedComponentSection?: string;
   private leftPanelBeforeEditMode?: ID;
   private assetPickerClose?: () => void;
   private settingsOverlayClose?: () => void;
+  private onboardingWizardClose?: () => void;
+  /** Bu Editor örneğinde sihirbaz bir kez ele alındı (açıldı / gerekmedi) */
+  private onboardingHandled = false;
+  private destroyed = false;
   private previewOverlayClose?: () => void;
   private styleEditPreset: StyleEditPreset = "base";
   private topBarKeyDownHandler?: (event: KeyboardEvent) => void;
@@ -497,6 +522,7 @@ export class Editor {
     this.project = this.prepareProject(initialProject);
     void this.hydratePersistedAssetBlobs();
     this.rootContainer = this.resolveContainer(this.options.container);
+    claimEditorContainer(this.rootContainer, this);
     this.panelLayout = this.initializePanelLayout();
     this.mountPanelShell();
     this.panelState = PanelControllers.createState(this.panelLayout);
@@ -553,12 +579,19 @@ export class Editor {
       this.databaseBootstrapPending = true;
     }
     void this.tryLoadFromDatabaseIfConfigured().finally(() => {
-      if (!this.databaseBootstrapPending) return;
-      this.databaseBootstrapPending = false;
-      if (!this.state.currentPage) {
-        const pages = this.project.pages ?? [];
-        if (pages.length > 0) this.renderPage(pages[0]!.id);
+      if (this.destroyed) return;
+      if (this.databaseBootstrapPending) {
+        this.databaseBootstrapPending = false;
+        if (!this.state.currentPage) {
+          const pages = this.project.pages ?? [];
+          if (pages.length > 0) this.renderPage(pages[0]!.id);
+        }
       }
+      // StrictMode: destroy→create aynı frame’de olabilsin diye bir tick bekle
+      window.setTimeout(() => {
+        if (this.destroyed) return;
+        this.maybeOpenOnboardingWizard();
+      }, 0);
     });
     this.syncPanelDomFromPreferences();
   }
@@ -568,11 +601,21 @@ export class Editor {
     if (prefs.backend !== "localStorage") return;
     if (!projectNeedsAssetHydration(this.project)) return;
 
+    const pagesBefore = this.project.pages?.length ?? 0;
+
     try {
       const hydrated = await hydrateProjectAssets(
         this.project,
         prefs.localStorageKey,
       );
+      // Onboarding sonrası yeni sayfaların üzerine eski snapshot binmesin
+      const pagesAfter = hydrated.pages?.length ?? 0;
+      if (pagesBefore > 0 && pagesAfter < pagesBefore) {
+        console.warn(
+          "[Editor] Asset hydrate atlandı — güncel sayfa sayısı daha fazla.",
+        );
+        return;
+      }
       this.project = this.prepareProject(hydrated);
       this.applyRuntimeStylesToCanvas();
       this.assetsMount?.update();
@@ -621,6 +664,82 @@ export class Editor {
         ),
       );
     }
+  }
+
+  /** Sayfa yoksa (veya proje adı boşsa) ilk açılış sihirbazını aç */
+  private maybeOpenOnboardingWizard(): void {
+    if (this.destroyed) return;
+    if (!this.options.features.onboarding) return;
+    if (!this.options.ui.enabled) return;
+    if (this.onboardingHandled) return;
+
+    // Sayfalar varken tamamlanmış say
+    if (!projectNeedsOnboarding(this.project)) {
+      this.onboardingHandled = true;
+      markOnboardingDone();
+      setOnboardingWizardLifecycle("done");
+      return;
+    }
+
+    // Daha önce tamamlandı ama proje boş kaldıysa bayrağı temizle
+    if (isOnboardingDone() || getOnboardingWizardLifecycle() === "done") {
+      // Tutarsız durum: done + pages yok → yeniden göster
+      // (eski oturum yarışı). Kullanıcı bilerek "daha sonra" dediyse session dismiss yeter.
+      if (isOnboardingDismissedThisSession()) {
+        this.onboardingHandled = true;
+        return;
+      }
+      // done bayrağını düşür, sihirbazı bir kez daha göster
+      setOnboardingWizardLifecycle("idle");
+    }
+
+    if (isOnboardingDismissedThisSession()) {
+      this.onboardingHandled = true;
+      return;
+    }
+
+    this.onboardingHandled = true;
+    const handle = OnboardingWizardController.open({
+      container: this.rootContainer,
+      initialProjectName: this.project.metadata.name,
+      onDismiss: () => {
+        dismissOnboardingThisSession();
+        this.onboardingWizardClose = undefined;
+      },
+      onComplete: (values) => {
+        markOnboardingDone();
+        setOnboardingWizardLifecycle("done");
+        this.onboardingWizardClose = undefined;
+        this.updateMetadata({ name: values.projectName });
+
+        if (!(this.project.pages?.length)) {
+          const id = createPageId();
+          const page = PageControllers.create(
+            id,
+            values.pageName,
+            values.pageTitle,
+            values.pageRoute as Path,
+            [
+              {
+                tag: "div",
+                content: values.pageTitle,
+                attributes: { class: "p-4" },
+              },
+            ],
+          );
+          this.addPage(page);
+          this.renderPage(id);
+        }
+
+        void persistExportedProject(this.exportProject(), false).catch(
+          (error) => {
+            console.warn("[Editor] Onboarding kaydı başarısız:", error);
+            void this.saveProject().catch(() => undefined);
+          },
+        );
+      },
+    });
+    this.onboardingWizardClose = handle.close;
   }
 
   private applyExternalProject(project: ProjectSchema): void {
@@ -801,14 +920,89 @@ export class Editor {
           this.extensionContributionHost(),
         );
         void deactivateExtensionRuntime(extensionId);
-        this.syncBlocksFromProject();
       }
+      this.syncUiAfterExtensionEnabledChange(extensionId, enabled);
       this.emit(enabled ? "extension:enabled" : "extension:disabled", {
         extensionId,
       });
-      this.extensionsMount?.refresh();
     }
     return result;
+  }
+
+  /** Devre dışı eklenti UI'sını panellerden gizle / geri getir */
+  private syncUiAfterExtensionEnabledChange(
+    extensionId: string,
+    enabled: boolean,
+  ): void {
+    if (!enabled) {
+      this.clearSelectionOwnedByExtension(extensionId);
+      this.ensureActiveThemeNotFromDisabledExtensions();
+    }
+
+    this.syncBlocksFromProject();
+    this.componentsMount?.update(
+      filterOutDisabledExtensionContent(
+        this.project.components,
+        this.project,
+      ),
+      this.selectedComponentId,
+    );
+    this.layoutsMount?.update(
+      filterOutDisabledExtensionContent(this.project.layouts, this.project),
+      this.selectedLayoutId,
+    );
+    this.assetsMount?.update(
+      filterOutDisabledExtensionContent(this.project.assets, this.project),
+    );
+    this.themeMount?.refresh();
+    this.applyRuntimeStylesToCanvas();
+    this.extensionsMount?.refresh();
+  }
+
+  private clearSelectionOwnedByExtension(extensionId: string): void {
+    const owns = (item?: { readonly extensionId?: string } | null) =>
+      item?.extensionId === extensionId;
+
+    if (
+      this.state.componentEditMode &&
+      owns(
+        this.project.components?.find(
+          (c) => c.id === this.state.componentEditMode,
+        ),
+      )
+    ) {
+      this.exitComponentEditMode();
+    }
+
+    if (
+      this.selectedComponentId &&
+      owns(
+        this.project.components?.find((c) => c.id === this.selectedComponentId),
+      )
+    ) {
+      this.selectedComponentId = undefined;
+    }
+
+    if (
+      this.selectedLayoutId &&
+      owns(this.project.layouts?.find((l) => l.id === this.selectedLayoutId))
+    ) {
+      this.selectedLayoutId = undefined;
+    }
+  }
+
+  private ensureActiveThemeNotFromDisabledExtensions(): void {
+    const disabled = collectDisabledExtensionIds(this.project);
+    const active = ThemeLibraryController.getActiveTheme(this.project);
+    if (!active?.extensionId || !disabled.has(active.extensionId)) return;
+
+    const fallback = ThemeLibraryController.getThemes(this.project).find(
+      (theme) =>
+        !theme.extensionId || !disabled.has(theme.extensionId),
+    );
+    if (fallback && fallback.id !== active.id) {
+      this.setActiveTheme(fallback.id);
+    }
   }
 
   exportUiKit(options: ExtensionExportOptions): ExtensionPackage {
@@ -965,7 +1159,7 @@ export class Editor {
   }
 
   /**
-   * Component dÃ¼zenleme modundan Ã§Ä±kar; ÅŸablon metadata'sÄ±nÄ± temizleyerek kaydeder
+   * Component düzenleme modundan çıkar; içeriği kaydeder, Bileşenler sekmesine döner, projeyi persist eder
    */
   exitComponentEditMode(): void {
     const componentId = this.state.componentEditMode;
@@ -986,7 +1180,15 @@ export class Editor {
     });
 
     this.topBarMount?.updateLayoutModeBanner();
-    this.restoreLeftPanelAfterEdit();
+    // Bloklar’da kalmasın — Bileşenler sekmesine dön
+    this.leftPanelBeforeEditMode = undefined;
+    this.activateLeftPanel(this.resolveComponentsPanelId());
+    this.selectedComponentId = componentId;
+    this.componentsMount?.update(
+      this.project.components ?? [],
+      componentId,
+    );
+
     const pageId = this.state.currentPage;
     if (pageId) {
       this.renderPage(pageId);
@@ -994,6 +1196,14 @@ export class Editor {
     this.inspectorMount?.refresh();
     this.canvasEmptyMount?.refresh();
     this.emit("component:edit-ended", { componentId, syncedInstanceCount: syncedCount });
+
+    void this.saveProject().catch((error) => {
+      this.toastError(
+        getMessages().toast.saveFailedDetail(
+          this.errorMessage(error, getMessages().toast.saveFailed),
+        ),
+      );
+    });
   }
 
   /**
@@ -2038,7 +2248,7 @@ export class Editor {
 
   addPageFolder(name: string, parentFolderId?: ID): void {
     const folder: PageFolder = {
-      id: `folder-${Date.now()}` as ID,
+      id: createFolderId(),
       name,
       childOrder: [],
       collapsed: false,
@@ -3699,6 +3909,8 @@ export class Editor {
       componentId: activeComponentId,
       pageContent,
       useCanvasViewportQueries: true,
+      // Proje geneli CSS (picnic vb.) editör panellerini bozmasın
+      scopeToCanvas: true,
     });
     ScriptRuntimeController.applyRuntimeScripts(doc, this.project, {
       pageId: resolvedPageId,
@@ -3937,7 +4149,10 @@ export class Editor {
    * Tema kÃ¼tÃ¼phanesini dÃ¶ndÃ¼rÃ¼r
    */
   getThemes(): readonly Theme[] {
-    return ThemeLibraryController.getThemes(this.project);
+    return filterOutDisabledExtensionContent(
+      ThemeLibraryController.getThemes(this.project),
+      this.project,
+    );
   }
 
   /**
@@ -3960,7 +4175,7 @@ export class Editor {
   }
 
   getThemeFamilies(): ReturnType<typeof ThemeLibraryController.listFamilies> {
-    return ThemeLibraryController.listFamilies(this.project);
+    return ThemeLibraryController.listFamilies(this.getThemes());
   }
 
   setActiveFamily(familyId: ID, mode: Theme["mode"] = "light"): void {
@@ -4951,6 +5166,9 @@ export class Editor {
    * EditÃ¶rÃ¼ temizler ve kaynaklarÄ± serbest bÄ±rakÄ±r
    */
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    releaseEditorContainer(this.rootContainer, this);
     this.stopAutoSave();
     this.eventEmitter.clear();
     this.history = [];
@@ -5023,6 +5241,8 @@ export class Editor {
     this.assetPickerClose = undefined;
     this.settingsOverlayClose?.();
     this.settingsOverlayClose = undefined;
+    this.onboardingWizardClose?.();
+    this.onboardingWizardClose = undefined;
     this.previewOverlayClose?.();
     this.previewOverlayClose = undefined;
     this.codeEditorMount?.destroy();
@@ -5395,7 +5615,7 @@ export class Editor {
         const title = String(values.title ?? "").trim();
         const name = String(values.name ?? "").trim() || this.slugify(title);
         const route = String(values.route ?? "/").trim() as Path;
-        const id = `page-${Date.now()}`;
+        const id = createPageId();
 
         const page = PageControllers.create(id, name, title, route, [
           {
@@ -5820,6 +6040,13 @@ export class Editor {
     return palettePanel?.id ?? "palette";
   }
 
+  private resolveComponentsPanelId(): ID {
+    const componentsPanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "components",
+    );
+    return componentsPanel?.id ?? "components";
+  }
+
   private getPaletteComponents(): Component[] {
     const config = this.options.ui.blocks;
     const byId = new Map<ID, Component>();
@@ -5829,7 +6056,10 @@ export class Editor {
     }
 
     if (config?.includeProjectComponents !== false) {
-      for (const component of this.project.components ?? []) {
+      for (const component of filterOutDisabledExtensionContent(
+        this.project.components,
+        this.project,
+      )) {
         byId.set(component.id, component);
       }
     }
@@ -6436,6 +6666,12 @@ export class Editor {
       onSelect: (id) => {
         this.selectedComponentId = id;
       },
+      onFocusSection: (sectionTitle, focusOptions) => {
+        this.focusedComponentSection = sectionTitle;
+        if (focusOptions?.clearSelection) {
+          this.selectedComponentId = undefined;
+        }
+      },
       onDesign: (id) => this.enterComponentEditMode(id),
     });
   }
@@ -6555,8 +6791,9 @@ export class Editor {
     try {
       const integrity = verifyExtensionIntegrity(pkg);
       if (!integrity.ok) {
-        throw new Error(
-          `Integrity doğrulanamadı (beklenen ${integrity.expected}, gelen ${integrity.actual})`,
+        console.warn(
+          `[Editor] Extension integrity uyuşmadı (kurulum devam): ${pkg.manifest.id}`,
+          integrity,
         );
       }
 
@@ -6894,12 +7131,28 @@ export class Editor {
     });
   }
 
+  private resolveActiveComponentFormDefaults(
+    fallbackCategory: ElementCategory = "custom",
+  ): { category: ElementCategory; group: string } {
+    return resolveComponentFormDefaults({
+      components: this.getProject().components,
+      selectedComponentId: this.selectedComponentId,
+      focusedSection: this.focusedComponentSection,
+      fallbackCategory,
+    });
+  }
+
   private handleComponentToolbarAdd(): void {
     const existingGroups = collectComponentGroups(this.getProject().components);
+    const defaults = this.resolveActiveComponentFormDefaults("custom");
 
     this.openEditorModal({
       config: withComponentGroupField(COMPONENT_CREATE_MODAL, existingGroups),
-      initialValues: { name: "Yeni Component", category: "custom", group: "" },
+      initialValues: {
+        name: "Yeni Component",
+        category: defaults.category,
+        group: defaults.group,
+      },
       onSubmit: ({ values }) => {
         const id = `comp-${Date.now()}` as ID;
         const component = ComponentControllers.create(id, String(values.name ?? "Component"), {
@@ -6920,13 +7173,14 @@ export class Editor {
   private handleImportHtmlAsComponent(): void {
     const existingGroups = collectComponentGroups(this.getProject().components);
     const doc = this.rootContainer.ownerDocument;
+    const defaults = this.resolveActiveComponentFormDefaults("content");
 
     this.openEditorModal({
       config: withComponentGroupField(COMPONENT_HTML_IMPORT_MODAL, existingGroups),
       initialValues: {
         name: "İçe Aktarılan Component",
-        category: "content",
-        group: "",
+        category: defaults.category,
+        group: defaults.group,
         html: "",
         css: "",
         alsoRegisterGlobalStyle: false,

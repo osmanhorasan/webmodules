@@ -61,11 +61,15 @@ function resolveTargetId(
     renamed: { from: string; to: string }[];
   },
 ): ID | null {
+  // Her eklenti içeriği `ext:<kit>:<localId>` altında yaşar.
+  // Projedeki ham id'lerle (kullanıcı component'leri) çakışmaz → modal gerekmez.
   const preferred = namespacedExtensionEntityId(manifestId, localId);
-  if (!existingIds.has(preferred) && !existingIds.has(String(localId))) {
+
+  if (!existingIds.has(preferred)) {
     return preferred;
   }
 
+  // Aynı namespaced id zaten var → güncelleme / politika
   if (conflict === "skip") {
     meta.skipped.push(String(localId));
     return null;
@@ -76,7 +80,7 @@ function resolveTargetId(
     return preferred;
   }
 
-  // rename
+  // rename — nadir kenar durum
   let next = renameExtensionEntityId(preferred, `-copy`);
   let n = 2;
   while (existingIds.has(next)) {

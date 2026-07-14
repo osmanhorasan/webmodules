@@ -8,6 +8,7 @@ import type { AssetPickerOptions } from "../../modules/editor/editor.types";
 import type Editor from "../editor/editor.controllers";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { filterOutDisabledExtensionContent } from "../extension/extension-content-visibility.helpers";
 
 export const ASSET_LIBRARY_STYLES_ID = "wm-asset-library-styles" as const;
 export const ASSET_LIBRARY_ROOT_CLASS = "wm-asset-library" as const;
@@ -222,7 +223,10 @@ export namespace AssetLibraryController {
     });
 
     const render = () => {
-      const assets = options.editor.getProject().assets ?? [];
+      const assets = filterOutDisabledExtensionContent(
+        options.editor.getProject().assets,
+        options.editor.getProject(),
+      );
       const pool = options.allowedTypes?.length
         ? assets.filter((asset) => options.allowedTypes!.includes(asset.type))
         : assets;

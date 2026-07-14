@@ -21,6 +21,7 @@ import {
   PANEL_LIST_EMPTY_CLASS,
 } from "./panel-list.base";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { filterOutDisabledExtensionContent } from "../extension/extension-content-visibility.helpers";
 
 export interface LayoutListMountOptions {
   readonly container: HTMLElement;
@@ -91,7 +92,10 @@ export namespace LayoutListController {
     ensureWebmodulesStyles(doc);
 
     let activeId: ID | undefined;
-    let allLayouts: readonly Layout[] = options.editor.getProject().layouts ?? [];
+    let allLayouts: readonly Layout[] = filterOutDisabledExtensionContent(
+      options.editor.getProject().layouts,
+      options.editor.getProject(),
+    );
 
     const root = doc.createElement("div");
     root.className = PANEL_LIST_ROOT_CLASS;
@@ -185,7 +189,12 @@ export namespace LayoutListController {
     return {
       root,
       update(layouts?, nextActiveId?) {
-        allLayouts = layouts ?? options.editor.getProject().layouts ?? [];
+        allLayouts =
+          layouts ??
+          filterOutDisabledExtensionContent(
+            options.editor.getProject().layouts,
+            options.editor.getProject(),
+          );
         if (nextActiveId !== undefined) activeId = nextActiveId;
         onSearchInput();
       },

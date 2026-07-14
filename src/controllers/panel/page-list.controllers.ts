@@ -346,7 +346,9 @@ function renderTree(
   const pages = state.pages;
   const folders = state.folders;
   const orphans = collectOrphanPageIds(pages, state.treeOrder, folders);
-  const order = [...state.treeOrder, ...orphans];
+  const order = [...state.treeOrder, ...orphans].filter((id, index, all) => {
+    return all.indexOf(id) === index;
+  });
 
   if (order.length === 0) {
     const empty = list.ownerDocument.createElement("li");

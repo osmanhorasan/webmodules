@@ -91,8 +91,7 @@ export function installExtensionIntoHost(
     }
   }
 
-  const conflict =
-    options.conflict ?? (previous ? "replace" : "skip");
+  const conflict = options.conflict ?? "replace";
 
   const merged = mergeExtensionIntoProject(
     project,

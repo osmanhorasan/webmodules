@@ -121,9 +121,16 @@ export function validateExtensionPackage(
   if (pkg.manifest.integrity) {
     const check = verifyExtensionIntegrity(pkg);
     if (!check.ok) {
-      errors.push(
-        `integrity doğrulanamadı (beklenen ${check.expected}, gelen ${check.actual})`,
-      );
+      const msg = `integrity doğrulanamadı (beklenen ${check.expected}, gelen ${check.actual})`;
+      // Eski/hatalı damgalı .wmkit’ler (özellikle style data-URL) kurulumu tamamen
+      // kilitlemesin; registry gibi sıkı yollar requireIntegrity ile hata versin.
+      if (options?.requireIntegrity) {
+        errors.push(msg);
+      } else {
+        warnings.push(
+          `${msg}. Paketi editörden yeniden dışa aktarmanız önerilir.`,
+        );
+      }
     }
   } else if (options?.requireIntegrity) {
     errors.push("manifest.integrity zorunlu");

@@ -123,6 +123,13 @@ export function addPageToTree(
     };
   }
 
+  if (treeOrder.includes(pageId) || hasParentFolder(pageId, folders)) {
+    return {
+      treeOrder: [...treeOrder],
+      folders: [...folders],
+    };
+  }
+
   return {
     treeOrder: [...treeOrder, pageId],
     folders: [...folders],

@@ -21,6 +21,23 @@ export interface HttpExtensionRegistryOptions {
 }
 
 export function registerLocalRegistryPackage(pkg: ExtensionPackage): void {
+  const nameNorm = String(pkg.manifest.name ?? "")
+    .trim()
+    .toLocaleLowerCase("tr");
+  if (nameNorm) {
+    for (const entry of memoryCatalog.values()) {
+      if (
+        entry.id !== pkg.manifest.id &&
+        String(entry.name ?? "")
+          .trim()
+          .toLocaleLowerCase("tr") === nameNorm
+      ) {
+        throw new Error(
+          `Aynı ada sahip eklenti zaten kayıtlı: "${entry.name}" (${entry.id}). Magazada eklenti adı tekil olmalı.`,
+        );
+      }
+    }
+  }
   memoryPackages.set(pkg.manifest.id, pkg);
   memoryCatalog.set(pkg.manifest.id, {
     id: pkg.manifest.id,

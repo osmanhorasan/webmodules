@@ -47,6 +47,7 @@ export * from "./controllers/navigation/index";
 export * from "./controllers/project/index";
 export * from "./controllers/theme/index";
 export * from "./controllers/extension/index";
+export * from "./controllers/onboarding/index";
 export * from "./controllers/validation/index";
 export * from "./controllers/render/index";
 export * from "./controllers/persistence/index";

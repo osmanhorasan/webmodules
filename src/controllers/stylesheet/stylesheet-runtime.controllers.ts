@@ -9,6 +9,12 @@ import type { ProjectSchema } from "../../modules/project/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import { BLOCK_COMPONENT_ATTR } from "../../modules/block/index";
 import { transformViewportMediaQueriesForCanvas } from "./stylesheet-viewport.helpers";
+import { scopeCssToSelector } from "./stylesheet-scope.helpers";
+import { CANVAS_VIEWPORT_INNER_CLASS } from "../canvas/canvas-viewport.controllers";
+import {
+  collectDisabledExtensionIds,
+  isOwnedByDisabledExtension,
+} from "../extension/extension-content-visibility.helpers";
 
 export const RUNTIME_STYLES_ID = "wm-runtime-styles" as const;
 
@@ -18,6 +24,11 @@ export interface RuntimeCssContext {
   readonly pageContent?: readonly HTMLElementTypes[];
   /** Canvas viewport genişliğine göre @media kurallarını @container'a çevir */
   readonly useCanvasViewportQueries?: boolean;
+  /**
+   * Aynı document’teki editör chrome’unu korumak için CSS’i canvas köküne scope et.
+   * true → `.wm-canvas-viewport-inner`; string → özel seçici.
+   */
+  readonly scopeToCanvas?: boolean | string;
 }
 
 function decodeDataUrlCss(url: string): string {
@@ -59,10 +70,12 @@ function collectGlobalAssetCss(
   const ids = project.config?.globalStyleAssetIds ?? [];
   if (!ids.length || !assets?.length) return "";
 
+  const disabled = collectDisabledExtensionIds(project);
   const chunks: string[] = [];
   for (const id of ids) {
     const asset = assets.find((entry) => entry.id === id && entry.type === "style");
     if (!asset) continue;
+    if (isOwnedByDisabledExtension(asset, disabled)) continue;
     const css = resolveAssetCss(asset);
     if (css) chunks.push(`/* asset: ${asset.name} */\n${css}`);
   }
@@ -171,7 +184,7 @@ export namespace StylesheetRuntimeController {
     }
 
     style.textContent = css;
-    // Her zaman head sonuna taşı — utility CSS editör chrome’dan sonra gelsin
+    // head sonuna: scoped CSS canvas’ta çalışır, editör chrome’una sızmaz
     doc.head.appendChild(style);
   }
 
@@ -183,6 +196,13 @@ export namespace StylesheetRuntimeController {
     let css = collectRuntimeCss(project, context);
     if (context.useCanvasViewportQueries) {
       css = transformViewportMediaQueriesForCanvas(css);
+    }
+    if (context.scopeToCanvas) {
+      const scope =
+        typeof context.scopeToCanvas === "string"
+          ? context.scopeToCanvas
+          : `.${CANVAS_VIEWPORT_INNER_CLASS}`;
+      css = scopeCssToSelector(css, scope);
     }
     injectRuntimeStyles(doc, css);
   }

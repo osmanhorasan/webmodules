@@ -350,8 +350,25 @@ const server = createServer(async (req, res) => {
         createHash("sha256").update(bytes).digest("hex");
       const catalog = loadExtensionsCatalog();
       const entries = Array.isArray(catalog.entries) ? [...catalog.entries] : [];
+      const nameNorm = String(body.name || id)
+        .trim()
+        .toLocaleLowerCase("tr");
+      const nameClash = entries.find(
+        (e) =>
+          e.id !== id &&
+          String(e.name || "")
+            .trim()
+            .toLocaleLowerCase("tr") === nameNorm,
+      );
+      if (nameClash) {
+        sendJson(res, 409, {
+          error: `Aynı ada sahip eklenti zaten kayıtlı: "${nameClash.name}" (${nameClash.id}). Magazada eklenti adı tekil olmalı.`,
+        });
+        return;
+      }
       const idx = entries.findIndex((e) => e.id === id);
       const prev = idx >= 0 ? entries[idx] : null;
+      // Aynı id + aynı version üzerine yazılabilir; farklı id ile aynı ad engellendi.
       const versions = new Set([...(prev?.versions ?? []), version]);
       const entry = {
         id,

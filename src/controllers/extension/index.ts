@@ -15,4 +15,5 @@ export * from "./extension-context.helpers.js";
 export * from "./extension-contribution-host.helpers.js";
 export * from "./extension-integrity.helpers.js";
 export * from "./extension-sandbox.helpers.js";
+export * from "./extension-content-visibility.helpers.js";
 export * from "./demo-ui-kit.helpers.js";

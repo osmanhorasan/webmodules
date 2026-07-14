@@ -25,7 +25,8 @@ export const COMPONENT_HTML_IMPORT_MODAL: ModalConfig = {
       emptyOptionLabel: "Grup yok",
       createOptionLabel: "+ Yeni grup oluştur…",
       placeholder: "Örn. Blog, Kartlar",
-      description: "Daha önce oluşturduğunuz bir grubu seçin veya yeni grup ekleyin (isteğe bağlı)",
+      description:
+        "Daha önce oluşturduğunuz bir grubu seçin veya yeni grup ekleyin (isteğe bağlı)",
       options: [],
     },
     {
@@ -33,15 +34,17 @@ export const COMPONENT_HTML_IMPORT_MODAL: ModalConfig = {
       label: "HTML",
       type: "textarea",
       required: true,
-      placeholder: "<section class=\"rounded-xl p-6 ...\">...</section>",
-      description: "script, iframe ve event handler'lar güvenlik nedeniyle kaldırılır.",
+      placeholder: '<section class="rounded-xl p-6 ...">...</section>',
+      description:
+        "script, iframe ve event handler'lar güvenlik nedeniyle kaldırılır.",
     },
     {
       name: "css",
       label: "Derlenmiş CSS (Tailwind output)",
       type: "textarea",
       required: false,
-      placeholder: ".rounded-xl { border-radius: 0.75rem; }\n.p-6 { padding: 1.5rem; }",
+      placeholder:
+        ".rounded-xl { border-radius: 0.75rem; }\n.p-6 { padding: 1.5rem; }",
       description:
         "npx @tailwindcss/cli ile üretilmiş CSS. @tailwind base/components/utilities yazmayın. HTML içindeki <style> blokları da otomatik birleştirilir.",
     },

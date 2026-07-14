@@ -371,18 +371,28 @@ export namespace ModalController {
 
     const handleSubmit = async (event?: Event) => {
       event?.preventDefault();
+      if (confirmBtn.disabled) return;
 
       const values = collectValues(config, controls);
       if (!validateValues(config, values, controls)) {
         return;
       }
 
-      await options.onSubmit({
-        values: values as T,
-        mode: config.mode ?? "custom",
-      });
+      // Çift tıklama / Enter+click: onSubmit bir kez çalışsın
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
 
-      dismiss(false);
+      try {
+        await options.onSubmit({
+          values: values as T,
+          mode: config.mode ?? "custom",
+        });
+        dismiss(false);
+      } catch (error) {
+        confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
+        throw error;
+      }
     };
 
     overlay.addEventListener("click", () => dismiss(true));

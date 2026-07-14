@@ -6,6 +6,10 @@ import type { ID } from "../../modules/common/index";
 import type { Asset } from "../../modules/asset/index";
 import type { ProjectSchema } from "../../modules/project/index";
 import type { HTMLElementTypes } from "../../modules/html/index";
+import {
+  collectDisabledExtensionIds,
+  isOwnedByDisabledExtension,
+} from "../extension/extension-content-visibility.helpers";
 
 export const RUNTIME_SCRIPTS_ID = "wm-runtime-scripts" as const;
 
@@ -69,9 +73,11 @@ function collectGlobalAssetScripts(
   if (!ids.length || !assets?.length) return [];
 
   const specs: RuntimeScriptSpec[] = [];
+  const disabled = collectDisabledExtensionIds(project);
   for (const id of ids) {
     const asset = assets.find((entry) => entry.id === id && entry.type === "script");
     if (!asset) continue;
+    if (isOwnedByDisabledExtension(asset, disabled)) continue;
     specs.push({
       key: `asset:${asset.id}`,
       ...resolveAssetScript(asset),
