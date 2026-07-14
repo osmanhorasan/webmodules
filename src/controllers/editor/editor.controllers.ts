@@ -6225,6 +6225,7 @@ export class Editor {
     this.blocksMount = BlocksController.mount({
       container,
       library: this.blockLibrary,
+      listExtensions: () => this.listExtensions(),
       onInsert: (blockId) => this.insertBlock(blockId),
       onDragStart: (blockId) => {
         const instance = this.createBlockInstance(blockId);

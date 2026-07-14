@@ -208,6 +208,7 @@ export function applyExtensionContributions(
       category,
       icon: f.icon,
       content,
+      extensionId,
     };
   });
   extensionBlockByExt.set(extensionId, blocks);

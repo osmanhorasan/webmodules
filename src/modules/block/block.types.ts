@@ -45,6 +45,8 @@ export interface BlockDefinition {
   readonly description?: string;
   /** Palet önizlemesi için sütun oranları */
   readonly palettePreview?: readonly number[];
+  /** Kurulu eklenti / UI kit provenance (yoksa varsayılan veya proje) */
+  readonly extensionId?: string;
 }
 
 export interface BlockInstance {

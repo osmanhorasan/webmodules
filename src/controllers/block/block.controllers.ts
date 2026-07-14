@@ -111,6 +111,9 @@ export namespace BlockControllers {
       paletteOrder: (component.metadata as { paletteOrder?: number }).paletteOrder,
       enabled: component.metadata.draggable !== false,
       description: component.metadata.description,
+      ...(component.extensionId
+        ? { extensionId: component.extensionId }
+        : {}),
     };
   }
 
@@ -138,6 +141,7 @@ export namespace BlockControllers {
       paletteOrder: input.paletteOrder,
       enabled: input.enabled,
       description: input.description,
+      ...(input.extensionId ? { extensionId: input.extensionId } : {}),
     });
   }
 

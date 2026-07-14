@@ -18,12 +18,17 @@ export const SIMULATOR_IFRAME_CSS = `
 *::after {
   box-sizing: border-box;
 }
+html {
+  height: 100%;
+}
 html,
 .wm-simulator-iframe-body {
   margin: 0;
   padding: 0;
   width: 100%;
   max-width: 100%;
+  height: 100%;
+  min-height: 100%;
   background: var(--wm-color-bg, #fff);
   overflow-x: hidden;
   overflow-y: auto;
@@ -129,14 +134,15 @@ export async function renderPageInSimulator(
   if (!doc?.body) return;
 
   doc.body.replaceChildren();
-  doc.body.className = "wm-simulator-iframe-body";
+  doc.body.className = "wm-simulator-iframe-body wm-theme-scope";
 
   const viewport = doc.createElement("div");
   viewport.className = "wm-simulator-viewport wm-theme-scope";
-  if (!isWebDevice(device)) {
-    viewport.style.width = "100%";
-    viewport.style.maxWidth = "100%";
-    viewport.style.minHeight = `${viewportHeight}px`;
+  const resolvedMinHeight = isWebDevice(device)
+    ? Math.max(viewportHeight, iframe.clientHeight || 0)
+    : viewportHeight;
+  if (resolvedMinHeight > 0) {
+    viewport.style.minHeight = `${resolvedMinHeight}px`;
   }
   doc.body.appendChild(viewport);
 
@@ -161,6 +167,7 @@ export async function renderPageInSimulator(
   await host.applyPreviewBindings(doc, pageId, viewport);
   stripEditorChromeFromDom(viewport);
 
+  host.applyThemeToPreview(doc, doc.body);
   host.applyThemeToPreview(doc, viewport);
 
   const themeCss = host.getThemeCss();
@@ -173,7 +180,7 @@ export async function renderPageInSimulator(
     }
     themeStyle.textContent = themeCss.replace(
       /:root/g,
-      ".wm-simulator-viewport, .wm-theme-scope",
+      ".wm-simulator-iframe-body, .wm-simulator-viewport, .wm-theme-scope",
     );
   }
 }

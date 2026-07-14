@@ -18,6 +18,8 @@ export interface BlockManagerBlockInput {
   readonly paletteOrder?: number;
   readonly enabled?: boolean;
   readonly description?: string;
+  /** Plugin contribute bloğu → eklenti kimliği */
+  readonly extensionId?: string;
 }
 
 /**
