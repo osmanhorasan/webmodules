@@ -35,7 +35,13 @@ export type EventType =
   | "panel:visibility:changed" | "panel:size:changed" | "panel:active:changed"
   | "panel:toolbar:clicked"
   | "inspector:context"
-  | "viewport:changed";
+  | "viewport:changed"
+  | "extension:installed"
+  | "extension:updated"
+  | "extension:uninstalled"
+  | "extension:enabled"
+  | "extension:disabled"
+  | "extension:failed";
 
 export interface EventPayload<T = any> {
   readonly type: EventType;

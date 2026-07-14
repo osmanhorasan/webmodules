@@ -26,6 +26,7 @@ export const LEFT_PANEL_PREFERENCE_KEYS: readonly EditorPanelPreferenceKey[] = [
   "routes",
   "navigations",
   "theme",
+  "extensions",
 ];
 
 const PANEL_PREF_TYPE: Record<EditorPanelPreferenceKey, string> = {
@@ -37,6 +38,7 @@ const PANEL_PREF_TYPE: Record<EditorPanelPreferenceKey, string> = {
   routes: "routes",
   navigations: "navigations",
   theme: "theme",
+  extensions: "extensions",
   properties: "properties",
   api: "api",
 };
@@ -52,6 +54,7 @@ export function getDefaultEditorUiPreferences(): EditorUiPreferences {
       routes: true,
       navigations: true,
       theme: true,
+      extensions: true,
       properties: true,
       api: true,
     },
@@ -142,6 +145,11 @@ export function loadEditorUiPreferences(): EditorUiPreferences {
           defaults.panels.navigations,
         ),
         theme: mergeBool(panels, "theme", defaults.panels.theme),
+        extensions: mergeBool(
+          panels,
+          "extensions",
+          defaults.panels.extensions,
+        ),
         properties: mergeBool(panels, "properties", defaults.panels.properties),
         api: mergeBool(panels, "api", defaults.panels.api),
       },
@@ -387,6 +395,10 @@ export function resolvePanelIdForPreference(
       return ui.navigations ? (ui.navigations.panelId ?? "navigations") : "navigations";
     case "theme":
       return ui.theme ? (ui.theme.panelId ?? "theme") : "theme";
+    case "extensions":
+      return ui.extensions
+        ? (ui.extensions.panelId ?? "extensions")
+        : "extensions";
     case "properties":
       return ui.properties ? (ui.properties.panelId ?? "properties") : "properties";
     case "api":
@@ -424,6 +436,8 @@ export function editorUiPreferencesFromResolved(
         return ui.navigations !== null;
       case "theme":
         return ui.theme !== null;
+      case "extensions":
+        return ui.extensions !== null;
       case "properties":
         return ui.properties !== null;
       case "api":
@@ -445,6 +459,7 @@ export function editorUiPreferencesFromResolved(
       routes: panelEnabled("routes"),
       navigations: panelEnabled("navigations"),
       theme: panelEnabled("theme"),
+      extensions: panelEnabled("extensions"),
       properties: panelEnabled("properties"),
       api: panelEnabled("api"),
     },

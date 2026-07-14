@@ -278,6 +278,45 @@ import { ProjectSettingsController } from "../panel/project-settings.controllers
 import { PersistenceSettingsController } from "../panel/persistence-settings.controllers";
 import { EditorUiSettingsController } from "../panel/editor-ui-settings.controllers";
 import { ValidationResultsController } from "../panel/validation-results.controllers";
+import {
+  ExtensionsPanelController,
+  type ExtensionsPanelMountResult,
+} from "../panel/extensions.controllers";
+import {
+  exportUiKitFromProject,
+  installExtensionIntoHost,
+  listInstalledExtensions,
+  parseExtensionPackage,
+  packExtensionToWmkit,
+  downloadWmkitBytes,
+  setExtensionEnabledOnHost,
+  uninstallExtensionFromHost,
+  purgeOrphanExtensionsOnHost,
+  activateExtensionPackage,
+  deactivateExtensionRuntime,
+  deactivateAllExtensionRuntimes,
+  migrateProjectExtensions,
+  seedDemoUiKitRegistry,
+  applyExtensionContributions,
+  clearExtensionContributions,
+  listAllExtensionBlocks,
+  activateSandboxedPlugin,
+  terminateSandbox,
+  verifyExtensionIntegrity,
+  createHttpExtensionRegistry,
+  setExtensionRegistryClient,
+  publishExtensionToHttpRegistry,
+  setExtensionTelemetrySink,
+} from "../extension/index";
+import type {
+  ExtensionExportOptions,
+  ExtensionInstallOptions,
+  ExtensionInstallResult,
+  ExtensionPackage,
+  ExtensionSource,
+  ExtensionUninstallOptions,
+  InstalledExtension,
+} from "../../modules/extension/index";
 import { ZONE_RAIL_BTN_CLASS } from "../panel/panel-zone-rail.controllers";
 import {
   loadPersistencePreferences,
@@ -427,6 +466,8 @@ export class Editor {
   private navigationsMount?: NavigationListMountResult;
   private componentsMount?: ComponentListMountResult;
   private apiMount?: ApiEndpointsMountResult;
+  private extensionsMount?: ExtensionsPanelMountResult;
+  private bootExtensionPackages = new Map<string, ExtensionPackage>();
   private domLayersMount?: ReturnType<typeof DomLayersListController.mount>;
   private canvasEmptyMount?: ReturnType<typeof CanvasEmptyStateController.mount>;
   private apiBindBadgesMount?: ReturnType<typeof CanvasApiBindBadgesController.mount>;
@@ -476,6 +517,7 @@ export class Editor {
       this.mountNavigations();
       this.mountComponents();
       this.mountApiPanel();
+      this.mountExtensionsPanel();
       this.mountDomLayersPanel();
       this.bindPanelSyncEvents();
     }
@@ -488,6 +530,7 @@ export class Editor {
     this.mountCanvasResize();
     this.applyTheme();
     this.mountThemeSystemWatcher();
+    this.bootstrapHostExtensions();
 
     if (this.options.features.autoSave) {
       this.startAutoSave();
@@ -610,6 +653,176 @@ export class Editor {
    */
   getProject(): Readonly<ProjectSchema> {
     return this.cloneProject(this.project);
+  }
+
+  listExtensions(): readonly InstalledExtension[] {
+    return listInstalledExtensions(this.project);
+  }
+
+  /** Kurulu olmayan eklentilere ait yetim bileşen/layout/tema içeriğini temizler */
+  purgeOrphanExtensions(): boolean {
+    const { changed } = purgeOrphanExtensionsOnHost({
+      getProject: () => this.project,
+      commitProject: (next) => this.commitProject(next),
+      afterContentChanged: () => {
+        this.syncBlocksFromProject();
+        this.componentsMount?.update(this.project.components ?? []);
+        this.layoutsMount?.update();
+        this.assetsMount?.update();
+        this.themeMount?.refresh();
+        this.extensionsMount?.refresh();
+      },
+    });
+    return changed;
+  }
+
+  installExtension(
+    pkg: ExtensionPackage,
+    options: ExtensionInstallOptions = {},
+  ): ExtensionInstallResult {
+    const wasInstalled = this.listExtensions().some(
+      (e) => e.id === pkg.manifest.id,
+    );
+    const result = installExtensionIntoHost(
+      {
+        getProject: () => this.project,
+        commitProject: (next) => this.commitProject(next),
+        afterContentChanged: () => {
+          this.syncBlocksFromProject();
+          this.componentsMount?.update();
+          this.layoutsMount?.update();
+          this.assetsMount?.update();
+          this.themeMount?.refresh();
+          this.extensionsMount?.refresh();
+          this.applyTheme();
+        },
+      },
+      pkg,
+      options,
+    );
+
+    if (result.ok) {
+      this.bootExtensionPackages.set(pkg.manifest.id, pkg);
+      const installed = this.listExtensions().find(
+        (e) => e.id === pkg.manifest.id,
+      );
+      if (installed?.enabled) {
+        void this.activateInstalledExtension(pkg);
+      }
+      this.emit(wasInstalled ? "extension:updated" : "extension:installed", {
+        extensionId: pkg.manifest.id,
+        version: pkg.manifest.version,
+        result,
+      });
+    } else {
+      this.emit("extension:failed", {
+        extensionId: pkg.manifest.id,
+        errors: result.errors,
+      });
+    }
+
+    return result;
+  }
+
+  async installExtensionFromFile(
+    file: File,
+    options?: ExtensionInstallOptions,
+  ): Promise<ExtensionInstallResult> {
+    const pkg = await parseExtensionPackage(file);
+    return this.installExtension(pkg, { ...options, source: "file" });
+  }
+
+  uninstallExtension(
+    extensionId: string,
+    options: ExtensionUninstallOptions = {},
+  ): { ok: boolean; errors: string[] } {
+    clearExtensionContributions(
+      extensionId,
+      this.extensionContributionHost(),
+    );
+    terminateSandbox(extensionId);
+    void deactivateExtensionRuntime(extensionId);
+    this.bootExtensionPackages.delete(extensionId);
+    const beforeIds = new Set(
+      (this.project.components ?? []).map((c) => String(c.id)),
+    );
+    const result = uninstallExtensionFromHost(
+      {
+        getProject: () => this.project,
+        commitProject: (next) => this.commitProject(next),
+        afterContentChanged: () => {
+          this.syncBlocksFromProject();
+          this.componentsMount?.update();
+          this.layoutsMount?.update();
+          this.assetsMount?.update();
+          this.themeMount?.refresh();
+          this.extensionsMount?.refresh();
+        },
+      },
+      extensionId,
+      options,
+    );
+    if (result.ok) {
+      const removedComponents = [...beforeIds].filter(
+        (id) => !(this.project.components ?? []).some((c) => String(c.id) === id),
+      );
+      for (const id of removedComponents) {
+        this.emit("component:deleted", { componentId: id });
+      }
+      this.emit("extension:uninstalled", { extensionId });
+      // Panel cache’leri kesin tazelensin
+      this.syncBlocksFromProject();
+      this.componentsMount?.update(this.project.components ?? []);
+      this.layoutsMount?.update();
+      this.extensionsMount?.refresh();
+    }
+    return result;
+  }
+
+  setExtensionEnabled(
+    extensionId: string,
+    enabled: boolean,
+  ): { ok: boolean; errors: string[] } {
+    const result = setExtensionEnabledOnHost(
+      {
+        getProject: () => this.project,
+        commitProject: (next) => this.commitProject(next),
+      },
+      extensionId,
+      enabled,
+    );
+    if (result.ok) {
+      const pkg = this.bootExtensionPackages.get(extensionId);
+      if (enabled && pkg) {
+        void this.activateInstalledExtension(pkg);
+      } else {
+        clearExtensionContributions(
+          extensionId,
+          this.extensionContributionHost(),
+        );
+        void deactivateExtensionRuntime(extensionId);
+        this.syncBlocksFromProject();
+      }
+      this.emit(enabled ? "extension:enabled" : "extension:disabled", {
+        extensionId,
+      });
+      this.extensionsMount?.refresh();
+    }
+    return result;
+  }
+
+  exportUiKit(options: ExtensionExportOptions): ExtensionPackage {
+    return exportUiKitFromProject(this.project, options);
+  }
+
+  downloadUiKit(options: ExtensionExportOptions): void {
+    const pkg = this.exportUiKit(options);
+    const bytes = packExtensionToWmkit(pkg);
+    downloadWmkitBytes(
+      bytes,
+      `${pkg.manifest.id}.wmkit`,
+      this.rootContainer.ownerDocument,
+    );
   }
 
   /** Sayfa oluÅŸturulunca route / menÃ¼ otomatik senkronu aÃ§Ä±k mÄ± */
@@ -1708,6 +1921,25 @@ export class Editor {
       this.customToolbarHandlers.set(panelId, new Map());
     }
     this.customToolbarHandlers.get(panelId)!.set(actionId, handler);
+  }
+
+  unregisterPanelToolbarAction(panelId: ID, actionId: ID): void {
+    this.customToolbarHandlers.get(panelId)?.delete(actionId);
+  }
+
+  private extensionContributionHost() {
+    return {
+      registerPanelToolbarAction: (
+        panelId: ID,
+        actionId: ID,
+        handler: () => void,
+      ) => this.registerPanelToolbarAction(panelId, actionId, handler),
+      unregisterPanelToolbarAction: (panelId: ID, actionId: ID) =>
+        this.unregisterPanelToolbarAction(panelId, actionId),
+      setActivePanel: (zone: "left" | "right", panelId: ID) =>
+        this.setActivePanel(zone, panelId),
+      onExtensionBlocksChanged: () => this.syncBlocksFromProject(),
+    };
   }
 
   /**
@@ -4773,6 +5005,10 @@ export class Editor {
     this.componentsMount = undefined;
     this.apiMount?.destroy();
     this.apiMount = undefined;
+    this.extensionsMount?.destroy();
+    this.extensionsMount = undefined;
+    void deactivateAllExtensionRuntimes();
+    this.bootExtensionPackages.clear();
     this.domLayersMount?.destroy();
     this.domLayersMount = undefined;
     this.canvasEmptyMount?.destroy();
@@ -5604,12 +5840,15 @@ export class Editor {
   private buildBlockLibrary(): BlockLibrary {
     const config = this.options.ui.blocks;
     const externalBlocks = (config?.blocks ?? []).map(BlockControllers.fromBlockInput);
+    const extensionBlocks = listAllExtensionBlocks().map(
+      BlockControllers.fromBlockInput,
+    );
 
     return BlockControllers.buildLibrary(
       this.getPaletteComponents(),
       BlockControllers.getBuiltinDefinitions(),
       config?.includeBuiltins !== false,
-      [...externalBlocks],
+      [...externalBlocks, ...extensionBlocks],
     );
   }
 
@@ -5850,6 +6089,7 @@ export class Editor {
         navigations: null,
         components: null,
         api: null,
+        extensions: null,
         topBar: null,
       });
     }
@@ -5895,6 +6135,16 @@ export class Editor {
       onExportStaticSiteWithApi: () => this.exportStaticSiteToFile(false, true),
       onExportStaticSitePublished: () =>
         this.exportStaticSiteToFile(true, false),
+      onExportUiKit: () => {
+        const meta = this.project.metadata;
+        this.downloadUiKit({
+          id: "my.ui-kit",
+          name: meta?.name ? `${meta.name} UI Kit` : "UI Kit",
+          version: meta?.version ?? "1.0.0",
+          description: meta?.description,
+        });
+        this.toastSuccess(getMessages().extensions.exportDownloaded("my.ui-kit"));
+      },
       onImport: (file) => {
         void this.importProjectFromFile(file).catch(() => undefined);
       },
@@ -6179,6 +6429,7 @@ export class Editor {
     );
     if (!container) return;
 
+    this.purgeOrphanExtensions();
     this.componentsMount = ComponentListController.mount({
       container,
       editor: this,
@@ -6204,6 +6455,151 @@ export class Editor {
     if (!container) return;
 
     this.apiMount = ApiEndpointsController.mount({ container, editor: this });
+  }
+
+  private mountExtensionsPanel(): void {
+    const config = this.options.ui.extensions;
+    if (!config) return;
+
+    const container = this.resolvePanelContainer(
+      { ...config, panelId: config.panelId ?? "extensions" },
+      "extensions",
+    );
+    if (!container) {
+      console.warn("[Editor] Eklentiler paneli mount edilemedi.");
+      return;
+    }
+
+    this.purgeOrphanExtensions();
+    this.extensionsMount = ExtensionsPanelController.mount({
+      container,
+      editor: {
+        listExtensions: () => this.listExtensions(),
+        installExtension: (pkg, opts) => this.installExtension(pkg, opts),
+        uninstallExtension: (id, opts) => this.uninstallExtension(id, opts),
+        setExtensionEnabled: (id, enabled) =>
+          this.setExtensionEnabled(id, enabled),
+        exportUiKit: (opts) => this.exportUiKit(opts),
+        getProject: () => this.getProject(),
+        publishExtension: this.options.registryUrl
+          ? (pkg) => this.publishExtension(pkg)
+          : undefined,
+      },
+    });
+  }
+
+  private bootstrapExtensionRegistry(): void {
+    if (this.options.onExtensionTelemetry) {
+      setExtensionTelemetrySink(this.options.onExtensionTelemetry);
+    }
+    if (this.options.registryUrl?.trim()) {
+      setExtensionRegistryClient(
+        createHttpExtensionRegistry({
+          baseUrl: this.options.registryUrl.trim(),
+          apiKey: this.options.registryApiKey,
+          fallbackToMemory: true,
+        }),
+      );
+    }
+  }
+
+  async publishExtension(pkg: ExtensionPackage): Promise<void> {
+    const baseUrl = this.options.registryUrl?.trim();
+    if (!baseUrl) {
+      throw new Error(
+        "Registry URL yok. EditorOptions.registryUrl ayarlayın.",
+      );
+    }
+    await publishExtensionToHttpRegistry(
+      {
+        baseUrl,
+        apiKey: this.options.registryApiKey,
+      },
+      pkg,
+    );
+  }
+
+  private bootstrapHostExtensions(): void {
+    this.bootstrapExtensionRegistry();
+    seedDemoUiKitRegistry();
+    const packages = this.options.extensions ?? [];
+    for (const pkg of packages) {
+      this.bootExtensionPackages.set(pkg.manifest.id, pkg);
+      const existing = this.listExtensions().find((e) => e.id === pkg.manifest.id);
+      if (
+        existing &&
+        existing.version === pkg.manifest.version &&
+        existing.source === "npm"
+      ) {
+        if (existing.enabled) void this.activateInstalledExtension(pkg);
+        continue;
+      }
+      this.installExtension(pkg, {
+        source: "npm" as ExtensionSource,
+        conflict: existing ? "replace" : "skip",
+        allowUpdate: true,
+      });
+    }
+
+    // Zaten kurulu eklentilerin plugin runtime'ını yeniden etkinleştir
+    for (const installed of this.listExtensions()) {
+      if (!installed.enabled) continue;
+      const pkg = this.bootExtensionPackages.get(installed.id);
+      if (pkg) void this.activateInstalledExtension(pkg);
+    }
+  }
+
+  private async activateInstalledExtension(
+    pkg: ExtensionPackage,
+  ): Promise<void> {
+    try {
+      const integrity = verifyExtensionIntegrity(pkg);
+      if (!integrity.ok) {
+        throw new Error(
+          `Integrity doğrulanamadı (beklenen ${integrity.expected}, gelen ${integrity.actual})`,
+        );
+      }
+
+      clearExtensionContributions(
+        pkg.manifest.id,
+        this.extensionContributionHost(),
+      );
+
+      const host = {
+        getTheme: () => this.getTheme(),
+        on: (event: string, handler: (payload: unknown) => void) =>
+          this.on(event as never, handler as never),
+        notify: (message: string, level?: "info" | "warn" | "error") => {
+          if (level === "error") this.toastError(message);
+          else if (level === "warn") console.warn(`[extension] ${message}`);
+          else console.info(`[extension] ${message}`);
+        },
+      };
+
+      let runtime = null;
+      if (pkg.activate || pkg.deactivate) {
+        runtime = await activateExtensionPackage(pkg, host);
+      } else if (pkg.pluginSource?.trim()) {
+        runtime = await activateSandboxedPlugin(pkg, host);
+      }
+
+      if (runtime) {
+        applyExtensionContributions(
+          this.rootContainer,
+          runtime,
+          this.extensionContributionHost(),
+        );
+      }
+    } catch (error) {
+      console.warn(
+        `[Editor] Extension activate failed: ${pkg.manifest.id}`,
+        error,
+      );
+      this.emit("extension:failed", {
+        extensionId: pkg.manifest.id,
+        errors: [error instanceof Error ? error.message : String(error)],
+      });
+    }
   }
 
   private mountDomLayersPanel(): void {
@@ -6872,11 +7268,11 @@ export class Editor {
     const { pages, changed: pagesChanged } = normalizeProjectPageEditorIds(
       cloned.pages,
     );
-    const withIds = {
+    const withIds = migrateProjectExtensions({
       ...cloned,
       ...(layoutsChanged ? { layouts } : {}),
       ...(pagesChanged ? { pages } : {}),
-    };
+    });
     return ThemeLibraryController.ensureLibrary(withIds);
   }
 

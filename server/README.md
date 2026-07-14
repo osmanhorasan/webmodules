@@ -19,8 +19,13 @@ npm run serve
 | `POST` | `/` veya `/project` | `{ project, savedAt?, connection? }` → `{ ok, savedAt }` |
 | `GET` | `/projects` | `{ projects: [{ id, name, savedAt }] }` |
 | `GET/POST` | `/projects/:id` | Çoklu proje kaydı |
+| `GET` | `/extensions?q=` | Registry katalog arama |
+| `GET` | `/extensions/:id` | Eklenti meta |
+| `GET` | `/extensions/:id/download?version=` | `.wmkit` binary |
+| `GET` | `/extensions/:id/versions` | Sürüm listesi |
+| `POST` | `/extensions` | Yayınla `{ id, version, wmkitBase64, name?, kind?, … }` |
 
-CORS açıktır. Proje `server/data/projects/*.json` dosyalarına yazılır.
+CORS açıktır. Proje `server/data/projects/*.json`, eklentiler `server/data/extensions/` altına yazılır.
 
 Opsiyonel `WM_API_KEY` ortam değişkeni ayarlanırsa yazma isteklerinde `X-Api-Key` veya `Authorization: Bearer` gerekir.
 

@@ -20,6 +20,7 @@ import type {
   ResolvedEditorFeatures,
   ResolvedEditorOptions,
   ResolvedEditorUi,
+  ResolvedExtensionsPanel,
   ResolvedLayoutsPanel,
   ResolvedNavigationsPanel,
   ResolvedPagesPanel,
@@ -214,6 +215,19 @@ function resolveFeatures(
   };
 }
 
+function resolveExtensionsPanel(
+  value: boolean | PanelMountOptions | undefined,
+): ResolvedExtensionsPanel | null {
+  const resolved = resolvePanelMount(value, {
+    panelId: "extensions",
+  });
+  if (!resolved) return null;
+  return {
+    ...resolved,
+    panelId: resolved.panelId ?? "extensions",
+  };
+}
+
 function resolveUi(ui: EditorOptions["ui"]): ResolvedEditorUi {
   if (ui === false) {
     return {
@@ -228,6 +242,7 @@ function resolveUi(ui: EditorOptions["ui"]): ResolvedEditorUi {
       navigations: null,
       components: null,
       api: null,
+      extensions: null,
       topBar: null,
     };
   }
@@ -246,6 +261,7 @@ function resolveUi(ui: EditorOptions["ui"]): ResolvedEditorUi {
     navigations: resolveNavigationsPanel(source.navigations),
     components: resolveComponentsPanel(source.components),
     api: resolveApiPanel(source.api),
+    extensions: resolveExtensionsPanel(source.extensions),
     topBar: resolveTopBar(source.topBar),
     layout: source.layout,
     onToolbarAction: source.onToolbarAction,
@@ -270,5 +286,10 @@ export function normalizeEditorOptions(
     ),
     features: resolveFeatures(merged.features),
     ui: resolveUi(merged.ui),
+    extensions: merged.extensions ?? options.extensions,
+    registryUrl: merged.registryUrl ?? options.registryUrl,
+    registryApiKey: merged.registryApiKey ?? options.registryApiKey,
+    onExtensionTelemetry:
+      merged.onExtensionTelemetry ?? options.onExtensionTelemetry,
   };
 }

@@ -21,6 +21,7 @@ import type { Page, PageFolder } from "../page/index";
 import type { Route } from "../route/index";
 import type { Navigation } from "../navigation/index";
 import type { ProjectAPI } from "../api/index";
+import type { InstalledExtension } from "../extension/index";
 
 export interface ProjectMetadata {
   readonly name: string;
@@ -72,4 +73,6 @@ export interface ProjectSchema {
   readonly navigations?: readonly Navigation[];
   readonly api?: ProjectAPI;
   readonly config?: ProjectConfig;
+  /** Kurulu eklentiler / UI kit’ler (provenance + versiyon) */
+  readonly extensions?: readonly InstalledExtension[];
 }

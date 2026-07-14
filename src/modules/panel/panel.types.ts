@@ -34,6 +34,7 @@ export type PanelType =
   | "components"
   | "dom-layers"
   | "api"
+  | "extensions"
   | "settings"
   | "custom";
 

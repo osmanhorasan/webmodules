@@ -62,6 +62,9 @@ export interface Component {
   readonly scripts?: string;
   readonly dependencies?: readonly ID[];
   readonly version?: string;
+  /** Kurulu eklenti / UI kit kaynağı */
+  readonly extensionId?: string;
+  readonly extensionVersion?: string;
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
 }

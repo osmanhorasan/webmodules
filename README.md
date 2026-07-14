@@ -44,6 +44,35 @@ useEffect(() => {
 }, []);
 ```
 
+## Eklentiler / UI Kit
+
+Kur, kaldır, `.wmkit` export, Keşfet (registry) ve plugin runtime ürün seviyesindedir.
+
+- Yazarlık rehberi: [docs/extensions-authoring.md](docs/extensions-authoring.md)
+- Örnek paket: [examples/acme-ui-kit](examples/acme-ui-kit)
+- Registry API: [server/README.md](server/README.md) (`/extensions`)
+
+```ts
+import { Editor, defineExtension } from "webmodules";
+
+const kit = defineExtension({
+  manifest: {
+    id: "acme.kit",
+    name: "Acme",
+    version: "1.0.0",
+    kind: "ui-kit",
+    contributes: { components: true },
+  },
+  content: { components: [] },
+});
+
+new Editor({
+  container: "#app",
+  extensions: [kit],
+  registryUrl: "http://localhost:3920",
+});
+```
+
 ## 2.0.0 migration
 
 Kaldırılan deprecated export'lar için bkz. [DEPRECATIONS.md](DEPRECATIONS.md). Özet:

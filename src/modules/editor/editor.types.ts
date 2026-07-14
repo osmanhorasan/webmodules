@@ -15,6 +15,7 @@ import type { BlockManagerBlockInput } from "../block/block.config.types";
 import type { AssetType } from "../asset/asset.types";
 import type { ElementCategory } from "../element/element.types";
 import type { Layout } from "../layout/layout.types";
+import type { ExtensionPackage } from "../extension/extension.types";
 
 export type { BlockManagerBlockInput };
 
@@ -63,6 +64,9 @@ export interface EditorNavigationsPanelOptions extends PanelMountOptions {}
 /** Component yöneticisi paneli */
 export interface EditorComponentsPanelOptions extends PanelMountOptions {}
 
+/** Eklentiler / UI Kit paneli */
+export interface EditorExtensionsPanelOptions extends PanelMountOptions {}
+
 /** Üst bar */
 export interface EditorTopBarOptions {
   readonly enabled?: boolean;
@@ -104,6 +108,7 @@ export interface EditorUiOptions {
   readonly navigations?: boolean | EditorNavigationsPanelOptions;
   readonly components?: boolean | EditorComponentsPanelOptions;
   readonly api?: boolean | PanelMountOptions;
+  readonly extensions?: boolean | EditorExtensionsPanelOptions;
   readonly topBar?: boolean | EditorTopBarOptions;
   /** Gelişmiş panel layout override */
   readonly layout?: EditorPanelsConfig | readonly EditorPanelInput[];
@@ -119,12 +124,21 @@ export interface EditorUiOptions {
  * - `project`: yalnızca başlangıç snapshot'ı; runtime'da `getProject()` / `importProject()` kullanın
  * - `features`: davranış bayrakları
  * - `ui`: yerleşik paneller; `false` = headless (panel mount yok, canvas + API)
+ * - `extensions`: boot sırasında kurulacak npm / defineExtension paketleri
  */
 export interface EditorOptions {
   readonly container: HTMLElement | string;
   readonly project?: ProjectSchema;
   readonly features?: EditorFeaturesOptions;
   readonly ui?: EditorUiOptions | false;
+  readonly extensions?: readonly ExtensionPackage[];
+  /** Extension registry HTTP base (ör. http://localhost:3920) */
+  readonly registryUrl?: string;
+  readonly registryApiKey?: string;
+  /** Extension telemetry sink */
+  readonly onExtensionTelemetry?: (
+    event: import("../extension/index").ExtensionTelemetryEvent,
+  ) => void;
 }
 
 export interface ResolvedEditorFeatures {
@@ -179,6 +193,11 @@ export interface ResolvedComponentsPanel extends EditorComponentsPanelOptions {
   readonly panelId: ID;
 }
 
+export interface ResolvedExtensionsPanel extends EditorExtensionsPanelOptions {
+  readonly enabled: true;
+  readonly panelId: ID;
+}
+
 export interface ResolvedTopBar extends EditorTopBarOptions {
   readonly enabled: true;
   readonly showUndoRedo: boolean;
@@ -205,6 +224,7 @@ export interface ResolvedEditorUi {
   readonly navigations: ResolvedNavigationsPanel | null;
   readonly components: ResolvedComponentsPanel | null;
   readonly api: ResolvedPanelMount | null;
+  readonly extensions: ResolvedExtensionsPanel | null;
   readonly topBar: ResolvedTopBar | null;
   readonly layout?: EditorPanelsConfig | readonly EditorPanelInput[];
   readonly onToolbarAction?: EditorUiOptions["onToolbarAction"];
@@ -215,6 +235,11 @@ export interface ResolvedEditorOptions {
   readonly project: ProjectSchema;
   readonly features: ResolvedEditorFeatures;
   readonly ui: ResolvedEditorUi;
+  /** Boot-time npm / defineExtension paketleri */
+  readonly extensions?: readonly ExtensionPackage[];
+  readonly registryUrl?: string;
+  readonly registryApiKey?: string;
+  readonly onExtensionTelemetry?: EditorOptions["onExtensionTelemetry"];
 }
 
 export type InspectorContextType =

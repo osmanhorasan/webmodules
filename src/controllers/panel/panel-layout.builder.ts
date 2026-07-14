@@ -88,6 +88,14 @@ const PANEL_DEFS: Record<
     order: 7,
   },
   theme: { id: "theme", type: "theme", title: "Tema", zone: "left", order: 8 },
+  extensions: {
+    id: "extensions",
+    type: "extensions",
+    title: "Eklentiler",
+    zone: "left",
+    order: 9,
+    toolbar: { actions: ["refresh"] },
+  },
   canvas: { id: "canvas", type: "canvas", title: "Canvas", zone: "center", order: 0 },
   properties: {
     id: "properties",
@@ -119,6 +127,8 @@ function panelEnabled(ui: ResolvedEditorUi, key: keyof typeof PANEL_DEFS): boole
       return ui.navigations !== null;
     case "theme":
       return ui.theme !== null;
+    case "extensions":
+      return ui.extensions !== null;
     case "canvas":
       return true;
     case "properties":
@@ -144,6 +154,7 @@ function resolvePanelId(
     routes: ui.routes,
     navigations: ui.navigations,
     theme: ui.theme,
+    extensions: ui.extensions,
     properties: ui.properties,
     api: ui.api,
   };
@@ -161,6 +172,7 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
     "routes",
     "navigations",
     "theme",
+    "extensions",
   ];
 
   const panels: EditorPanel[] = [];
@@ -211,7 +223,15 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
 
 /** Sol rail grupları: Tasarım | Yapı */
 export function getLeftRailGroups(panelIds: readonly ID[]): readonly (readonly ID[])[] {
-  const design = new Set(["palette", "assets", "layouts", "components", "dom-layers", "theme"]);
+  const design = new Set([
+    "palette",
+    "assets",
+    "layouts",
+    "components",
+    "dom-layers",
+    "theme",
+    "extensions",
+  ]);
   const structure = new Set(["layers", "routes", "navigations"]);
 
   const groupA = panelIds.filter((id) => design.has(id));

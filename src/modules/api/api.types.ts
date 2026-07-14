@@ -67,6 +67,9 @@ export interface APIEndpoint {
   readonly cache?: boolean;
   readonly cacheTTL?: number;
   readonly tags?: readonly string[];
+  /** Kurulu eklenti / UI kit kaynağı */
+  readonly extensionId?: string;
+  readonly extensionVersion?: string;
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
 }

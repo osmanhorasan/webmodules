@@ -1,0 +1,13 @@
+{
+  "name": "@acme/ui-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "build:wmkit": "node ./scripts/build-wmkit.mjs"
+  },
+  "peerDependencies": {
+    "webmodules": "^2.0.0"
+  }
+}

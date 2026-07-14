@@ -92,6 +92,7 @@ export interface TopBarMountOptions {
   readonly onExportStaticSite?: () => void;
   readonly onExportStaticSiteWithApi?: () => void;
   readonly onExportStaticSitePublished?: () => void;
+  readonly onExportUiKit?: () => void;
   readonly onImport?: (file: File) => void;
   readonly onPageSelect?: (pageId: ID) => void;
   readonly onPublishToggle?: () => void;
@@ -238,6 +239,9 @@ export namespace TopBarController {
       }
       if (options.onExportStaticSiteWithApi) {
         addExportItem(t.exportZipLive, () => options.onExportStaticSiteWithApi?.());
+      }
+      if (options.onExportUiKit) {
+        addExportItem(t.exportUiKit, () => options.onExportUiKit?.());
       }
 
       const exportWrap = doc.createElement("div");

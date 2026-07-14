@@ -77,6 +77,9 @@ export interface Theme {
   readonly shadows?: ThemeShadows;
   readonly motion?: ThemeMotion;
   readonly variables?: Readonly<Record<string, string>>;
+  /** Kurulu eklenti / UI kit kaynağı */
+  readonly extensionId?: string;
+  readonly extensionVersion?: string;
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
 }

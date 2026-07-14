@@ -41,6 +41,9 @@ export interface Layout {
   readonly scripts?: string;
   readonly responsive?: boolean;
   readonly breakpoints?: Breakpoints;
+  /** Kurulu eklenti / UI kit kaynağı */
+  readonly extensionId?: string;
+  readonly extensionVersion?: string;
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
 }

@@ -12,6 +12,7 @@ export type EditorPanelPreferenceKey =
   | "routes"
   | "navigations"
   | "theme"
+  | "extensions"
   | "properties"
   | "api";
 
@@ -24,6 +25,7 @@ export interface EditorPanelPreferences {
   readonly routes: boolean;
   readonly navigations: boolean;
   readonly theme: boolean;
+  readonly extensions: boolean;
   readonly properties: boolean;
   readonly api: boolean;
 }

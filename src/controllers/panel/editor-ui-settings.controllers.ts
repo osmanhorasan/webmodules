@@ -18,6 +18,7 @@ const PANEL_FIELDS: readonly PropertyField[] = [
   { path: "panels.routes", label: "Rotalar", type: "boolean", section: "Paneller" },
   { path: "panels.navigations", label: "Navigasyon", type: "boolean", section: "Paneller" },
   { path: "panels.theme", label: "Tema", type: "boolean", section: "Paneller" },
+  { path: "panels.extensions", label: "Eklentiler", type: "boolean", section: "Paneller" },
   { path: "panels.properties", label: "Özellikler", type: "boolean", section: "Paneller" },
   { path: "panels.api", label: "API", type: "boolean", section: "Paneller" },
 ];

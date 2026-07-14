@@ -40,5 +40,8 @@ export interface Asset {
   readonly createdAt?: Timestamp;
   readonly updatedAt?: Timestamp;
   readonly version?: string;
+  /** Kurulu eklenti / UI kit kaynağı */
+  readonly extensionId?: string;
+  readonly extensionVersion?: string;
 }
 
