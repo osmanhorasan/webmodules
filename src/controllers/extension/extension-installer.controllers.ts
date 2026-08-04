@@ -61,7 +61,10 @@ export function installExtensionIntoHost(
     migrateProjectExtensions(host.getProject()),
   );
   const installed = listInstalledExtensions(project);
-  const validation = validateExtensionPackage(pkg, { installed });
+  const validation = validateExtensionPackage(pkg, {
+    installed,
+    requireIntegrity: options.requireIntegrity !== false && Boolean(pkg.manifest.integrity),
+  });
 
   if (!validation.ok) {
     emitExtensionTelemetry({

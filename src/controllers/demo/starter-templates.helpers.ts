@@ -113,5 +113,12 @@ export function createBlogListTemplateBlock(productsEndpointId?: ID): BlockDefin
   };
 }
 
-/** Varsayılan palete eklenmez; test veya `EditorOptions.ui.blocks` ile açılabilir. */
-export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [];
+/**
+ * Hazır şablon blokları — varsayılan palete otomatik eklenmez.
+ * Açmak için:
+ * `new Editor({ ui: { blocks: { blocks: [...STARTER_TEMPLATE_BLOCKS] } } })`
+ */
+export const STARTER_TEMPLATE_BLOCKS: readonly BlockDefinition[] = [
+  createProductListTemplateBlock(),
+  createBlogListTemplateBlock(),
+];

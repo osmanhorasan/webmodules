@@ -11,6 +11,9 @@ export default defineConfig({
         "src/controllers/persistence/**/*.ts",
         "src/controllers/ui/style-controls/style-bind*.ts",
         "src/controllers/html/style-bind-runtime.helpers.ts",
+        "src/controllers/extension/extension-integrity.helpers.ts",
+        "src/controllers/extension/extension-content-visibility.helpers.ts",
+        "src/controllers/extension/sha256.helpers.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.smoke.test.ts", "**/index.ts"],
       thresholds: {

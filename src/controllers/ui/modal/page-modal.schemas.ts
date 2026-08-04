@@ -30,9 +30,9 @@ export const PAGE_CREATE_MODAL: ModalConfig = {
       name: "route",
       label: "Route",
       type: "path",
-      required: true,
-      placeholder: "/",
-      defaultValue: "/",
+      required: false,
+      placeholder: "/sayfa-adi",
+      description: "Boş bırakılırsa slug’dan üretilir (örn. /bloghome).",
     },
   ],
 };
@@ -103,7 +103,8 @@ export const PAGE_FOLDER_DELETE_MODAL: ModalConfig = {
   id: "page-folder-delete",
   mode: "delete",
   title: "Klasörü Sil",
-  description: "Klasör silinir; içindeki sayfalar kök listeye taşınır.",
+  description:
+    "Klasör ve içindeki tüm alt klasörler ile sayfalar kalıcı olarak silinir.",
   confirmLabel: "Sil",
   cancelLabel: "İptal",
   destructive: true,

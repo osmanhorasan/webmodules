@@ -118,7 +118,8 @@ function panelEnabled(ui: ResolvedEditorUi, key: keyof typeof PANEL_DEFS): boole
     case "components":
       return ui.components !== null;
     case "domLayers":
-      return ui.pages !== null;
+      // Katmanlar artık Sayfalar paneli içinde; ayrı sekme yok
+      return false;
     case "layers":
       return ui.pages !== null;
     case "routes":
@@ -167,7 +168,6 @@ export function buildDefaultPanelLayout(ui: ResolvedEditorUi): EditorPanelLayout
     "assets",
     "layouts",
     "components",
-    "domLayers",
     "layers",
     "routes",
     "navigations",
@@ -228,7 +228,6 @@ export function getLeftRailGroups(panelIds: readonly ID[]): readonly (readonly I
     "assets",
     "layouts",
     "components",
-    "dom-layers",
     "theme",
     "extensions",
   ]);

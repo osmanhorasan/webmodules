@@ -1,7 +1,10 @@
 {
-  "name": "webmodules",
+  "name": "@horasan/webmodules",
   "version": "2.0.0",
   "description": "JSON/HTML tabanlı görsel web editörü motoru — canvas, API bağlama, simülatör, ZIP export",
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

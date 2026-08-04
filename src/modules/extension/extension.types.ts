@@ -22,7 +22,8 @@ export type ExtensionPermission =
   | "clipboard"
   | "panels"
   | "toolbar"
-  | "hooks";
+  | "hooks"
+  | "blocks";
 
 export interface ExtensionContributes {
   readonly components?: boolean;
@@ -111,6 +112,11 @@ export interface ExtensionInstallOptions {
   readonly source?: ExtensionSource;
   /** true ise aynı id kuruluysa update sayılır */
   readonly allowUpdate?: boolean;
+  /**
+   * Manifest’te integrity varsa doğrulamayı zorunlu kıl (varsayılan: true).
+   * false → soft warning yolu (validateExtensionPackage).
+   */
+  readonly requireIntegrity?: boolean;
 }
 
 export interface ExtensionUninstallOptions {

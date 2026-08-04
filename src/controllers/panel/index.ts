@@ -6,6 +6,8 @@ export * from "./panel.controllers.js";
 export * from "./panel.shell.js";
 export * from "./panel-list.base.js";
 export * from "./panel-layout.builder.js";
+export * from "./panel-tree.controllers.js";
+export * from "./page-folder-panel-tree.helpers.js";
 export * from "./page-list.controllers.js";
 export * from "./page-properties.controllers.js";
 export * from "./element-properties.controllers.js";

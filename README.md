@@ -1,6 +1,15 @@
-# Webmodules
+# @horasan/webmodules
 
 JSON/HTML tabanlı görsel web editörü motoru. React veya vanilla JS uygulamalarına gömülebilir.
+
+**npm:** `@horasan/webmodules` (scoped — registry adı çakışmasından kaçınmak için).
+
+## Dokümanlar
+
+- [Quickstart](docs/quickstart.md)
+- [Extensions authoring](docs/extensions-authoring.md)
+- [Threat model](docs/threat-model.md)
+- [Publish (npm)](docs/PUBLISH.md)
 
 ## Kurulum
 
@@ -21,7 +30,7 @@ npm run dev
 ## Hızlı başlangıç
 
 ```typescript
-import { Editor } from "webmodules";
+import { Editor } from "@horasan/webmodules";
 
 const editor = new Editor({
   container: "#app",
@@ -53,7 +62,7 @@ Kur, kaldır, `.wmkit` export, Keşfet (registry) ve plugin runtime ürün seviy
 - Registry API: [server/README.md](server/README.md) (`/extensions`)
 
 ```ts
-import { Editor, defineExtension } from "webmodules";
+import { Editor, defineExtension } from "@horasan/webmodules";
 
 const kit = defineExtension({
   manifest: {

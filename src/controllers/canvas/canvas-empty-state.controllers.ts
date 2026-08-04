@@ -56,12 +56,12 @@ export namespace CanvasEmptyStateController {
         description: empty.canvasDescription,
         actions: [
           {
-            label: "2 Sütun ekle",
+            label: empty.canvasAddColumns,
             primary: true,
             onClick: () => editor.insertBlock("block-col-2-50-50"),
           },
           {
-            label: "Başlık ekle",
+            label: empty.canvasAddHeading,
             onClick: () => editor.insertBlock("block-h1"),
           },
         ],

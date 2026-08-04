@@ -1,5 +1,5 @@
 /**
- * @fileoverview Editör sayfa listesi — VS Code tarzı ağaç görünümü
+ * @fileoverview Editör sayfa listesi — ortak PanelTree (Katmanlar ile aynı görünüm)
  * @module panel/page-list
  */
 import type { ID } from "../../modules/common/index";
@@ -9,35 +9,41 @@ import {
   collectOrphanPageIds,
   isPageFolderId,
 } from "../page/page-tree.helpers";
-import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
-import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import {
+  PanelTreeController,
+  type PanelTreeMountResult,
+  type PanelTreeNode,
+} from "./panel-tree.controllers";
 
-export const PAGE_LIST_ROOT_CLASS = "wm-page-list-root" as const;
-export const PAGE_LIST_CLASS = "wm-page-tree" as const;
-export const PAGE_LIST_ITEM_CLASS = "wm-page-tree-node" as const;
-export const PAGE_LIST_ITEM_ACTIVE_CLASS = "is-active" as const;
+export const PAGE_LIST_ROOT_CLASS = "wm-panel-tree-root" as const;
+export const PAGE_LIST_CLASS = "wm-panel-tree-list" as const;
+export const PAGE_LIST_ITEM_CLASS = "wm-panel-tree-item" as const;
+export const PAGE_LIST_ITEM_ACTIVE_CLASS = "is-selected" as const;
 export const PAGE_LIST_FOLDER_CLASS = "wm-page-tree-folder" as const;
 export const PAGE_LIST_STYLES_ID = "wm-page-list-styles" as const;
 
-const ICON_EDIT = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2l3 3-8 8H3v-3l8-8z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_DELETE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M6 7v5M10 7v5M4 4l.5 9a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9L12 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_ADD = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-const ICON_CHEVRON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_FOLDER = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 3.5A1.25 1.25 0 0 1 3 2.25h3.1L7.4 4H13a1.25 1.25 0 0 1 1.25 1.25v7.5A1.25 1.25 0 0 1 13 14H3a1.25 1.25 0 0 1-1.25-1.25V3.5z" fill="currentColor" opacity="0.92"/></svg>`;
-const ICON_SUBFOLDER = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 3.5A1.25 1.25 0 0 1 3 2.25h2.6L6.9 4H11a1.25 1.25 0 0 1 1.25 1.25V7H3A1.25 1.25 0 0 0 1.75 8.25V3.5z" fill="currentColor" opacity="0.85"/><path d="M2.5 8.25A1.25 1.25 0 0 1 3.75 7h8.5A1.25 1.25 0 0 1 13.5 8.25v5.5A1.25 1.25 0 0 1 12.25 15h-8.5A1.25 1.25 0 0 1 2.5 13.75v-5.5z" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>`;
-const ICON_PAGE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.75h4.6L12.25 5v8.25A1.25 1.25 0 0 1 11 14.5H4.5A1.25 1.25 0 0 1 3.25 13.25V3A1.25 1.25 0 0 1 4.5 1.75z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 2v3.25H12.25" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
-const ICON_GRIP = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="5" r="1" fill="currentColor"/><circle cx="10.5" cy="5" r="1" fill="currentColor"/><circle cx="5.5" cy="8" r="1" fill="currentColor"/><circle cx="10.5" cy="8" r="1" fill="currentColor"/><circle cx="5.5" cy="11" r="1" fill="currentColor"/><circle cx="10.5" cy="11" r="1" fill="currentColor"/></svg>`;
+/** İnce stroke — Katmanlar ikon diliyle uyumlu */
+const ICON_FOLDER = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.25A1.25 1.25 0 0 1 3.25 3h2.7l1.2 1.35H12.75A1.25 1.25 0 0 1 14 5.6v6.15A1.25 1.25 0 0 1 12.75 13H3.25A1.25 1.25 0 0 1 2 11.75V4.25z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
+const ICON_PAGE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.25 2.25h5.1L11.75 4.7v8.05A1 1 0 0 1 10.75 13.75h-6.5a1 1 0 0 1-1-1V3.25a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M9.15 2.35V4.9h2.45" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M5.5 8h5M5.5 10.25h3.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>`;
+const ICON_HOME = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 7.25 8 2.75l5.25 4.5V13a.75.75 0 0 1-.75.75H9.25v-3.5H6.75v3.5H3.5A.75.75 0 0 1 2.75 13V7.25z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
 
+function pageIcon(route: string): string {
+  const normalized = route.trim() || "/";
+  return normalized === "/" ? ICON_HOME : ICON_PAGE;
+}
 
 export interface PageListTreeState {
   readonly pages: readonly Page[];
   readonly folders: readonly PageFolder[];
   readonly treeOrder: readonly ID[];
   readonly currentPageId?: ID;
+  /** Toolbar ekleme hedefi — klasör satırı seçiliyse */
+  readonly selectedFolderId?: ID;
 }
 
 export interface PageListCallbacks {
   readonly onSelect: (pageId: ID) => void;
+  readonly onSelectFolder: (folderId: ID) => void;
   readonly onEditPage: (pageId: ID) => void;
   readonly onDeletePage: (pageId: ID) => void;
   readonly onAddPageToFolder: (folderId: ID) => void;
@@ -58,550 +64,76 @@ export interface PageListMountOptions extends PageListCallbacks, PageListTreeSta
 
 export interface PageListMountResult {
   readonly root: HTMLElement;
-  readonly list: HTMLUListElement;
+  readonly list: HTMLElement;
   update(state: PageListTreeState): void;
   destroy(): void;
 }
 
-
-function resolveMountTarget(container: HTMLElement): HTMLElement {
-  const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
-  if (body instanceof HTMLElement) {
-    return body;
-  }
-
-  if (container.classList.contains(EDITOR_PANEL_BODY_CLASS)) {
-    return container;
-  }
-
-  return container;
+function pageNode(page: Page): PanelTreeNode {
+  const route = page.route ?? "";
+  return {
+    id: page.id,
+    label: page.title,
+    title: route ? `${page.title} · ${route}` : page.title,
+    iconHtml: pageIcon(route),
+    data: { kind: "page", route },
+  };
 }
 
-function actionButton(
-  doc: Document,
-  title: string,
-  html: string,
-  onClick: () => void,
-  danger = false,
-): HTMLButtonElement {
-  const button = doc.createElement("button");
-  button.type = "button";
-  button.className = danger
-    ? "wm-page-tree-action-btn is-danger"
-    : "wm-page-tree-action-btn";
-  button.title = title;
-  button.setAttribute("aria-label", title);
-  button.innerHTML = html;
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onClick();
-  });
-  return button;
-}
-
-function createPageActions(
-  doc: Document,
-  pageId: ID,
-  callbacks: PageListCallbacks,
-): HTMLElement {
-  const actions = doc.createElement("div");
-  actions.className = "wm-page-tree-actions";
-  actions.append(
-    actionButton(doc, "Düzenle", ICON_EDIT, () => callbacks.onEditPage(pageId)),
-    actionButton(doc, "Sil", ICON_DELETE, () => callbacks.onDeletePage(pageId), true),
-  );
-  return actions;
-}
-
-function createFolderActions(
-  doc: Document,
-  folderId: ID,
-  callbacks: PageListCallbacks,
-): HTMLElement {
-  const actions = doc.createElement("div");
-  actions.className = "wm-page-tree-actions";
-  actions.append(
-    actionButton(doc, "Sayfa ekle", ICON_ADD, () =>
-      callbacks.onAddPageToFolder(folderId),
-    ),
-    actionButton(doc, "Alt klasör ekle", ICON_SUBFOLDER, () =>
-      callbacks.onAddFolderToFolder(folderId),
-    ),
-    actionButton(doc, "Düzenle", ICON_EDIT, () =>
-      callbacks.onEditFolder(folderId),
-    ),
-    actionButton(doc, "Sil", ICON_DELETE, () =>
-      callbacks.onDeleteFolder(folderId),
-      true,
-    ),
-  );
-  return actions;
-}
-
-function createTreeRow(doc: Document): HTMLDivElement {
-  const row = doc.createElement("div");
-  row.className = "wm-page-tree-row";
-  return row;
-}
-
-function createChevronSpacer(doc: Document): HTMLSpanElement {
-  const spacer = doc.createElement("span");
-  spacer.className = "wm-page-tree-chevron-spacer";
-  spacer.setAttribute("aria-hidden", "true");
-  return spacer;
-}
-
-function createPageLabel(
-  doc: Document,
-  page: Page,
-  onSelect: () => void,
-): HTMLButtonElement {
-  const label = doc.createElement("button");
-  label.type = "button";
-  label.className = "wm-page-tree-label";
-  label.title = `${page.title} (${page.route})`;
-
-  const name = doc.createElement("span");
-  name.className = "wm-page-tree-name";
-  name.textContent = page.title;
-
-  const route = doc.createElement("span");
-  route.className = "wm-page-tree-route";
-  route.textContent = page.route;
-
-  label.append(name, route);
-  label.addEventListener("click", onSelect);
-  return label;
-}
-
-function createDragHandle(
-  doc: Document,
-  id: ID,
-  kind: "page" | "folder",
-): HTMLSpanElement {
-  const handle = doc.createElement("span");
-  handle.className = "wm-page-tree-drag-handle";
-  handle.title = "Sürükleyerek sırala";
-  handle.draggable = true;
-  handle.dataset.dragId = id;
-  handle.dataset.dragKind = kind;
-  handle.innerHTML = ICON_GRIP;
-  return handle;
-}
-
-function renderPageRow(
-  doc: Document,
-  page: Page,
-  currentPageId: ID | undefined,
-  callbacks: PageListCallbacks,
-  nested = false,
-): HTMLLIElement {
-  const item = doc.createElement("li");
-  item.className = PAGE_LIST_ITEM_CLASS;
-  item.dataset.pageId = page.id;
-
-  const row = createTreeRow(doc);
-  if (currentPageId === page.id) {
-    row.classList.add(PAGE_LIST_ITEM_ACTIVE_CLASS);
-  }
-
-  if (!nested) {
-    row.appendChild(createChevronSpacer(doc));
-  }
-
-  const icon = doc.createElement("span");
-  icon.className = "wm-page-tree-icon is-page";
-  icon.innerHTML = ICON_PAGE;
-
-  row.append(
-    createDragHandle(doc, page.id, "page"),
-    icon,
-    createPageLabel(doc, page, () => callbacks.onSelect(page.id)),
-    createPageActions(doc, page.id, callbacks),
-  );
-  item.appendChild(row);
-  return item;
-}
-
-function folderContainsActivePage(
-  folder: PageFolder,
-  pageId: ID | undefined,
-  folders: readonly PageFolder[],
-): boolean {
-  if (!pageId) {
-    return false;
-  }
-
-  for (const childId of folder.childOrder) {
-    if (childId === pageId) {
-      return true;
-    }
-    if (isPageFolderId(childId, folders)) {
-      const childFolder = folders.find((entry) => entry.id === childId);
-      if (childFolder && folderContainsActivePage(childFolder, pageId, folders)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-function renderFolderBlock(
-  doc: Document,
+function buildFolderNode(
   folder: PageFolder,
   pages: readonly Page[],
   folders: readonly PageFolder[],
-  currentPageId: ID | undefined,
-  callbacks: PageListCallbacks,
-): HTMLLIElement {
-  const item = doc.createElement("li");
-  item.className = `${PAGE_LIST_FOLDER_CLASS} ${PAGE_LIST_ITEM_CLASS}`;
-  item.dataset.folderId = folder.id;
-  item.classList.toggle("is-open", !folder.collapsed);
-
-  const row = createTreeRow(doc);
-  if (folderContainsActivePage(folder, currentPageId, folders)) {
-    row.classList.add("has-active-child");
-  }
-
-  const chevron = doc.createElement("button");
-  chevron.type = "button";
-  chevron.className = "wm-page-tree-chevron";
-  chevron.title = folder.collapsed ? "Genişlet" : "Daralt";
-  chevron.setAttribute("aria-expanded", String(!folder.collapsed));
-  chevron.innerHTML = ICON_CHEVRON;
-  chevron.addEventListener("click", (event) => {
-    event.stopPropagation();
-    callbacks.onToggleFolder(folder.id);
-  });
-
-  const icon = doc.createElement("span");
-  icon.className = "wm-page-tree-icon is-folder";
-  icon.innerHTML = ICON_FOLDER;
-
-  const label = doc.createElement("button");
-  label.type = "button";
-  label.className = "wm-page-tree-label";
-  label.addEventListener("click", () => callbacks.onToggleFolder(folder.id));
-
-  const name = doc.createElement("span");
-  name.className = "wm-page-tree-name";
-  name.textContent = folder.name;
-
-  const badge = doc.createElement("span");
-  badge.className = "wm-page-tree-badge";
-  badge.textContent = String(folder.childOrder.length);
-
-  label.append(name, badge);
-  row.append(
-    createDragHandle(doc, folder.id, "folder"),
-    chevron,
-    icon,
-    label,
-    createFolderActions(doc, folder.id, callbacks),
-  );
-
-  const children = doc.createElement("ul");
-  children.className = "wm-page-tree-children";
-
+): PanelTreeNode {
+  const children: PanelTreeNode[] = [];
   for (const childId of folder.childOrder) {
     if (isPageFolderId(childId, folders)) {
-      const childFolder = folders.find((entry) => entry.id === childId);
-      if (childFolder) {
-        children.appendChild(
-          renderFolderBlock(
-            doc,
-            childFolder,
-            pages,
-            folders,
-            currentPageId,
-            callbacks,
-          ),
-        );
-      }
+      const child = folders.find((entry) => entry.id === childId);
+      if (child) children.push(buildFolderNode(child, pages, folders));
       continue;
     }
-
     const page = pages.find((entry) => entry.id === childId);
-    if (!page) {
-      continue;
-    }
-    children.appendChild(
-      renderPageRow(doc, page, currentPageId, callbacks, true),
-    );
+    if (page) children.push(pageNode(page));
   }
 
-  item.append(row, children);
-  return item;
+  return {
+    id: folder.id,
+    label: folder.name,
+    iconHtml: ICON_FOLDER,
+    acceptDropInside: true,
+    expandable: true,
+    defaultExpanded: !folder.collapsed,
+    data: { kind: "folder" },
+    children,
+  };
 }
 
-function renderTree(
-  list: HTMLUListElement,
-  state: PageListTreeState,
-  callbacks: PageListCallbacks,
-): void {
-  list.replaceChildren();
-
+function buildPageTreeNodes(state: PageListTreeState): PanelTreeNode[] {
   const pages = state.pages;
   const folders = state.folders;
   const orphans = collectOrphanPageIds(pages, state.treeOrder, folders);
-  const order = [...state.treeOrder, ...orphans].filter((id, index, all) => {
-    return all.indexOf(id) === index;
-  });
+  const order = [...state.treeOrder, ...orphans].filter(
+    (id, index, all) => all.indexOf(id) === index,
+  );
 
-  if (order.length === 0) {
-    const empty = list.ownerDocument.createElement("li");
-    empty.className = "wm-page-list-empty";
-    empty.textContent = "Henüz sayfa yok";
-    list.appendChild(empty);
-    return;
-  }
-
+  const nodes: PanelTreeNode[] = [];
   for (const id of order) {
     if (isPageFolderId(id, folders)) {
       const folder = folders.find((entry) => entry.id === id);
-      if (folder) {
-        list.appendChild(
-          renderFolderBlock(
-            list.ownerDocument,
-            folder,
-            pages,
-            folders,
-            state.currentPageId,
-            callbacks,
-          ),
-        );
-      }
+      if (folder) nodes.push(buildFolderNode(folder, pages, folders));
       continue;
     }
-
     const page = pages.find((entry) => entry.id === id);
-    if (page) {
-      list.appendChild(
-        renderPageRow(
-          list.ownerDocument,
-          page,
-          state.currentPageId,
-          callbacks,
-        ),
-      );
-    }
+    if (page) nodes.push(pageNode(page));
   }
-}
-
-const DRAG_MIME = "application/x-wm-page-tree" as const;
-
-interface DragPayload {
-  readonly id: ID;
-  readonly kind: "page" | "folder";
-}
-
-function readDragPayload(event: DragEvent): DragPayload | null {
-  const raw = event.dataTransfer?.getData(DRAG_MIME);
-  if (!raw) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(raw) as DragPayload;
-    if (parsed?.id && (parsed.kind === "page" || parsed.kind === "folder")) {
-      return parsed;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
-function resolveDropPosition(
-  row: HTMLElement,
-  clientY: number,
-  isFolder: boolean,
-): PageTreeInsertPosition {
-  const rect = row.getBoundingClientRect();
-  if (!rect.height) {
-    return "after";
-  }
-
-  const ratio = (clientY - rect.top) / rect.height;
-  if (isFolder && ratio > 0.28 && ratio < 0.72) {
-    return "inside";
-  }
-
-  return ratio < 0.5 ? "before" : "after";
-}
-
-function findDropTarget(
-  list: HTMLUListElement,
-  clientY: number,
-): { item: HTMLLIElement; row: HTMLDivElement; kind: "page" | "folder" } | null {
-  const rows = list.querySelectorAll<HTMLDivElement>(".wm-page-tree-row");
-
-  for (const row of rows) {
-    const item = row.closest(`.${PAGE_LIST_ITEM_CLASS}`);
-    if (!(item instanceof HTMLLIElement)) {
-      continue;
-    }
-
-    const rect = row.getBoundingClientRect();
-    if (clientY >= rect.top && clientY <= rect.bottom) {
-      const kind = item.classList.contains(PAGE_LIST_FOLDER_CLASS) ? "folder" : "page";
-      return { item, row, kind };
-    }
-  }
-
-  return null;
-}
-
-function clearDropMarkers(list: HTMLUListElement): void {
-  for (const row of list.querySelectorAll(".wm-page-tree-row")) {
-    row.classList.remove("is-dragging", "is-drop-before", "is-drop-after");
-  }
-
-  for (const folder of list.querySelectorAll(`.${PAGE_LIST_FOLDER_CLASS}`)) {
-    folder.classList.remove("is-drop-inside");
-  }
-}
-
-function attachPageTreeDragDrop(
-  list: HTMLUListElement,
-  callbacks: PageListCallbacks,
-): () => void {
-  let draggingId: ID | null = null;
-
-  const onDragStart = (event: DragEvent) => {
-    const handle = (event.target as HTMLElement | null)?.closest(
-      ".wm-page-tree-drag-handle[data-drag-id]",
-    );
-    if (!(handle instanceof HTMLElement)) {
-      return;
-    }
-
-    const id = handle.dataset.dragId as ID | undefined;
-    const kind = handle.dataset.dragKind as DragPayload["kind"] | undefined;
-    if (!id || !kind) {
-      return;
-    }
-
-    draggingId = id;
-    event.dataTransfer?.setData(DRAG_MIME, JSON.stringify({ id, kind }));
-    event.dataTransfer!.effectAllowed = "move";
-
-    const row = handle.closest(".wm-page-tree-row");
-    if (row instanceof HTMLElement) {
-      row.classList.add("is-dragging");
-    }
-  };
-
-  const onDragOver = (event: DragEvent) => {
-    if (!draggingId) {
-      return;
-    }
-
-    event.preventDefault();
-    event.dataTransfer!.dropEffect = "move";
-
-    clearDropMarkers(list);
-
-    const target = findDropTarget(list, event.clientY);
-    if (!target) {
-      return;
-    }
-
-    const targetId =
-      (target.item.dataset.pageId as ID | undefined) ??
-      (target.item.dataset.folderId as ID | undefined);
-    if (!targetId || targetId === draggingId) {
-      return;
-    }
-
-    const position = resolveDropPosition(target.row, event.clientY, target.kind === "folder");
-    if (position === "inside" && target.kind === "folder") {
-      target.item.classList.add("is-drop-inside");
-      return;
-    }
-
-    target.row.classList.add(
-      position === "before" ? "is-drop-before" : "is-drop-after",
-    );
-  };
-
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-
-    const payload = readDragPayload(event) ?? (draggingId
-      ? { id: draggingId, kind: "page" as const }
-      : null);
-
-    const target = findDropTarget(list, event.clientY);
-    clearDropMarkers(list);
-    draggingId = null;
-
-    if (!payload || !target || !callbacks.onReorder) {
-      return;
-    }
-
-    const targetId =
-      (target.item.dataset.pageId as ID | undefined) ??
-      (target.item.dataset.folderId as ID | undefined);
-    if (!targetId || payload.id === targetId) {
-      return;
-    }
-
-    const position = resolveDropPosition(target.row, event.clientY, target.kind === "folder");
-    callbacks.onReorder(payload.id, targetId, position);
-  };
-
-  const onDragEnd = () => {
-    draggingId = null;
-    clearDropMarkers(list);
-  };
-
-  list.addEventListener("dragstart", onDragStart);
-  list.addEventListener("dragover", onDragOver);
-  list.addEventListener("drop", onDrop);
-  list.addEventListener("dragend", onDragEnd);
-
-  return () => {
-    list.removeEventListener("dragstart", onDragStart);
-    list.removeEventListener("dragover", onDragOver);
-    list.removeEventListener("drop", onDrop);
-    list.removeEventListener("dragend", onDragEnd);
-    clearDropMarkers(list);
-  };
+  return nodes;
 }
 
 export namespace PageListController {
   export function mount(options: PageListMountOptions): PageListMountResult {
-    const doc = options.container.ownerDocument;
-    ensureWebmodulesStyles(doc);
-
-    const target = resolveMountTarget(options.container);
-
-    let root = target.querySelector(`.${PAGE_LIST_ROOT_CLASS}`) as HTMLElement | null;
-    let list = target.querySelector(`.${PAGE_LIST_CLASS}`) as HTMLUListElement | null;
-
-    if (!root) {
-      root = doc.createElement("div");
-      root.className = PAGE_LIST_ROOT_CLASS;
-      list = doc.createElement("ul");
-      list.className = PAGE_LIST_CLASS;
-      root.appendChild(list);
-      target.appendChild(root);
-    } else if (list) {
-      list.className = PAGE_LIST_CLASS;
-    }
-
-    if (!list) {
-      list = doc.createElement("ul");
-      list.className = PAGE_LIST_CLASS;
-      root.appendChild(list);
-    }
-
     const callbacks: PageListCallbacks = {
       onSelect: options.onSelect,
+      onSelectFolder: options.onSelectFolder,
       onEditPage: options.onEditPage,
       onDeletePage: options.onDeletePage,
       onAddPageToFolder: options.onAddPageToFolder,
@@ -612,25 +144,67 @@ export namespace PageListController {
       onReorder: options.onReorder,
     };
 
-    const initialState: PageListTreeState = {
+    let state: PageListTreeState = {
       pages: options.pages,
       folders: options.folders,
       treeOrder: options.treeOrder,
       currentPageId: options.currentPageId,
+      selectedFolderId: options.selectedFolderId,
     };
 
-    renderTree(list, initialState, callbacks);
-    const cleanupDragDrop = attachPageTreeDragDrop(list, callbacks);
+    const resolveSelectedId = (next: PageListTreeState): string | undefined =>
+      next.selectedFolderId ?? next.currentPageId;
+
+    const tree: PanelTreeMountResult = PanelTreeController.mount({
+      container: options.container,
+      nodes: buildPageTreeNodes(state),
+      selectedId: resolveSelectedId(state),
+      searchPlaceholder: "Sayfa ara…",
+      emptyText: "Henüz sayfa yok",
+      emptyFilteredText: "Eşleşen sayfa yok",
+      expandAllByDefault: true,
+      draggable: Boolean(callbacks.onReorder),
+      matchQuery: (node, query) => {
+        const hay = [node.id, node.label, node.data?.route, node.data?.kind]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(query);
+      },
+      onSelect: (id, node) => {
+        if (node.data?.kind === "folder") {
+          callbacks.onSelectFolder(id as ID);
+          return;
+        }
+        if (node.data?.kind === "page") {
+          callbacks.onSelect(id as ID);
+        }
+      },
+      onToggle: (id) => {
+        callbacks.onToggleFolder(id as ID);
+      },
+      canReorderPair: () => true,
+      onReorder: (sourceId, targetId, position) => {
+        callbacks.onReorder?.(
+          sourceId as ID,
+          targetId as ID,
+          position as PageTreeInsertPosition,
+        );
+      },
+    });
 
     return {
-      root,
-      list,
-      update(state) {
-        renderTree(list, state, callbacks);
+      root: tree.root,
+      list: tree.root.querySelector(`.${PAGE_LIST_CLASS}`) as HTMLElement,
+      update(next) {
+        state = next;
+        tree.update({
+          nodes: buildPageTreeNodes(state),
+          selectedId: resolveSelectedId(state),
+        });
       },
       destroy() {
-        cleanupDragDrop();
-        root?.remove();
+        tree.destroy();
       },
     };
   }

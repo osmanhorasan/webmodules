@@ -1,10 +1,12 @@
 /**
- * @fileoverview Extension package integrity (stable content hash)
+ * @fileoverview Extension package integrity (SHA-256 content hash)
  * @module extension/integrity
  */
 import type { Asset } from "../../modules/asset/index";
 import type { ExtensionManifest, ExtensionPackage } from "../../modules/extension/index";
+import { sha256DigestTag, sha256DigestTagFromString } from "./sha256.helpers";
 
+/** Legacy FNV — yalnızca eski paketleri doğrulamak için */
 function fnv1aFromBytes(bytes: Uint8Array): string {
   let h = 2166136261;
   for (let i = 0; i < bytes.length; i++) {
@@ -52,7 +54,7 @@ export function canonicalizeAssetsForIntegrity(
     const dataBytes = asset.url?.startsWith("data:")
       ? decodeDataUrlToBytes(asset.url)
       : undefined;
-    const contentDigest = dataBytes ? fnv1aFromBytes(dataBytes) : undefined;
+    const contentDigest = dataBytes ? sha256DigestTag(dataBytes) : undefined;
 
     return {
       id: asset.id,
@@ -88,8 +90,15 @@ export function buildIntegrityPayload(pkg: ExtensionPackage): string {
   });
 }
 
-/** Sync integrity — pack / validate yolu için */
+/** Sync integrity — pack / validate yolu (SHA-256) */
 export function computeExtensionIntegritySync(pkg: ExtensionPackage): string {
+  return sha256DigestTagFromString(buildIntegrityPayload(pkg));
+}
+
+/** Eski FNV etiketi — yalnızca verify legacy */
+export function computeExtensionIntegrityLegacyFnv(
+  pkg: ExtensionPackage,
+): string {
   return fnv1aHex(buildIntegrityPayload(pkg));
 }
 
@@ -106,7 +115,11 @@ export function verifyExtensionIntegrity(pkg: ExtensionPackage): {
 } {
   const expected = pkg.manifest.integrity;
   if (!expected) return { ok: true };
-  const actual = computeExtensionIntegritySync(pkg);
+
+  const actual = expected.startsWith("sha256-fnv1a:")
+    ? computeExtensionIntegrityLegacyFnv(pkg)
+    : computeExtensionIntegritySync(pkg);
+
   return { ok: actual === expected, expected, actual };
 }
 

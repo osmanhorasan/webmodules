@@ -55,12 +55,29 @@ export type ModalSubmitHandler<T extends Record<string, unknown> = Record<string
   result: ModalSubmitResult<T>,
 ) => void | Promise<void>;
 
+/**
+ * Kaynak alan değişince hedef alanları doldurur.
+ * Kullanıcı hedefi elle düzenlediyse üzerine yazmaz.
+ */
+export interface ModalFieldSync {
+  readonly source: string;
+  readonly targets: Readonly<
+    Record<string, (sourceValue: string, values: Record<string, string>) => string>
+  >;
+  /**
+   * true (varsayılan): modal açılınca bir kez uygular (oluşturma).
+   * false: yalnızca kaynak alan değişince uygular (düzenleme — mevcut slug/route korunur).
+   */
+  readonly applyOnOpen?: boolean;
+}
+
 export interface ModalOpenOptions<T extends Record<string, unknown> = Record<string, unknown>> {
   readonly config: ModalConfig;
   readonly initialValues?: Partial<T>;
   readonly onSubmit: ModalSubmitHandler<T>;
   readonly onCancel?: () => void;
   readonly mountTarget?: HTMLElement | string;
+  readonly fieldSync?: ModalFieldSync;
 }
 
 export interface ModalHandle {

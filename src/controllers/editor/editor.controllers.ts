@@ -1,12 +1,12 @@
-﻿/**
- * @fileoverview Ana Web Editor sÄ±nÄ±fÄ±
+/**
+ * @fileoverview Ana Web Editor sınıfı
  * @module core/Editor
  *
- * Ne iÅŸ yapar?
- * `Editor` sÄ±nÄ±fÄ± proje, sayfa, bileÅŸen, tema, route, navigation, drag-drop, history, auto-save, render ve event yÃ¶netimini tek API'de birleÅŸtirir.
+ * Ne iş yapar?
+ * `Editor` sınıfı proje, sayfa, bileşen, tema, route, navigation, drag-drop, history, auto-save, render ve event yönetimini tek API'de birleştirir.
  *
- * Nerede kullanÄ±lÄ±r?
- * - Harici tÃ¼ketici uygulamalar (web editÃ¶r UI) â€” paket index'inden henÃ¼z export edilmiyor
+ * Nerede kullanılır?
+ * - Harici tüketici uygulamalar (web editör UI) — paket index'inden henüz export edilmiyor
  */
 import { Asset } from "../../modules/asset/asset.types";
 import { ID, Timestamp, Path, type Selector } from "../../modules/common/core.types";
@@ -55,8 +55,12 @@ import {
   addFolderToTree,
   addPageToTree,
   movePageTreeNode,
+  collectFolderAncestorNames,
+  findNodeParentFolderId,
+  removeFolderCascadeFromTree,
   removeIdFromTree,
   resolvePageTree,
+  slugifyPathSegment,
   toggleFolderCollapsed,
   updateFolderInTree,
 } from "../page/page-tree.helpers";
@@ -238,6 +242,7 @@ import {
   removePageDependents,
   syncAllPagesDependents,
   syncPageDependents,
+  uniquifyPageRoutePath,
 } from "./page-sync.helpers";
 import {
   NavigationListController,
@@ -393,6 +398,7 @@ import {
   projectNeedsAssetHydration,
 } from "./project-asset-blob-storage.helpers";
 import {
+  EDITOR_PANEL_BODY_CLASS,
   EDITOR_ROOT_CLASS,
   PanelShell,
   resolvePanelSelector,
@@ -461,6 +467,8 @@ export class Editor {
   private addedRootClass = false;
   private pageListMount?: PageListMountResult;
   private pageCreateTargetFolderId?: ID;
+  /** Sayfalar tree — seçili klasör (toolbar ekleme hedefi) */
+  private selectedPageFolderId?: ID;
   private pageFolderCreateTargetId?: ID;
   private inspectorMount?: InspectorMountResult;
   private themeMount?: ThemePropertiesMountResult;
@@ -511,7 +519,7 @@ export class Editor {
   private topBarKeyDownHandler?: (event: KeyboardEvent) => void;
   private lastSaveError?: string;
   private uiPreferences: EditorUiPreferences;
-  /** DB backend aÃ§Ä±kken seedâ†’DB overwrite yarÄ±ÅŸÄ±nÄ± engeller */
+  /** DB backend açıkken seed→DB overwrite yarışını engeller */
   private databaseBootstrapPending = false;
 
   constructor(options: EditorOptions) {
@@ -544,7 +552,6 @@ export class Editor {
       this.mountComponents();
       this.mountApiPanel();
       this.mountExtensionsPanel();
-      this.mountDomLayersPanel();
       this.bindPanelSyncEvents();
     }
 
@@ -621,7 +628,7 @@ export class Editor {
       this.assetsMount?.update();
       this.refreshCurrentPageCanvas();
     } catch (error) {
-      console.warn("[Editor] KayÄ±tlÄ± asset verileri yÃ¼klenemedi:", error);
+      console.warn("[Editor] Kayıtlı asset verileri yüklenemedi:", error);
     }
   }
 
@@ -657,7 +664,7 @@ export class Editor {
       this.applyExternalProject(loaded);
       this.toastSuccess(getMessages().toast.dbLoaded);
     } catch (error) {
-      console.warn("[Editor] VeritabanÄ±ndan proje yÃ¼klenemedi:", error);
+      console.warn("[Editor] Veritabanından proje yüklenemedi:", error);
       this.toastError(
         getMessages().toast.dbLoadFailedDetail(
           this.errorMessage(error, getMessages().toast.dbLoadFailed),
@@ -768,7 +775,7 @@ export class Editor {
   }
 
   /**
-   * Proje ÅŸemasÄ±nÄ± dÃ¶ndÃ¼rÃ¼r
+   * Proje şemasını döndürür
    */
   getProject(): Readonly<ProjectSchema> {
     return this.cloneProject(this.project);
@@ -1019,14 +1026,14 @@ export class Editor {
     );
   }
 
-  /** Sayfa oluÅŸturulunca route / menÃ¼ otomatik senkronu aÃ§Ä±k mÄ± */
+  /** Sayfa oluşturulunca route / menü otomatik senkronu açık mı */
   isPageSyncEnabled(): boolean {
     if (!this.options.ui.enabled) return false;
     return this.options.ui.routes?.syncWithPages ?? true;
   }
 
   /**
-   * Mevcut editÃ¶r durumunu dÃ¶ndÃ¼rÃ¼r
+   * Mevcut editör durumunu döndürür
    */
   getState(): Readonly<EditorState> {
     return { ...this.state };
@@ -1103,7 +1110,12 @@ export class Editor {
     });
 
     this.topBarMount?.updateLayoutModeBanner();
-    this.restoreLeftPanelAfterEdit();
+    // Bloklar’da kalmasın — Layout sekmesine dön (Bileşenler ile aynı)
+    this.leftPanelBeforeEditMode = undefined;
+    this.activateLeftPanel(this.resolveLayoutsPanelId());
+    this.selectedLayoutId = layoutId;
+    this.layoutsMount?.update(this.project.layouts ?? [], layoutId);
+
     const pageId = this.state.currentPage;
     if (pageId) {
       this.renderPage(pageId);
@@ -1114,7 +1126,7 @@ export class Editor {
   }
 
   /**
-   * Component iÃ§eriÄŸini canvas Ã¼zerinde dÃ¼zenleme moduna geÃ§er
+   * Component içeriğini canvas üzerinde düzenleme moduna geçer
    */
   enterComponentEditMode(componentId: ID): void {
     const cleared = resolveEnterComponentEdit(
@@ -1207,7 +1219,7 @@ export class Editor {
   }
 
   /**
-   * Master component gÃ¼ncellendiÄŸinde sayfa ve layout'lardaki baÄŸlÄ± Ã¶rnekleri senkronize eder.
+   * Master component güncellendiğinde sayfa ve layout'lardaki bağlı örnekleri senkronize eder.
    */
   private propagateComponentInstances(componentId: ID): number {
     const component = this.project.components?.find((entry) => entry.id === componentId);
@@ -1233,7 +1245,7 @@ export class Editor {
   }
 
   /**
-   * Layout master gÃ¼ncellendiÄŸinde bu layout'u kullanan sayfalarÄ± yeniden oluÅŸturur.
+   * Layout master güncellendiğinde bu layout'u kullanan sayfaları yeniden oluşturur.
    */
   private propagateLayoutToPages(layoutId: ID): number {
     const count = countPagesUsingLayout(this.project, layoutId, resolvePageLayoutId);
@@ -1425,14 +1437,14 @@ export class Editor {
   }
 
   /**
-   * EditÃ¶rÃ¼n ana kapsayÄ±cÄ±sÄ±nÄ± dÃ¶ndÃ¼rÃ¼r (root shell)
+   * Editörün ana kapsayıcısını döndürür (root shell)
    */
   getContainer(): HTMLElement {
     return this.rootContainer;
   }
 
   /**
-   * Canvas panelinin render hedefini dÃ¶ndÃ¼rÃ¼r
+   * Canvas panelinin render hedefini döndürür
    */
   getCanvasContainer(): HTMLElement {
     return this.canvasContainer;
@@ -1506,7 +1518,7 @@ export class Editor {
     this.apiBindBadgesMount?.refresh();
     ToastController.info(
       this.rootContainer.ownerDocument,
-      next ? "API rozetleri aÃ§Ä±k" : "API rozetleri kapalÄ±",
+      next ? "API rozetleri açık" : "API rozetleri kapalı",
     );
   }
 
@@ -1569,13 +1581,13 @@ export class Editor {
     this.codeEditorMount?.syncFromModel();
   }
 
-  /** SÃ¼rÃ¼kle-bÄ±rak ve taÅŸÄ±ma tutamacÄ±nÄ±n baÄŸlÄ± olduÄŸu viewport Ã§erÃ§evesi */
+  /** Sürükle-bırak ve taşıma tutamacının bağlı olduğu viewport çerçevesi */
   private getCanvasDropRoot(): HTMLElement {
     return this.canvasViewportMount?.frame ?? this.canvasContainer;
   }
 
   /**
-   * Canvas Ã¼zerinde element seÃ§er veya seÃ§imi kaldÄ±rÄ±r
+   * Canvas üzerinde element seçer veya seçimi kaldırır
    */
   selectElement(elementId: string | null): void {
     if (!elementId) {
@@ -1654,7 +1666,7 @@ export class Editor {
   }
 
   /**
-   * SeÃ§ili elementin JSON modelini dÃ¶ndÃ¼rÃ¼r
+   * Seçili elementin JSON modelini döndürür
    */
   getSelectedElement(): HTMLElementTypes | null {
     const elementId = this.state.selectedElement;
@@ -1778,13 +1790,13 @@ export class Editor {
     const page = this.getPageOrThrow(pageId);
     const located = findEditableElement(this.project, page, containerElementId);
     if (!located) {
-      throw new Error(`Element bulunamadÄ±: ${containerElementId}`);
+      throw new Error(`Element bulunamadı: ${containerElementId}`);
     }
 
     const attrs = (located.element.attributes ?? {}) as Record<string, unknown>;
     const endpointId = attrs[CONTENT_API_ENDPOINT_ATTR];
     if (typeof endpointId !== "string" || !endpointId.trim()) {
-      throw new Error("Ã–nce konteyner iÃ§in Ä°Ã§erik API seÃ§in.");
+      throw new Error("Önce konteyner için İçerik API seçin.");
     }
 
     const payload = await ComponentDataRuntimeController.fetchEndpointPayload(
@@ -1841,7 +1853,7 @@ export class Editor {
     if (shouldFetchSchema) {
       void this.fetchComponentDataSchema(componentId).catch((error) => {
         console.warn(
-          "[Editor] Component API ÅŸemasÄ± yÃ¼klenemedi:",
+          "[Editor] Component API şeması yüklenemedi:",
           error instanceof Error ? error.message : error,
         );
         this.inspectorMount?.refresh();
@@ -1883,7 +1895,7 @@ export class Editor {
     if (shouldFetchSchema) {
       void this.fetchPageApiContainerSchema(containerElementId).catch((error) => {
         console.warn(
-          "[Editor] Sayfa API ÅŸemasÄ± yÃ¼klenemedi:",
+          "[Editor] Sayfa API şeması yüklenemedi:",
           error instanceof Error ? error.message : error,
         );
         this.inspectorMount?.refresh();
@@ -1914,14 +1926,14 @@ export class Editor {
     );
 
     if (!endpoints.some((endpoint) => endpoint.id === endpointId)) {
-      throw new Error(`API endpoint bulunamadÄ±: ${endpointId}`);
+      throw new Error(`API endpoint bulunamadı: ${endpointId}`);
     }
 
     this.updateProjectApi({ endpoints });
   }
 
   /**
-   * SeÃ§ili elementi gÃ¼nceller
+   * Seçili elementi günceller
    */
   updateSelectedElement(updates: Partial<HTMLElementTypes>): void {
     const elementId = this.state.selectedElement;
@@ -1930,7 +1942,7 @@ export class Editor {
   }
 
   /**
-   * Element siler; argÃ¼man verilmezse seÃ§ili element silinir
+   * Element siler; argüman verilmezse seçili element silinir
    */
   deleteElement(elementId?: string): void {
     const targetId = elementId ?? this.state.selectedElement;
@@ -1946,7 +1958,7 @@ export class Editor {
   }
 
   /**
-   * SeÃ§ili Ã¶ÄŸeyi component olarak kaydetme modalÄ±nÄ± aÃ§ar
+   * Seçili öğeyi component olarak kaydetme modalını açar
    */
   promptSaveSelectionAsComponent(): void {
     const element = this.getSelectedElement();
@@ -1974,7 +1986,7 @@ export class Editor {
   }
 
   /**
-   * SeÃ§ili Ã¶ÄŸeyi layout olarak kaydetme modalÄ±nÄ± aÃ§ar
+   * Seçili öğeyi layout olarak kaydetme modalını açar
    */
   promptSaveSelectionAsLayout(): void {
     const element = this.getSelectedElement();
@@ -2005,7 +2017,7 @@ export class Editor {
   }
 
   /**
-   * SeÃ§ili canvas Ã¶ÄŸesini component kÃ¼tÃ¼phanesine kaydeder
+   * Seçili canvas öğesini component kütüphanesine kaydeder
    */
   saveSelectedElementAsComponent(
     options: SaveElementAsComponentOptions,
@@ -2028,7 +2040,7 @@ export class Editor {
         type: "component",
         category: options.category ?? "custom",
         label: options.name,
-        description: "Canvas Ã¶ÄŸesinden oluÅŸturuldu",
+        description: "Canvas öğesinden oluşturuldu",
       },
     });
 
@@ -2049,7 +2061,7 @@ export class Editor {
   }
 
   /**
-   * SeÃ§ili canvas Ã¶ÄŸesini layout kÃ¼tÃ¼phanesine kaydeder
+   * Seçili canvas öğesini layout kütüphanesine kaydeder
    */
   saveSelectedElementAsLayout(
     options: SaveElementAsLayoutOptions,
@@ -2109,7 +2121,7 @@ export class Editor {
   }
 
   /**
-   * Belirtilen panelin DOM kapsayÄ±cÄ±sÄ±nÄ± dÃ¶ndÃ¼rÃ¼r
+   * Belirtilen panelin DOM kapsayıcısını döndürür
    */
   getPanelContainer(panelId: ID): HTMLElement | undefined {
     const panel = this.panelLayout.panels.find((p) => p.id === panelId);
@@ -2120,7 +2132,7 @@ export class Editor {
   }
 
   /**
-   * Ã–zel toolbar aksiyonu handler'Ä± kaydeder
+   * Özel toolbar aksiyonu handler'ı kaydeder
    */
   registerPanelToolbarAction(
     panelId: ID,
@@ -2153,7 +2165,7 @@ export class Editor {
   }
 
   /**
-   * Proje ÅŸemasÄ±nÄ± gÃ¼nceller
+   * Proje şemasını günceller
    */
   setProject(project: ProjectSchema): void {
     this.commitProject(project);
@@ -2161,7 +2173,7 @@ export class Editor {
   }
 
   /**
-   * Proje metadata'sÄ±nÄ± gÃ¼nceller
+   * Proje metadata'sını günceller
    */
   updateMetadata(metadata: Partial<ProjectMetadata>): void {
     const next: ProjectSchema = {
@@ -2201,7 +2213,7 @@ export class Editor {
   }
 
   /**
-   * Sayfa gÃ¼nceller
+   * Sayfa günceller
    */
   updatePage(pageId: ID, updates: Partial<Page>): void {
     const { items, updated } = this.updateCollection(this.project.pages, pageId, page => ({
@@ -2209,7 +2221,7 @@ export class Editor {
       ...updates,
       id: pageId,
       updatedAt: this.now(),
-    }), `Sayfa bulunamadÄ±: ${pageId}`);
+    }), `Sayfa bulunamadı: ${pageId}`);
 
     this.commitProject({ ...this.project, pages: items });
     this.emit('page:updated', { page: updated });
@@ -2228,10 +2240,29 @@ export class Editor {
   }
 
   /**
+   * Route senkronu path çakışmasını çözünce sayfa.route’u sessiz günceller
+   * (yeniden sync tetiklemez).
+   */
+  patchPageRoute(pageId: ID, route: Path): void {
+    const pages = this.project.pages ?? [];
+    const current = pages.find((page) => page.id === pageId);
+    if (!current || current.route === route) return;
+
+    this.commitProject({
+      ...this.project,
+      pages: pages.map((page) =>
+        page.id === pageId
+          ? { ...page, route, updatedAt: this.now() }
+          : page,
+      ),
+    });
+  }
+
+  /**
    * Sayfa siler
    */
   removePage(pageId: ID): void {
-    const { items } = this.removeFromCollection(this.project.pages, pageId, `Sayfa bulunamadÄ±: ${pageId}`);
+    const { items } = this.removeFromCollection(this.project.pages, pageId, `Sayfa bulunamadı: ${pageId}`);
     const tree = resolvePageTree(this.project);
     const nextTree = removeIdFromTree(tree.treeOrder, tree.folders, pageId);
     this.commitProject({
@@ -2281,13 +2312,58 @@ export class Editor {
 
   removePageFolder(folderId: ID): void {
     const tree = resolvePageTree(this.project);
-    const nextTree = removeIdFromTree(tree.treeOrder, tree.folders, folderId);
+    const nextTree = removeFolderCascadeFromTree(
+      tree.treeOrder,
+      tree.folders,
+      folderId,
+    );
+    if (nextTree.removedFolderIds.length === 0) {
+      return;
+    }
+
+    const pages = this.project.pages ?? [];
+    const removePageSet = new Set(nextTree.removedPageIds);
+    const remainingPages = pages.filter((page) => !removePageSet.has(page.id));
+
+    if (remainingPages.length === 0 && pages.length > 0) {
+      console.warn("[Editor] Son sayfaları da sileceği için klasör silinemez");
+      this.toastError("Son sayfaları da sileceği için klasör silinemez");
+      return;
+    }
+
+    const currentDeleted =
+      Boolean(this.state.currentPage) &&
+      removePageSet.has(this.state.currentPage as ID);
+
     this.commitProject({
       ...this.project,
+      pages: remainingPages,
       pageTreeOrder: nextTree.treeOrder,
       pageFolders: nextTree.folders,
     });
+
+    if (
+      this.selectedPageFolderId &&
+      nextTree.removedFolderIds.includes(this.selectedPageFolderId)
+    ) {
+      this.selectedPageFolderId = undefined;
+    }
+
+    for (const pageId of nextTree.removedPageIds) {
+      this.emit("page:deleted", { pageId });
+      removePageDependents(this, pageId);
+    }
+
+    if (currentDeleted) {
+      const next = remainingPages[0];
+      if (next) {
+        this.renderPage(next.id);
+      }
+    }
+
     this.syncPageList();
+    this.routesMount?.update();
+    this.navigationsMount?.update();
   }
 
   togglePageFolder(folderId: ID): void {
@@ -2335,7 +2411,7 @@ export class Editor {
   }
 
   /**
-   * Component gÃ¼nceller
+   * Component günceller
    */
   updateComponent(componentId: ID, updates: Partial<Component>): void {
     const { items, updated } = this.updateCollection(this.project.components, componentId, component => ({
@@ -2343,7 +2419,7 @@ export class Editor {
       ...updates,
       id: componentId,
       updatedAt: this.now(),
-    }), `Component bulunamadÄ±: ${componentId}`);
+    }), `Component bulunamadı: ${componentId}`);
 
     this.commitProject({ ...this.project, components: items });
     this.emit('component:updated', { component: updated });
@@ -2353,13 +2429,13 @@ export class Editor {
    * Component siler
    */
   removeComponent(componentId: ID): void {
-    const { items } = this.removeFromCollection(this.project.components, componentId, `Component bulunamadÄ±: ${componentId}`);
+    const { items } = this.removeFromCollection(this.project.components, componentId, `Component bulunamadı: ${componentId}`);
     this.commitProject({ ...this.project, components: items });
     this.emit('component:deleted', { componentId });
   }
 
   /**
-   * SayfayÄ± render eder
+   * Sayfayı render eder
    */
   renderPage(pageId: ID, target?: HTMLElement | string): HTMLElement | null {
     if (this.state.componentEditMode) {
@@ -2427,7 +2503,7 @@ export class Editor {
   }
 
   /**
-   * Mevcut block kÃ¼tÃ¼phanesini dÃ¶ndÃ¼rÃ¼r
+   * Mevcut block kütüphanesini döndürür
    */
   getBlocks(): BlockLibrary {
     return this.blockLibrary;
@@ -2470,7 +2546,7 @@ export class Editor {
   }
 
   /**
-   * Hedef element altÄ±na yeni element ekler (nested)
+   * Hedef element altına yeni element ekler (nested)
    */
   insertElementAt(
     targetElementId: ID,
@@ -2555,7 +2631,7 @@ export class Editor {
   }
 
   /**
-   * Canvas Ã¶ÄŸesini sÃ¼rÃ¼kleyerek taÅŸÄ±r veya kardeÅŸler arasÄ±nda sÄ±ralar
+   * Canvas öğesini sürükleyerek taşır veya kardeşler arasında sıralar
    */
   moveElement(
     draggedId: ID,
@@ -2673,7 +2749,7 @@ export class Editor {
   }
 
   /**
-   * Sayfa iÃ§eriÄŸini gÃ¼nceller ve canvas'Ä± tek kaynaktan yeniden Ã§izer
+   * Sayfa içeriğini günceller ve canvas'ı tek kaynaktan yeniden çizer
    */
   private commitPageContent(
     pageId: ID,
@@ -2701,7 +2777,7 @@ export class Editor {
   }
 
   /**
-   * Element gÃ¼nceller (aÄŸaÃ§ iÃ§inde data-wm-element-id ile)
+   * Element günceller (ağaç içinde data-wm-element-id ile)
    */
   updateElement(elementId: string, updates: Partial<HTMLElementTypes>, pageId?: ID): void {
     const componentId = this.state.componentEditMode;
@@ -2714,7 +2790,7 @@ export class Editor {
       );
 
       if (!updatedRoot) {
-        throw new Error(`Element bulunamadÄ±: ${elementId}`);
+        throw new Error(`Element bulunamadı: ${elementId}`);
       }
 
       this.commitComponentElement(componentId, updatedRoot[0]!);
@@ -2756,7 +2832,7 @@ export class Editor {
       );
 
       if (!updatedStructure) {
-        throw new Error(`Element bulunamadÄ±: ${elementId}`);
+        throw new Error(`Element bulunamadı: ${elementId}`);
       }
 
       this.commitLayoutStructure(layoutEditId, updatedStructure[0]!);
@@ -2829,7 +2905,7 @@ export class Editor {
       : undefined;
 
     if (!layout) {
-      throw new Error(`Element bulunamadÄ±: ${elementId}`);
+      throw new Error(`Element bulunamadı: ${elementId}`);
     }
 
     const updatedStructure = updateElementInTree(
@@ -2839,7 +2915,7 @@ export class Editor {
     );
 
     if (!updatedStructure) {
-      throw new Error(`Element bulunamadÄ±: ${elementId}`);
+      throw new Error(`Element bulunamadı: ${elementId}`);
     }
 
     this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
@@ -2896,7 +2972,7 @@ export class Editor {
     if (layoutEditId) {
       const layout = getLayoutFromProject(this.project, layoutEditId);
       if (elementId === this.layoutRootElementId(layoutEditId)) {
-        throw new Error("Layout kÃ¶k Ã¶ÄŸesi silinemez");
+        throw new Error("Layout kök öğesi silinemez");
       }
 
       const updatedStructure = removeElementFromTree([layout.structure], elementId);
@@ -2944,16 +3020,16 @@ export class Editor {
       : undefined;
 
     if (!layout) {
-      throw new Error(`Element bulunamadÄ±: ${elementId}`);
+      throw new Error(`Element bulunamadı: ${elementId}`);
     }
 
     if (elementId === this.layoutRootElementId(layoutId!)) {
-      throw new Error("Layout kÃ¶k Ã¶ÄŸesi silinemez");
+      throw new Error("Layout kök öğesi silinemez");
     }
 
     const updatedStructure = removeElementFromTree([layout.structure], elementId);
     if (!updatedStructure) {
-      throw new Error(`Element bulunamadÄ±: ${elementId}`);
+      throw new Error(`Element bulunamadı: ${elementId}`);
     }
 
     this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
@@ -2968,7 +3044,7 @@ export class Editor {
   }
 
   /**
-   * Path string'e gÃ¶re element silme (Ã¶rn: "element[2].children[0]")
+   * Path string'e göre element silme (örn: "element[2].children[0]")
    */
   private removeElementByPath(elements: HTMLElementTypes[], path: string): HTMLElementTypes[] | null {
     try {
@@ -2994,10 +3070,10 @@ export class Editor {
       const rootElement = elements[rootIdx] as any;
       if (!rootElement) return null;
 
-      // Child indices (root hariÃ§)
+      // Child indices (root hariç)
       const childIndices = parts.slice(1);
 
-      // Root element'ten baÅŸlayarak tÃ¼m path'i yeniden oluÅŸtur
+      // Root element'ten başlayarak tüm path'i yeniden oluştur
       const updatedRoot = this.removeFromElementPath(rootElement, childIndices);
       if (updatedRoot === null) return null;
     
@@ -3012,13 +3088,13 @@ export class Editor {
   }
 
   /**
-   * Element path'inden belirli bir child'Ä± sil
+   * Element path'inden belirli bir child'ı sil
    */
   private removeFromElementPath(element: any, path: number[]): any | null {
     if (path.length === 0) return element;
 
     if (path.length === 1) {
-      // Son seviye - child'Ä± sil
+      // Son seviye - child'ı sil
       const idx = path[0];
       if (!element.children || !Array.isArray(element.children)) return null;
       if (idx < 0 || idx >= element.children.length) return null;
@@ -3061,7 +3137,7 @@ export class Editor {
       if (el.children && Array.isArray(el.children) && el.children.length > 0) {
         const updatedChildren = this.removeNestedElement([...el.children] as HTMLElementTypes[], elementId);
         if (updatedChildren !== null) {
-          // Children'da bulundu, gÃ¼ncellenmiÅŸ children ile yeni element oluÅŸtur
+          // Children'da bulundu, güncellenmiş children ile yeni element oluştur
           const updatedEl = { ...el, children: updatedChildren };
           return [
             ...elements.slice(0, i),
@@ -3082,21 +3158,21 @@ export class Editor {
   }
 
   /**
-   * Event listener kaldÄ±rÄ±r
+   * Event listener kaldırır
    */
   off<T = any>(type: EventType, handler: EventHandler<T>): void {
     this.eventEmitter.off(type, handler);
   }
 
   /**
-   * Event yayÄ±nlar
+   * Event yayınlar
    */
   private emit<T = any>(type: EventType, data: T): void {
     this.eventEmitter.emit(type, data, 'Editor');
   }
 
   /**
-   * Projeyi kaydeder (dÄ±ÅŸarÄ± aktarÄ±r)
+   * Projeyi kaydeder (dışarı aktarır)
    */
   exportProject(): ProjectSchema {
     return this.cloneProject(this.project);
@@ -3415,7 +3491,7 @@ export class Editor {
         }
       })
       .catch((error) => {
-        console.warn("[Editor] Site ZIP dÄ±ÅŸa aktarÄ±lamadÄ±:", error);
+        console.warn("[Editor] Site ZIP dışa aktarılamadı:", error);
         this.toastError(
           getMessages().toast.exportFailedDetail(
             this.errorMessage(error, getMessages().toast.exportFailed),
@@ -3455,7 +3531,7 @@ export class Editor {
       this.options.ui.topBar?.onImport?.(this.project);
       this.toastSuccess(getMessages().toast.imported);
     } catch (error) {
-      console.warn("[Editor] Proje iÃ§e aktarÄ±lamadÄ±:", error);
+      console.warn("[Editor] Proje içe aktarılamadı:", error);
       this.toastError(
         getMessages().toast.importFailedDetail(
           this.errorMessage(error, getMessages().toast.importFailed),
@@ -3473,7 +3549,7 @@ export class Editor {
   }
 
   /**
-   * Projeyi yÃ¼kler
+   * Projeyi yükler
    */
   importProject(project: ProjectSchema): void {
     this.setProject(project);
@@ -3481,7 +3557,7 @@ export class Editor {
   }
 
   /**
-   * Undo iÅŸlemi
+   * Undo işlemi
    */
   undo(): boolean {
     if (!this.options.features.history || this.historyIndex <= 0) {
@@ -3497,7 +3573,7 @@ export class Editor {
   }
 
   /**
-   * Redo iÅŸlemi
+   * Redo işlemi
    */
   redo(): boolean {
     if (!this.options.features.history || this.historyIndex >= this.history.length - 1) {
@@ -3513,7 +3589,7 @@ export class Editor {
   }
 
   /**
-   * GeÃ§miÅŸi temizler
+   * Geçmişi temizler
    */
   clearHistory(): void {
     this.history = [this.cloneProject(this.project)];
@@ -3522,7 +3598,7 @@ export class Editor {
   }
 
   /**
-   * Projeyi geÃ§miÅŸe kaydeder
+   * Projeyi geçmişe kaydeder
    */
   private saveToHistory(): void {
     if (!this.options.features.history) return;
@@ -3541,7 +3617,7 @@ export class Editor {
   }
 
   /**
-   * Durumu "deÄŸiÅŸtirilmiÅŸ" olarak iÅŸaretler
+   * Durumu "değiştirilmiş" olarak işaretler
    */
   private markDirty(): void {
     this.updateState({ isDirty: true });
@@ -3549,7 +3625,7 @@ export class Editor {
   }
 
   /**
-   * Durumu "kaydedilmiÅŸ" olarak iÅŸaretler
+   * Durumu "kaydedilmiş" olarak işaretler
    */
   markSaved(): void {
     this.updateState({ isDirty: false, lastSaved: this.now() });
@@ -3558,7 +3634,7 @@ export class Editor {
   }
 
   /**
-   * Otomatik kaydetmeyi baÅŸlatÄ±r
+   * Otomatik kaydetmeyi başlatır
    */
   private startAutoSave(): void {
     if (this.autoSaveTimer) {
@@ -3586,7 +3662,7 @@ export class Editor {
   }
 
   // ============================================
-  // Layout YÃ¶netimi
+  // Layout Yönetimi
   // ============================================
 
   /**
@@ -3599,7 +3675,7 @@ export class Editor {
   }
 
   /**
-   * Layout gÃ¼nceller
+   * Layout günceller
    */
   updateLayout(layoutId: ID, updates: Partial<Layout>): void {
     const { items, updated } = this.updateCollection(this.project.layouts, layoutId, layout => ({
@@ -3607,7 +3683,7 @@ export class Editor {
       ...updates,
       id: layoutId,
       updatedAt: this.now(),
-    }), `Layout bulunamadÄ±: ${layoutId}`);
+    }), `Layout bulunamadı: ${layoutId}`);
 
     this.commitProject({ ...this.project, layouts: items });
     this.emit('layout:updated', { layout: updated });
@@ -3617,7 +3693,7 @@ export class Editor {
    * Layout siler
    */
   removeLayout(layoutId: ID): void {
-    const { items } = this.removeFromCollection(this.project.layouts, layoutId, `Layout bulunamadÄ±: ${layoutId}`);
+    const { items } = this.removeFromCollection(this.project.layouts, layoutId, `Layout bulunamadı: ${layoutId}`);
     this.commitProject({ ...this.project, layouts: items });
     this.emit('layout:deleted', { layoutId });
   }
@@ -3632,7 +3708,7 @@ export class Editor {
   }
 
   /**
-   * Sayfa iÃ§in Ã§Ã¶zÃ¼mlenen layout kimliÄŸi (sayfa â†’ route â†’ varsayÄ±lan)
+   * Sayfa için çözümlenen layout kimliği (sayfa → route → varsayılan)
    */
   getResolvedLayoutIdForPage(pageId: ID): ID | undefined {
     const page = this.getPageOrThrow(pageId);
@@ -3854,7 +3930,7 @@ export class Editor {
 
         const renderResult = RenderControllers.renderPage(page);
         if (renderResult.status !== "completed") {
-          console.warn("[Editor] Ã–nizleme HTML Ã¼retilemedi", renderResult.errors);
+          console.warn("[Editor] Önizleme HTML üretilemedi", renderResult.errors);
           this.toastError(getMessages().toast.previewFailed);
           return;
         }
@@ -3873,7 +3949,7 @@ export class Editor {
         window.open(url, "_blank", "noopener,noreferrer");
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       } catch (error) {
-        console.warn("[Editor] Ã–nizleme aÃ§Ä±lamadÄ±:", error);
+        console.warn("[Editor] Önizleme açılamadı:", error);
         this.toastError(
           getMessages().toast.exportFailedDetail(
             this.errorMessage(error, getMessages().toast.previewFailed),
@@ -4020,7 +4096,7 @@ export class Editor {
   }
 
   // ============================================
-  // Panel YÃ¶netimi
+  // Panel Yönetimi
   // ============================================
 
   getPanelLayout(): Readonly<EditorPanelLayout> {
@@ -4107,7 +4183,7 @@ export class Editor {
   }
 
   /**
-   * Sol panelde Bloklar sekmesini aÃ§ar (component dÃ¼zenleme sÄ±rasÄ±nda element eklemek iÃ§in)
+   * Sol panelde Bloklar sekmesini açar (component düzenleme sırasında element eklemek için)
    */
   focusBlocksPanel(): void {
     this.activateLeftPanel(this.resolveBlocksPanelId());
@@ -4142,11 +4218,11 @@ export class Editor {
   }
 
   // ============================================
-  // Theme YÃ¶netimi
+  // Theme Yönetimi
   // ============================================
 
   /**
-   * Tema kÃ¼tÃ¼phanesini dÃ¶ndÃ¼rÃ¼r
+   * Tema kütüphanesini döndürür
    */
   getThemes(): readonly Theme[] {
     return filterOutDisabledExtensionContent(
@@ -4156,7 +4232,7 @@ export class Editor {
   }
 
   /**
-   * Aktif proje temasÄ±nÄ± dÃ¶ndÃ¼rÃ¼r
+   * Aktif proje temasını döndürür
    */
   getTheme(): Theme | null {
     return JSON.parse(
@@ -4165,7 +4241,7 @@ export class Editor {
   }
 
   /**
-   * Aktif temayÄ± deÄŸiÅŸtirir
+   * Aktif temayı değiştirir
    */
   setActiveTheme(themeId: ID): void {
     const next = ThemeLibraryController.setActiveTheme(this.project, themeId);
@@ -4238,7 +4314,7 @@ export class Editor {
   }
 
   /**
-   * Preset'ten yeni tema oluÅŸturur
+   * Preset'ten yeni tema oluşturur
    */
   createTheme(name?: string, preset: "light" | "dark" = "light"): void {
     const next = ThemeLibraryController.createFromPreset(this.project, preset, name);
@@ -4250,7 +4326,7 @@ export class Editor {
   }
 
   /**
-   * TemayÄ± kopyalar
+   * Temayı kopyalar
    */
   duplicateTheme(themeId?: ID): void {
     const targetId =
@@ -4262,7 +4338,7 @@ export class Editor {
   }
 
   /**
-   * TemayÄ± siler
+   * Temayı siler
    */
   removeTheme(themeId?: ID): void {
     const targetId =
@@ -4275,7 +4351,7 @@ export class Editor {
   }
 
   /**
-   * Aktif temayÄ± gÃ¼nceller
+   * Aktif temayı günceller
    */
   updateTheme(updates: Partial<Theme>): void {
     const activeId = ThemeLibraryController.getActiveThemeId(this.project);
@@ -4292,7 +4368,7 @@ export class Editor {
   }
 
   /**
-   * Tema CSS Ã§Ä±ktÄ±sÄ± Ã¼retir
+   * Tema CSS çıktısı üretir
    */
   exportThemeCss(themeId?: ID): string {
     const targetId =
@@ -4301,7 +4377,7 @@ export class Editor {
       (item) => item.id === targetId,
     );
     if (!theme) {
-      throw new Error(`Theme bulunamadÄ±: ${targetId}`);
+      throw new Error(`Theme bulunamadı: ${targetId}`);
     }
     return ThemeControllers.toCss(theme);
   }
@@ -4316,7 +4392,7 @@ export class Editor {
     const theme = themes.find((item) => item.id === targetThemeId);
 
     if (!theme) {
-      throw new Error(`Theme bulunamadÄ±: ${targetThemeId}`);
+      throw new Error(`Theme bulunamadı: ${targetThemeId}`);
     }
 
     const doc = this.rootContainer.ownerDocument;
@@ -4332,7 +4408,7 @@ export class Editor {
   }
 
   // ============================================
-  // Route YÃ¶netimi
+  // Route Yönetimi
   // ============================================
 
   /**
@@ -4345,14 +4421,14 @@ export class Editor {
   }
 
   /**
-   * Route gÃ¼nceller
+   * Route günceller
    */
   updateRoute(routeId: ID, updates: Partial<Route>): void {
     const { items, updated } = this.updateCollection(this.project.routes, routeId, route => ({
       ...route,
       ...updates,
       id: routeId,
-    }), `Route bulunamadÄ±: ${routeId}`);
+    }), `Route bulunamadı: ${routeId}`);
 
     this.commitProject({ ...this.project, routes: items });
     this.emit('route:updated', { route: updated });
@@ -4362,7 +4438,7 @@ export class Editor {
    * Route siler
    */
   removeRoute(routeId: ID): void {
-    const { items } = this.removeFromCollection(this.project.routes, routeId, `Route bulunamadÄ±: ${routeId}`);
+    const { items } = this.removeFromCollection(this.project.routes, routeId, `Route bulunamadı: ${routeId}`);
     this.commitProject({ ...this.project, routes: items });
     this.emit('route:deleted', { routeId });
   }
@@ -4404,12 +4480,12 @@ export class Editor {
   }
 
   /**
-   * Route'a gÃ¶re sayfayÄ± render eder
+   * Route'a göre sayfayı render eder
    */
   navigate(path: Path): void {
     const route = this.project.routes?.find((r: { path: any; }) => r.path === path);
     if (!route) {
-      throw new Error(`Route bulunamadÄ±: ${path}`);
+      throw new Error(`Route bulunamadı: ${path}`);
     }
 
     if (route.page) {
@@ -4422,7 +4498,7 @@ export class Editor {
   }
 
   // ============================================
-  // Navigation YÃ¶netimi
+  // Navigation Yönetimi
   // ============================================
 
   /**
@@ -4435,14 +4511,14 @@ export class Editor {
   }
 
   /**
-   * Navigation gÃ¼nceller
+   * Navigation günceller
    */
   updateNavigation(navigationId: ID, updates: Partial<Navigation>): void {
     const { items, updated } = this.updateCollection(this.project.navigations, navigationId, navigation => ({
       ...navigation,
       ...updates,
       id: navigationId,
-    }), `Navigation bulunamadÄ±: ${navigationId}`);
+    }), `Navigation bulunamadı: ${navigationId}`);
 
     this.commitProject({ ...this.project, navigations: items });
     this.emit('navigation:updated', { navigation: updated });
@@ -4486,13 +4562,13 @@ export class Editor {
    * Navigation siler
    */
   removeNavigation(navigationId: ID): void {
-    const { items } = this.removeFromCollection(this.project.navigations, navigationId, `Navigation bulunamadÄ±: ${navigationId}`);
+    const { items } = this.removeFromCollection(this.project.navigations, navigationId, `Navigation bulunamadı: ${navigationId}`);
     this.commitProject({ ...this.project, navigations: items });
     this.emit('navigation:deleted', { navigationId });
   }
 
   /**
-   * Navigation'Ä± render eder
+   * Navigation'ı render eder
    */
   renderNavigation(navigationId: ID, target?: HTMLElement | string): HTMLElement | null {
     const navigation = this.getNavigationOrThrow(navigationId);
@@ -4507,7 +4583,7 @@ export class Editor {
   }
 
   /**
-   * Navigation'Ä± HTMLElement'e dÃ¶nÃ¼ÅŸtÃ¼rÃ¼r
+   * Navigation'ı HTMLElement'e dönüştürür
    */
   private createNavigationElement(navigation: Navigation): HTMLElementTypes {
     const navTag = navigation.type === 'header' ? 'header'
@@ -4530,7 +4606,7 @@ export class Editor {
   }
 
   /**
-   * Navigation item'Ä± HTMLElement'e dÃ¶nÃ¼ÅŸtÃ¼rÃ¼r
+   * Navigation item'ı HTMLElement'e dönüştürür
    */
   private createNavigationItemElement(item: any): HTMLElementTypes {
     const link = item.route || item.url || '#';
@@ -4550,7 +4626,7 @@ export class Editor {
   }
 
   // ============================================
-  // Asset YÃ¶netimi
+  // Asset Yönetimi
   // ============================================
 
   /**
@@ -4563,7 +4639,7 @@ export class Editor {
   }
 
   /**
-   * Asset gÃ¼nceller
+   * Asset günceller
    */
   updateAsset(assetId: ID, updates: Partial<Asset>): void {
     const { items, updated } = this.updateCollection(this.project.assets, assetId, asset => ({
@@ -4571,7 +4647,7 @@ export class Editor {
       ...updates,
       id: assetId,
       updatedAt: this.now(),
-    }), `Asset bulunamadÄ±: ${assetId}`);
+    }), `Asset bulunamadı: ${assetId}`);
 
     this.commitProject({ ...this.project, assets: items });
     this.emit('asset:updated', { asset: updated });
@@ -4581,7 +4657,7 @@ export class Editor {
    * Asset siler
    */
   removeAsset(assetId: ID): void {
-    const { items } = this.removeFromCollection(this.project.assets, assetId, `Asset bulunamadÄ±: ${assetId}`);
+    const { items } = this.removeFromCollection(this.project.assets, assetId, `Asset bulunamadı: ${assetId}`);
     const globalStyleIds = this.project.config?.globalStyleAssetIds?.filter((id) => id !== assetId);
     const globalScriptIds = this.project.config?.globalScriptAssetIds?.filter((id) => id !== assetId);
     const styleChanged =
@@ -4610,7 +4686,7 @@ export class Editor {
   }
 
   /**
-   * Asset'i dÃ¶ndÃ¼rÃ¼r
+   * Asset'i döndürür
    */
   getAsset(assetId: ID): Asset | undefined {
     return this.project.assets?.find((a: { id: any; }) => a.id === assetId);
@@ -4726,7 +4802,7 @@ export class Editor {
   }
 
   /**
-   * Asset yÃ¼kler (upload simÃ¼lasyonu)
+   * Asset yükler (upload simülasyonu)
    */
   uploadAsset(file: File, metadata?: Partial<Asset>): Promise<Asset> {
     return new Promise((resolve, reject) => {
@@ -4771,7 +4847,7 @@ export class Editor {
   }
 
   /**
-   * MIME type'dan asset type'a dÃ¶nÃ¼ÅŸtÃ¼rÃ¼r
+   * MIME type'dan asset type'a dönüştürür
    */
   private getAssetTypeFromMime(mimeType: string): string {
     if (mimeType.startsWith('image/')) return 'image';
@@ -4785,7 +4861,7 @@ export class Editor {
   }
 
   // ============================================
-  // Drag & Drop YÃ¶netimi
+  // Drag & Drop Yönetimi
   // ============================================
 
   /**
@@ -4796,14 +4872,14 @@ export class Editor {
   }
 
   /**
-   * Drop zone kaldÄ±rÄ±r
+   * Drop zone kaldırır
    */
   unregisterDropZone(dropZoneId: ID): void {
     this.dropZones.delete(dropZoneId);
   }
 
   /**
-   * Drag iÅŸlemini baÅŸlatÄ±r
+   * Drag işlemini başlatır
    */
   startDrag(element: HTMLElementTypes, elementId?: ID): void {
     if (!this.options.features.dragDrop) return;
@@ -4821,7 +4897,7 @@ export class Editor {
   }
 
   /**
-   * Drop iÅŸlemini gerÃ§ekleÅŸtirir
+   * Drop işlemini gerçekleştirir
    */
   handleDrop(dropZoneId: ID, targetIndex?: number): boolean {
     if (!this.dragDropState.isDragging || !this.dragDropState.draggedElement) {
@@ -4866,7 +4942,7 @@ export class Editor {
   }
 
   /**
-   * Drag iÅŸlemini iptal eder
+   * Drag işlemini iptal eder
    */
   cancelDrag(): void {
     this.draggedBlockId = null;
@@ -4883,7 +4959,7 @@ export class Editor {
   }
 
   /**
-   * Drop'un geÃ§erli olup olmadÄ±ÄŸÄ±nÄ± kontrol eder
+   * Drop'un geçerli olup olmadığını kontrol eder
    */
   private validateDrop(element: HTMLElementTypes, dropZone: DropZone): boolean {
     if (!dropZone.validationRules || dropZone.validationRules.length === 0) {
@@ -4903,14 +4979,14 @@ export class Editor {
   }
 
   /**
-   * Drag & Drop durumunu dÃ¶ndÃ¼rÃ¼r
+   * Drag & Drop durumunu döndürür
    */
   getDragDropState(): Readonly<DragDropState> {
     return { ...this.dragDropState };
   }
 
   // ============================================
-  // Validation YÃ¶netimi
+  // Validation Yönetimi
   // ============================================
 
   /**
@@ -4935,7 +5011,7 @@ export class Editor {
   }
 
   /**
-   * SayfayÄ± validate eder
+   * Sayfayı validate eder
    */
   validatePage(pageId: ID): ValidationResult {
     if (!this.options.features.validation) {
@@ -4946,14 +5022,14 @@ export class Editor {
     if (!page) {
       return {
         valid: false,
-        errors: [{ field: 'page', message: `Sayfa bulunamadÄ±: ${pageId}`, code: 'NOT_FOUND' }],
+        errors: [{ field: 'page', message: `Sayfa bulunamadı: ${pageId}`, code: 'NOT_FOUND' }],
         warnings: [],
       };
     }
 
     const errors: any[] = [];
     if (!page.title) {
-      errors.push({ field: 'title', message: 'Sayfa baÅŸlÄ±ÄŸÄ± gerekli', code: 'REQUIRED' });
+      errors.push({ field: 'title', message: 'Sayfa başlığı gerekli', code: 'REQUIRED' });
     }
     if (!page.route) {
       errors.push({ field: 'route', message: 'Sayfa route gerekli', code: 'REQUIRED' });
@@ -4974,7 +5050,7 @@ export class Editor {
     if (!component) {
       return {
         valid: false,
-        errors: [{ field: 'component', message: `Component bulunamadÄ±: ${componentId}`, code: 'NOT_FOUND' }],
+        errors: [{ field: 'component', message: `Component bulunamadı: ${componentId}`, code: 'NOT_FOUND' }],
         warnings: [],
       };
     }
@@ -5001,7 +5077,7 @@ export class Editor {
         if (rule.type === 'required' && !element.content && (!element.children || element.children.length === 0)) {
           errors.push({
             field: 'content',
-            message: rule.message || 'Ä°Ã§erik gerekli',
+            message: rule.message || 'İçerik gerekli',
             code: 'REQUIRED',
             rule,
           });
@@ -5079,11 +5155,11 @@ export class Editor {
   }
 
   /**
-   * Factory'den oluÅŸturur
+   * Factory'den oluşturur
    */
   createFromFactory<T = any>(name: string, ...args: any[]): T | Promise<T> {
     if (!this.options.features.factory) {
-      throw new Error('Factory desteÄŸi aktif deÄŸil');
+      throw new Error('Factory desteği aktif değil');
     }
 
     const result = this.factoryRegistry.create(name, ...args);
@@ -5092,14 +5168,14 @@ export class Editor {
   }
 
   /**
-   * Factory'nin kayÄ±tlÄ± olup olmadÄ±ÄŸÄ±nÄ± kontrol eder
+   * Factory'nin kayıtlı olup olmadığını kontrol eder
    */
   hasFactory(name: string): boolean {
     return this.factoryRegistry.has(name);
   }
 
   /**
-   * TÃ¼m factory'leri dÃ¶ndÃ¼rÃ¼r
+   * Tüm factory'leri döndürür
    */
   getFactories(): readonly string[] {
     return this.factoryRegistry.getAll();
@@ -5110,21 +5186,21 @@ export class Editor {
   // ============================================
 
   /**
-   * HTMLElement builder dÃ¶ndÃ¼rÃ¼r
+   * HTMLElement builder döndürür
    */
   createElementBuilder(tag: keyof HTMLElementTagNameMap): HTMLElementBuilder {
     return new HTMLElementBuilder(tag);
   }
 
   /**
-   * Component builder dÃ¶ndÃ¼rÃ¼r
+   * Component builder döndürür
    */
   createComponentBuilder(): ComponentBuilder {
     return new ComponentBuilder();
   }
 
   /**
-   * Page builder dÃ¶ndÃ¼rÃ¼r
+   * Page builder döndürür
    */
   createPageBuilder(): PageBuilder {
     return new PageBuilder();
@@ -5135,35 +5211,35 @@ export class Editor {
   // ============================================
 
   /**
-   * HTMLElement kontrolÃ¼
+   * HTMLElement kontrolü
    */
   isHTMLElement(value: any): value is HTMLElementTypes {
     return isHTMLElement(value);
   }
 
   /**
-   * Component kontrolÃ¼
+   * Component kontrolü
    */
   isComponent(value: any): value is Component {
     return isComponent(value);
   }
 
   /**
-   * Page kontrolÃ¼
+   * Page kontrolü
    */
   isPage(value: any): value is Page {
     return isPage(value);
   }
 
   /**
-   * Asset kontrolÃ¼
+   * Asset kontrolü
    */
   isAsset(value: any): value is Asset {
     return isAsset(value);
   }
 
   /**
-   * EditÃ¶rÃ¼ temizler ve kaynaklarÄ± serbest bÄ±rakÄ±r
+   * Editörü temizler ve kaynakları serbest bırakır
    */
   destroy(): void {
     if (this.destroyed) return;
@@ -5270,7 +5346,7 @@ export class Editor {
   }
 
   // ============================================
-  // YardÄ±mcÄ±lar
+  // Yardımcılar
   // ============================================
 
   private mountPanelShell(): void {
@@ -5288,7 +5364,7 @@ export class Editor {
       (panel) => panel.type === "canvas",
     );
     if (!canvasPanel?.container || typeof canvasPanel.container === "string") {
-      throw new Error("Canvas panel container Ã§Ã¶zÃ¼mlenemedi");
+      throw new Error("Canvas panel container çözümlenemedi");
     }
     this.canvasPanelHost = canvasPanel.container;
     this.canvasViewportMount = CanvasViewportController.wrap(this.canvasPanelHost);
@@ -5393,12 +5469,12 @@ export class Editor {
 
     if (panel.type === "layers") {
       if (action === "folder") {
-        this.handlePageFolderToolbarAdd();
+        this.handlePageFolderToolbarAdd(this.selectedPageFolderId);
         return;
       }
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
-          this.handlePageToolbarAdd();
+          this.handlePageToolbarAdd(this.selectedPageFolderId);
           break;
         case "delete":
           this.handlePageToolbarDelete();
@@ -5547,15 +5623,6 @@ export class Editor {
       return;
     }
 
-    if (panel.type === "dom-layers") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "refresh":
-          this.domLayersMount?.refresh();
-          break;
-      }
-      return;
-    }
-
     if (panel.type === "api") {
       switch (action as PanelToolbarBuiltinAction) {
         case "add":
@@ -5590,31 +5657,107 @@ export class Editor {
   }
 
   private slugify(value: string): string {
-    return value
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, "-")
-      .replace(/[^a-z0-9-/]/g, "");
+    return slugifyPathSegment(value);
+  }
+
+  private resolveFolderPathPrefixes(folderId?: ID): {
+    slugPrefix: string;
+    routePrefix: string;
+  } {
+    if (!folderId) {
+      return { slugPrefix: "", routePrefix: "" };
+    }
+    const tree = resolvePageTree(this.project);
+    const segments = collectFolderAncestorNames(folderId, tree.folders).map(
+      (name) => slugifyPathSegment(name),
+    );
+    return {
+      slugPrefix: segments.join("-"),
+      routePrefix: segments.join("/"),
+    };
   }
 
   private handlePageToolbarAdd(folderId?: ID): void {
     this.pageCreateTargetFolderId = folderId;
+    const { slugPrefix, routePrefix } = this.resolveFolderPathPrefixes(folderId);
+
+    const deriveSlug = (title: string): string => {
+      const trimmed = title.trim();
+      if (!trimmed) return slugPrefix ? `${slugPrefix}-` : "";
+      const leaf = slugifyPathSegment(trimmed);
+      return slugPrefix ? `${slugPrefix}-${leaf}` : leaf;
+    };
+
+    const deriveRoute = (title: string): string => {
+      const trimmed = title.trim();
+      if (!trimmed) return routePrefix ? `/${routePrefix}/` : "";
+      const leaf = slugifyPathSegment(trimmed);
+      return routePrefix ? `/${routePrefix}/${leaf}` : `/${leaf}`;
+    };
 
     this.openEditorModal<{
       title: string;
       name: string;
       route: string;
     }>({
-      config: PAGE_CREATE_MODAL,
+      config: {
+        ...PAGE_CREATE_MODAL,
+        description: routePrefix
+          ? `Üst klasör: ${routePrefix} — slug ve route otomatik dolar, istersen değiştir.`
+          : PAGE_CREATE_MODAL.description,
+        fields: PAGE_CREATE_MODAL.fields.map((field) => {
+          if (field.name === "name") {
+            return {
+              ...field,
+              placeholder: slugPrefix
+                ? `${slugPrefix}-sayfa-adi`
+                : "ana-sayfa",
+              description: slugPrefix
+                ? `Klasör öneki: ${slugPrefix}- …`
+                : field.description,
+            };
+          }
+          if (field.name === "route") {
+            return {
+              ...field,
+              placeholder: routePrefix
+                ? `/${routePrefix}/sayfa-adi`
+                : "/sayfa-adi",
+              description: routePrefix
+                ? `Klasör yolu: /${routePrefix}/…`
+                : field.description,
+            };
+          }
+          return field;
+        }),
+      },
       initialValues: {
         title: "",
-        name: "",
-        route: "/",
+        name: deriveSlug(""),
+        route: deriveRoute(""),
+      },
+      fieldSync: {
+        source: "title",
+        targets: {
+          name: (title) => deriveSlug(title),
+          route: (title) => deriveRoute(title),
+        },
       },
       onSubmit: ({ values }) => {
         const title = String(values.title ?? "").trim();
-        const name = String(values.name ?? "").trim() || this.slugify(title);
-        const route = String(values.route ?? "/").trim() as Path;
+        const name =
+          String(values.name ?? "").trim() ||
+          deriveSlug(title).replace(/-$/, "") ||
+          this.slugify(title);
+        const desiredRoute =
+          String(values.route ?? "").trim() ||
+          deriveRoute(title) ||
+          `/${name || "page"}`;
+        const route = uniquifyPageRoutePath(
+          desiredRoute,
+          this.project.pages ?? [],
+          this.project.routes ?? [],
+        );
         const id = createPageId();
 
         const page = PageControllers.create(id, name, title, route, [
@@ -5633,8 +5776,23 @@ export class Editor {
 
   private handlePageFolderToolbarAdd(parentFolderId?: ID): void {
     this.pageFolderCreateTargetId = parentFolderId;
+    const { routePrefix } = this.resolveFolderPathPrefixes(parentFolderId);
+
     this.openEditorModal<{ name: string }>({
-      config: PAGE_FOLDER_CREATE_MODAL,
+      config: {
+        ...PAGE_FOLDER_CREATE_MODAL,
+        description: routePrefix
+          ? `Üst klasör: ${routePrefix} — alt klasör adı girin (örn. news → yol ${routePrefix}/news).`
+          : PAGE_FOLDER_CREATE_MODAL.description,
+        fields: PAGE_FOLDER_CREATE_MODAL.fields.map((field) =>
+          field.name === "name"
+            ? {
+                ...field,
+                placeholder: routePrefix ? "alt-klasor" : field.placeholder,
+              }
+            : field,
+        ),
+      },
       initialValues: { name: "" },
       onSubmit: ({ values }) => {
         const name = String(values.name ?? "").trim();
@@ -5650,6 +5808,26 @@ export class Editor {
 
   private handlePageEditById(pageId: ID): void {
     const page = this.getPageOrThrow(pageId);
+    const parentFolderId = findNodeParentFolderId(
+      this.project.pageFolders ?? [],
+      pageId,
+    );
+    const { slugPrefix, routePrefix } =
+      this.resolveFolderPathPrefixes(parentFolderId);
+
+    const deriveSlug = (title: string): string => {
+      const trimmed = title.trim();
+      if (!trimmed) return slugPrefix ? `${slugPrefix}-` : "";
+      const leaf = slugifyPathSegment(trimmed);
+      return slugPrefix ? `${slugPrefix}-${leaf}` : leaf;
+    };
+
+    const deriveRoute = (title: string): string => {
+      const trimmed = title.trim();
+      if (!trimmed) return routePrefix ? `/${routePrefix}/` : "";
+      const leaf = slugifyPathSegment(trimmed);
+      return routePrefix ? `/${routePrefix}/${leaf}` : `/${leaf}`;
+    };
 
     this.openEditorModal<{
       title: string;
@@ -5662,10 +5840,30 @@ export class Editor {
         name: page.name,
         route: page.route,
       },
+      fieldSync: {
+        source: "title",
+        applyOnOpen: false,
+        targets: {
+          name: (title) => deriveSlug(title),
+          route: (title) => deriveRoute(title),
+        },
+      },
       onSubmit: ({ values }) => {
         const title = String(values.title ?? "").trim();
-        const name = String(values.name ?? "").trim();
-        const route = String(values.route ?? "").trim() as Path;
+        const name =
+          String(values.name ?? "").trim() ||
+          deriveSlug(title).replace(/-$/, "") ||
+          this.slugify(title);
+        const desiredRoute =
+          String(values.route ?? "").trim() ||
+          deriveRoute(title) ||
+          `/${name || "page"}`;
+        const route = uniquifyPageRoutePath(
+          desiredRoute,
+          this.project.pages ?? [],
+          this.project.routes ?? [],
+          pageId,
+        ) as Path;
 
         this.updatePage(pageId, { title, name, route });
         if (this.state.currentPage === pageId) {
@@ -5731,6 +5929,11 @@ export class Editor {
   }
 
   private handlePageToolbarDelete(): void {
+    if (this.selectedPageFolderId) {
+      this.handlePageFolderDeleteById(this.selectedPageFolderId);
+      return;
+    }
+
     const current = this.state.currentPage;
     if (!current) return;
 
@@ -5759,6 +5962,11 @@ export class Editor {
   }
 
   private handlePageToolbarEdit(): void {
+    if (this.selectedPageFolderId) {
+      this.handlePageFolderEditById(this.selectedPageFolderId);
+      return;
+    }
+
     const current = this.state.currentPage;
     if (!current) return;
 
@@ -5787,10 +5995,20 @@ export class Editor {
 
   private syncPageList(): void {
     const tree = resolvePageTree(this.project);
+    const folderStillExists = this.selectedPageFolderId
+      ? tree.folders.some((folder) => folder.id === this.selectedPageFolderId)
+      : false;
+    if (this.selectedPageFolderId && !folderStillExists) {
+      this.selectedPageFolderId = undefined;
+    }
     this.pageListMount?.update({
       ...tree,
       currentPageId: this.state.currentPage,
+      selectedFolderId: this.selectedPageFolderId,
     });
+    // Rotalar / Navigation aynı klasör ağacını gösterir
+    this.routesMount?.update();
+    this.navigationsMount?.update();
   }
 
   private syncPagePropertiesFromToolbar(): void {
@@ -6047,6 +6265,13 @@ export class Editor {
     return componentsPanel?.id ?? "components";
   }
 
+  private resolveLayoutsPanelId(): ID {
+    const layoutsPanel = this.panelLayout.panels.find(
+      (panel) => panel.type === "layouts",
+    );
+    return layoutsPanel?.id ?? "layouts";
+  }
+
   private getPaletteComponents(): Component[] {
     const config = this.options.ui.blocks;
     const byId = new Map<ID, Component>();
@@ -6085,7 +6310,7 @@ export class Editor {
   private createBlockInstance(blockId: ID, options?: BlockInsertOptions) {
     const definition = BlockControllers.findDefinition(this.blockLibrary, blockId);
     if (!definition) {
-      console.warn(`[Editor] Block bulunamadÄ±: ${blockId}`);
+      console.warn(`[Editor] Block bulunamadı: ${blockId}`);
       return null;
     }
 
@@ -6099,7 +6324,7 @@ export class Editor {
     try {
       return BlockControllers.instantiate(definition, component, options);
     } catch (error) {
-      console.warn("[Editor] Block instantiate hatasÄ±:", error);
+      console.warn("[Editor] Block instantiate hatası:", error);
       return null;
     }
   }
@@ -6244,6 +6469,44 @@ export class Editor {
     this.on("component:deleted", syncBlocks);
   }
 
+  private mountPagesPanelShell(container: HTMLElement): {
+    pagesBody: HTMLElement;
+    layersBody: HTMLElement;
+  } {
+    const doc = container.ownerDocument;
+    const panelBody =
+      container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`) instanceof HTMLElement
+        ? (container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`) as HTMLElement)
+        : container.classList.contains(EDITOR_PANEL_BODY_CLASS)
+          ? container
+          : container;
+
+    const root = doc.createElement("div");
+    root.className = "wm-pages-panel-root";
+
+    const pagesSection = doc.createElement("section");
+    pagesSection.className = "wm-pages-panel-section is-pages";
+    const pagesBody = doc.createElement("div");
+    pagesBody.className = "wm-pages-panel-section-body";
+    pagesSection.appendChild(pagesBody);
+
+    const layersSection = doc.createElement("section");
+    layersSection.className = "wm-pages-panel-section is-layers";
+    const layersHeader = doc.createElement("div");
+    layersHeader.className = "wm-pages-panel-section-header";
+    const layersTitle = doc.createElement("h3");
+    layersTitle.className = "wm-pages-panel-section-title";
+    layersTitle.textContent = "Katmanlar";
+    layersHeader.appendChild(layersTitle);
+    const layersBody = doc.createElement("div");
+    layersBody.className = "wm-pages-panel-section-body";
+    layersSection.append(layersHeader, layersBody);
+
+    root.append(pagesSection, layersSection);
+    panelBody.appendChild(root);
+    return { pagesBody, layersBody };
+  }
+
   private mountPageList(): void {
     const config = this.options.ui.pages;
     if (!config) {
@@ -6259,15 +6522,22 @@ export class Editor {
       return;
     }
 
+    const { pagesBody, layersBody } = this.mountPagesPanelShell(container);
     const tree = resolvePageTree(this.project);
     const pages = tree.pages;
 
     this.pageListMount = PageListController.mount({
-      container,
+      container: pagesBody,
       ...tree,
       currentPageId: this.state.currentPage,
+      selectedFolderId: this.selectedPageFolderId,
       onSelect: (pageId) => {
+        this.selectedPageFolderId = undefined;
         this.renderPage(pageId);
+      },
+      onSelectFolder: (folderId) => {
+        this.selectedPageFolderId = folderId;
+        this.syncPageList();
       },
       onEditPage: (pageId) => this.handlePageEditById(pageId),
       onDeletePage: (pageId) => this.handlePageDeleteById(pageId),
@@ -6280,10 +6550,13 @@ export class Editor {
         this.reorderPageTree(sourceId, targetId, position),
     });
 
+    this.domLayersMount = DomLayersListController.mount(layersBody, this);
+
     this.on("page:rendered", ({ data }) => {
       this.pageListMount?.update({
         ...resolvePageTree(this.project),
         currentPageId: data.pageId,
+        selectedFolderId: this.selectedPageFolderId,
       });
     });
     this.on("page:created", () => this.syncPageList());
@@ -6419,7 +6692,7 @@ export class Editor {
     const header = doc.createElement("div");
     header.className = "wm-settings-header";
     const title = doc.createElement("strong");
-    title.textContent = "Proje AyarlarÄ±";
+    title.textContent = "Proje Ayarları";
     const closeBtn = doc.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "wm-top-bar-btn";
@@ -6792,10 +7065,10 @@ export class Editor {
     try {
       const integrity = verifyExtensionIntegrity(pkg);
       if (!integrity.ok) {
-        console.warn(
-          `[Editor] Extension integrity uyuşmadı (kurulum devam): ${pkg.manifest.id}`,
-          integrity,
-        );
+        const msg = `Eklenti bütünlüğü uyuşmadı: ${pkg.manifest.id}`;
+        console.warn(`[Editor] ${msg}`, integrity);
+        this.toastError(msg);
+        return;
       }
 
       clearExtensionContributions(
@@ -6838,14 +7111,6 @@ export class Editor {
         errors: [error instanceof Error ? error.message : String(error)],
       });
     }
-  }
-
-  private mountDomLayersPanel(): void {
-    const panel = this.panelLayout.panels.find((entry) => entry.type === "dom-layers");
-    if (!panel) return;
-    const container = this.getPanelContainer(panel.id);
-    if (!container) return;
-    this.domLayersMount = DomLayersListController.mount(container, this);
   }
 
   private mountCanvasEmptyState(): void {
@@ -7090,12 +7355,12 @@ export class Editor {
   private handleNavigationToolbarAdd(): void {
     this.openEditorModal({
       config: NAVIGATION_CREATE_MODAL,
-      initialValues: { name: "Ana MenÃ¼", type: "header" },
+      initialValues: { name: "Ana Menü", type: "header" },
       onSubmit: ({ values }) => {
         const id = `nav-${Date.now()}` as ID;
         const nav = NavigationControllers.create(
           id,
-          String(values.name ?? "MenÃ¼"),
+          String(values.name ?? "Menü"),
           values.type as Navigation["type"],
           [],
         );
@@ -7115,12 +7380,12 @@ export class Editor {
   private handleNavItemToolbarEdit(): void {
     this.openEditorModal({
       config: NAV_ITEM_MODAL,
-      initialValues: { label: "Yeni Ã¶ÄŸe", route: "/", url: "", icon: "", visible: true },
+      initialValues: { label: "Yeni öğe", route: "/", url: "", icon: "", visible: true },
       onSubmit: ({ values }) => {
         const navs = this.project.navigations ?? [];
         const target = navs[0];
         if (!target) return;
-        const item = NavigationControllers.createItem(`nav-item-${Date.now()}` as ID, String(values.label ?? "Ã–ÄŸe"), {
+        const item = NavigationControllers.createItem(`nav-item-${Date.now()}` as ID, String(values.label ?? "Öğe"), {
           route: values.route ? (String(values.route) as Path) : undefined,
           url: values.url ? String(values.url) : undefined,
           icon: values.icon ? String(values.icon) : undefined,
@@ -7339,7 +7604,7 @@ export class Editor {
         ? this.state.inspectorContext.id
         : undefined;
     if (!endpointId) {
-      this.toastError("DÃ¼zenlemek iÃ§in bir endpoint seÃ§in.");
+      this.toastError("Düzenlemek için bir endpoint seçin.");
       return;
     }
 
@@ -7347,7 +7612,7 @@ export class Editor {
       (entry) => entry.id === endpointId,
     );
     if (!endpoint) {
-      this.toastError(`Endpoint bulunamadÄ±: ${endpointId}`);
+      this.toastError(`Endpoint bulunamadı: ${endpointId}`);
       return;
     }
 
@@ -7414,7 +7679,7 @@ export class Editor {
       : target;
 
     if (!resolved) {
-      throw new Error(`Container bulunamadÄ±: ${target}`);
+      throw new Error(`Container bulunamadı: ${target}`);
     }
 
     return resolved;
@@ -7553,7 +7818,7 @@ export class Editor {
   private ensureCurrentPage(pageId?: ID): ID {
     const target = pageId || this.state.currentPage;
     if (!target) {
-      throw new Error('Aktif sayfa bulunamadÄ±');
+      throw new Error('Aktif sayfa bulunamadı');
     }
     return target;
   }
@@ -7561,7 +7826,7 @@ export class Editor {
   private getPageOrThrow(pageId: ID): Page {
     const page = this.project.pages?.find((p: { id: any; }) => p.id === pageId);
     if (!page) {
-      throw new Error(`Sayfa bulunamadÄ±: ${pageId}`);
+      throw new Error(`Sayfa bulunamadı: ${pageId}`);
     }
     return page;
   }
@@ -7569,7 +7834,7 @@ export class Editor {
   private getLayoutOrThrow(layoutId: ID): Layout {
     const layout = this.project.layouts?.find((l: { id: any; }) => l.id === layoutId);
     if (!layout) {
-      throw new Error(`Layout bulunamadÄ±: ${layoutId}`);
+      throw new Error(`Layout bulunamadı: ${layoutId}`);
     }
     return layout;
   }
@@ -7577,7 +7842,7 @@ export class Editor {
   private getNavigationOrThrow(navigationId: ID): Navigation {
     const navigation = this.project.navigations?.find((n: { id: any; }) => n.id === navigationId);
     if (!navigation) {
-      throw new Error(`Navigation bulunamadÄ±: ${navigationId}`);
+      throw new Error(`Navigation bulunamadı: ${navigationId}`);
     }
     return navigation;
   }
@@ -7638,7 +7903,7 @@ export class Editor {
     });
 
     if (index === -1) {
-      throw new Error(`Element bulunamadÄ±: ${elementId}`);
+      throw new Error(`Element bulunamadı: ${elementId}`);
     }
 
     return { index, content };

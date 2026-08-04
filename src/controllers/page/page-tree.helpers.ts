@@ -173,38 +173,147 @@ export function findNodeParentFolderId(
   return undefined;
 }
 
+/** Kökten klasöre kadar klasör adları (route/slug öneki için) */
+export function collectFolderAncestorNames(
+  folderId: ID,
+  folders: readonly PageFolder[],
+): string[] {
+  const folderById = new Map(folders.map((folder) => [folder.id, folder]));
+  const parentByChild = new Map<ID, ID>();
+  for (const folder of folders) {
+    for (const childId of folder.childOrder) {
+      if (folderById.has(childId)) {
+        parentByChild.set(childId, folder.id);
+      }
+    }
+  }
+
+  const names: string[] = [];
+  let current: ID | undefined = folderId;
+  const visiting = new Set<ID>();
+  while (current && !visiting.has(current)) {
+    visiting.add(current);
+    const folder = folderById.get(current);
+    if (!folder) break;
+    names.unshift(folder.name);
+    current = parentByChild.get(current);
+  }
+  return names;
+}
+
+/** Türkçe karakterleri ASCII’ye çevir (ı→i, ğ→g, …) */
+export function transliterateTurkish(value: string): string {
+  return value
+    .replace(/İ/g, "i")
+    .replace(/I/g, "i")
+    .toLowerCase()
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ı/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Klasör/sayfa adı → path segment (blog, blog-home) */
+export function slugifyPathSegment(value: string): string {
+  const slug = transliterateTurkish(value)
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug || "item";
+}
+
+/** Klasör + tüm alt klasör / sayfa id’leri (cascade silme) */
+export function collectFolderDescendants(
+  folderId: ID,
+  folders: readonly PageFolder[],
+): { readonly folderIds: ID[]; readonly pageIds: ID[] } {
+  const folderIds: ID[] = [];
+  const pageIds: ID[] = [];
+  const visiting = new Set<ID>();
+
+  const walk = (id: ID) => {
+    if (visiting.has(id)) return;
+    visiting.add(id);
+    const folder = folders.find((entry) => entry.id === id);
+    if (!folder) return;
+    folderIds.push(id);
+    for (const childId of folder.childOrder) {
+      if (isPageFolderId(childId, folders)) {
+        walk(childId);
+      } else if (!pageIds.includes(childId)) {
+        pageIds.push(childId);
+      }
+    }
+  };
+
+  walk(folderId);
+  return { folderIds, pageIds };
+}
+
+/**
+ * Klasörü alt ağacıyla birlikte siler (alt klasörler / sayfalar yükselmez).
+ */
+export function removeFolderCascadeFromTree(
+  treeOrder: readonly ID[],
+  folders: readonly PageFolder[],
+  folderId: ID,
+): {
+  treeOrder: ID[];
+  folders: PageFolder[];
+  removedFolderIds: ID[];
+  removedPageIds: ID[];
+} {
+  const { folderIds, pageIds } = collectFolderDescendants(folderId, folders);
+  if (folderIds.length === 0) {
+    return {
+      treeOrder: [...treeOrder],
+      folders: [...folders],
+      removedFolderIds: [],
+      removedPageIds: [],
+    };
+  }
+
+  const removeSet = new Set<ID>([...folderIds, ...pageIds]);
+
+  return {
+    treeOrder: treeOrder.filter((id) => !removeSet.has(id)),
+    folders: folders
+      .filter((folder) => !removeSet.has(folder.id))
+      .map((folder) => ({
+        ...folder,
+        childOrder: folder.childOrder.filter((childId) => !removeSet.has(childId)),
+      })),
+    removedFolderIds: folderIds,
+    removedPageIds: pageIds,
+  };
+}
+
+/** Tek düğüm siler — sayfa için; klasörde çocukları üst seviyeye taşımaz, cascade kullan. */
 export function removeIdFromTree(
   treeOrder: readonly ID[],
   folders: readonly PageFolder[],
   id: ID,
 ): { treeOrder: ID[]; folders: PageFolder[] } {
-  const removedFolder = folders.find((folder) => folder.id === id);
-  const childIds = removedFolder?.childOrder ?? [];
-  const parentFolderId = findNodeParentFolderId(folders, id);
-
-  let nextTreeOrder = treeOrder.filter((item) => item !== id);
-  let nextFolders = folders
-    .filter((folder) => folder.id !== id)
-    .map((folder) => ({
-      ...folder,
-      childOrder: folder.childOrder.filter((childId) => childId !== id),
-    }));
-
-  if (removedFolder) {
-    if (parentFolderId) {
-      nextFolders = nextFolders.map((folder) =>
-        folder.id === parentFolderId
-          ? { ...folder, childOrder: [...folder.childOrder, ...childIds] }
-          : folder,
-      );
-    } else {
-      nextTreeOrder = [...nextTreeOrder, ...childIds];
-    }
+  if (isPageFolderId(id, folders)) {
+    const cascaded = removeFolderCascadeFromTree(treeOrder, folders, id);
+    return {
+      treeOrder: cascaded.treeOrder,
+      folders: cascaded.folders,
+    };
   }
 
   return {
-    treeOrder: nextTreeOrder,
-    folders: nextFolders,
+    treeOrder: treeOrder.filter((item) => item !== id),
+    folders: folders.map((folder) => ({
+      ...folder,
+      childOrder: folder.childOrder.filter((childId) => childId !== id),
+    })),
   };
 }
 

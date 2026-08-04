@@ -189,10 +189,13 @@ export function createSimulatorIframe(doc: Document): HTMLIFrameElement {
   const iframe = doc.createElement("iframe");
   iframe.className = "wm-simulator-iframe";
   iframe.setAttribute("title", "Sayfa önizleme");
+  // allow-same-origin: contentDocument enjeksiyonu için gerekli (srcdoc yok).
+  // allow-popups kaldırıldı; form önizlemesi için allow-forms kaldı.
   iframe.setAttribute(
     "sandbox",
-    "allow-scripts allow-same-origin allow-forms allow-popups",
+    "allow-scripts allow-same-origin allow-forms",
   );
+  iframe.setAttribute("referrerpolicy", "no-referrer");
   iframe.setAttribute("loading", "eager");
   return iframe;
 }

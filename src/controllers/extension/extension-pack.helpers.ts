@@ -138,8 +138,8 @@ export function packExtensionToWmkit(pkg: ExtensionPackage): Uint8Array {
   if (sealed.pluginSource) {
     files["plugin/index.js"] = strToU8(sealed.pluginSource);
   } else if (sealed.manifest.entry) {
-    files[sealed.manifest.entry.replace(/^\//, "")] = strToU8(
-      "// plugin entry placeholder\n",
+    throw new Error(
+      `Extension pack: manifest.entry (${sealed.manifest.entry}) var ama pluginSource yok — placeholder yazılmaz`,
     );
   }
 

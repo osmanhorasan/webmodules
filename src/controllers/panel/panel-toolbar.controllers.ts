@@ -31,7 +31,7 @@ const BUILTIN_LABELS: Record<PanelToolbarBuiltinAction, string> = {
 
 const DEFAULT_ACTIONS: Record<PanelType, readonly PanelToolbarBuiltinAction[]> = {
   layers: ["add", "edit", "delete"],
-  "dom-layers": ["refresh"],
+  "dom-layers": [],
   palette: ["add"],
   inspector: ["edit"],
   properties: ["edit"],

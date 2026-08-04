@@ -17,7 +17,7 @@ function getPage(editor: Editor, pageId: ID): Page | undefined {
   return editor.getProject().pages?.find((page) => page.id === pageId);
 }
 
-function navigationItemIdForPage(pageId: ID): ID {
+export function navigationItemIdForPage(pageId: ID): ID {
   return `nav-item-${pageId}` as ID;
 }
 
@@ -39,6 +39,36 @@ function ensureDefaultNavigation(editor: Editor): Navigation {
   return editor.getProject().navigations!.find((nav) => nav.id === created.id)!;
 }
 
+/** Aynı path başka sayfa/rotadaysa benzersiz path üret */
+export function uniquifyPageRoutePath(
+  desired: string,
+  pages: readonly Page[],
+  routes: readonly Route[],
+  pageId?: ID,
+): Route["path"] {
+  let normalized = (desired.trim() || "/") as string;
+  const taken = new Set<string>();
+  for (const page of pages) {
+    if (pageId && page.id === pageId) continue;
+    if (page.route) taken.add(page.route);
+  }
+  for (const route of routes) {
+    if (pageId && route.page === pageId) continue;
+    taken.add(route.path);
+  }
+
+  if (!taken.has(normalized)) {
+    return normalized as Route["path"];
+  }
+
+  const base = normalized === "/" ? "/page" : normalized.replace(/\/+$/, "");
+  let index = 2;
+  while (taken.has(`${base}-${index}`)) {
+    index += 1;
+  }
+  return `${base}-${index}` as Route["path"];
+}
+
 /** Sayfa için route kaydı oluşturur veya günceller */
 export function syncRouteWithPage(
   editor: Editor,
@@ -52,9 +82,14 @@ export function syncRouteWithPage(
   if (!page) return;
 
   const project = editor.getProject();
-  const path = routePath as Route["path"];
-  const routes = [...(project.routes ?? [])];
-  const existing = routes.find((route) => route.page === pageId || route.path === path);
+  const routes = project.routes ?? [];
+  const path = uniquifyPageRoutePath(
+    routePath || page.route || "/",
+    project.pages ?? [],
+    routes,
+    pageId,
+  );
+  const existing = routes.find((route) => route.page === pageId);
   const layout = page.layout ?? project.config?.defaultLayout;
   const routeName = page.title || page.name;
 
@@ -65,16 +100,19 @@ export function syncRouteWithPage(
       name: routeName,
       ...(layout ? { layout } : {}),
     });
-    return;
+  } else {
+    editor.addRoute({
+      id: `route-${pageId}` as ID,
+      path,
+      name: routeName,
+      page: pageId,
+      ...(layout ? { layout } : {}),
+    });
   }
 
-  editor.addRoute({
-    id: `route-${pageId}` as ID,
-    path,
-    name: routeName,
-    page: pageId,
-    ...(layout ? { layout } : {}),
-  });
+  if (page.route !== path) {
+    editor.patchPageRoute(pageId, path);
+  }
 }
 
 /** Sayfa için menü öğesi oluşturur veya günceller */
@@ -87,9 +125,7 @@ export function syncNavigationWithPage(editor: Editor, pageId: ID): void {
   const navigation = ensureDefaultNavigation(editor);
   const itemId = navigationItemIdForPage(pageId);
   const items = [...navigation.items];
-  const index = items.findIndex(
-    (item) => item.id === itemId || item.route === page.route,
-  );
+  const index = items.findIndex((item) => item.id === itemId);
 
   const nextItem = NavigationControllers.createItem(itemId, page.title, {
     route: page.route,

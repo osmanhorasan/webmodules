@@ -1,7 +1,7 @@
 /**
  * @fileoverview Enterprise-grade TypeScript interfaces for Drag & Drop JSON to HTML Render Project
  * @author Horasan Team
- * @version 3.0.0
+ * @version 2.0.0
  * @license MIT
  *
  * Modüler, OOP prensipleriyle uyumlu, fonksiyonel ve kullanışlı tip tanımları
@@ -55,6 +55,11 @@ export * from "./modules/editor/persistence.types";
 export * from "./modules/editor/runtime-preferences.types";
 export * from "./controllers/editor/index";
 export { buildDemoPageContent } from "./controllers/demo/demo-page-content.helpers";
+export {
+  STARTER_TEMPLATE_BLOCKS,
+  createProductListTemplateBlock,
+  createBlogListTemplateBlock,
+} from "./controllers/demo/starter-templates.helpers";
 export {
   buildDemoTailwindCardComponent,
   buildDemoTailwindCardInstance,

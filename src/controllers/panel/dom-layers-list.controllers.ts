@@ -1,27 +1,20 @@
 /**
- * @fileoverview Canvas DOM katmanları paneli (ağaç görünümü)
+ * @fileoverview Canvas DOM katmanları paneli (ortak PanelTree)
  * @module panel/dom-layers
  */
 import type Editor from "../editor/editor.controllers";
 import { getElementId } from "../editor/element-tree";
 import type { HTMLElementTypes } from "../../modules/html/index";
 import type { ID } from "../../modules/common/index";
-import type { ElementMovePosition } from "../editor/element-tree";
-import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
-import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import {
+  PanelTreeController,
+  type PanelTreeMountResult,
+  type PanelTreeNode,
+} from "./panel-tree.controllers";
 
 export interface DomLayersMountResult {
   refresh(): void;
   destroy(): void;
-}
-
-interface LayerNode {
-  readonly id: string;
-  readonly tag: string;
-  readonly label: string;
-  readonly depth: number;
-  readonly parentId: string | null;
-  readonly children: readonly LayerNode[];
 }
 
 const TAG_LABELS: Record<string, string> = {
@@ -71,14 +64,6 @@ const TAG_ICONS: Record<string, string> = {
 };
 
 const DEFAULT_TAG_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>`;
-const CHEVRON_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-function resolveMountTarget(container: HTMLElement): HTMLElement {
-  const body = container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`);
-  if (body instanceof HTMLElement) return body;
-  if (container.classList.contains(EDITOR_PANEL_BODY_CLASS)) return container;
-  return container;
-}
 
 function formatTagLabel(tag: string): string {
   return TAG_LABELS[tag.toLowerCase()] ?? tag.charAt(0).toUpperCase() + tag.slice(1);
@@ -116,83 +101,24 @@ function tagIcon(tag: string): string {
 
 function buildLayerTree(
   nodes: readonly HTMLElementTypes[],
-  depth = 0,
   parentId: string | null = null,
-): LayerNode[] {
-  const result: LayerNode[] = [];
+): PanelTreeNode[] {
+  const result: PanelTreeNode[] = [];
   for (const node of nodes) {
     const id = getElementId(node);
     if (!id) continue;
     const tag = String(node.tag);
     result.push({
       id,
-      tag,
       label: resolveLayerLabel(node, tag),
-      depth,
-      parentId,
+      iconHtml: tagIcon(tag),
+      data: { tag, parentId: parentId ?? "" },
       children: node.children?.length
-        ? buildLayerTree(node.children, depth + 1, id)
-        : [],
+        ? buildLayerTree(node.children, id)
+        : undefined,
     });
   }
   return result;
-}
-
-function collectLayerNodes(nodes: readonly LayerNode[]): LayerNode[] {
-  const flat: LayerNode[] = [];
-  const walk = (items: readonly LayerNode[]) => {
-    for (const item of items) {
-      flat.push(item);
-      if (item.children.length) walk(item.children);
-    }
-  };
-  walk(nodes);
-  return flat;
-}
-
-function nodeMatches(node: LayerNode, query: string): boolean {
-  return (
-    node.id.toLowerCase().includes(query) ||
-    node.tag.toLowerCase().includes(query) ||
-    node.label.toLowerCase().includes(query)
-  );
-}
-
-function filterLayerTree(nodes: readonly LayerNode[], query: string): LayerNode[] {
-  if (!query) return [...nodes];
-
-  const result: LayerNode[] = [];
-  for (const node of nodes) {
-    const filteredChildren = filterLayerTree(node.children, query);
-    if (nodeMatches(node, query) || filteredChildren.length > 0) {
-      result.push({ ...node, children: filteredChildren });
-    }
-  }
-  return result;
-}
-
-function collectAncestorIds(
-  nodes: readonly LayerNode[],
-  targetId: string,
-  trail: string[] = [],
-): string[] | null {
-  for (const node of nodes) {
-    if (node.id === targetId) return trail;
-    if (node.children.length) {
-      const found = collectAncestorIds(node.children, targetId, [...trail, node.id]);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function resolveRowDropPosition(
-  row: HTMLElement,
-  clientY: number,
-): ElementMovePosition {
-  const rect = row.getBoundingClientRect();
-  const relativeY = rect.height ? (clientY - rect.top) / rect.height : 0.5;
-  return relativeY < 0.5 ? "before" : "after";
 }
 
 export namespace DomLayersListController {
@@ -200,40 +126,7 @@ export namespace DomLayersListController {
     container: HTMLElement,
     editor: Editor,
   ): DomLayersMountResult {
-    const doc = container.ownerDocument;
-    ensureWebmodulesStyles(doc);
-    const target = resolveMountTarget(container);
-
-    const root = doc.createElement("div");
-    root.className = "wm-dom-layers-root";
-    target.appendChild(root);
-
-    const search = doc.createElement("input");
-    search.type = "search";
-    search.className = "wm-dom-layers-search";
-    search.placeholder = "Katman ara…";
-    search.setAttribute("aria-label", "Katman ara");
-
-    const list = doc.createElement("div");
-    list.className = "wm-dom-layers-list";
-    list.setAttribute("role", "tree");
-
-    root.append(search, list);
-
-    const expandedIds = new Set<string>();
-    let hoverId: string | undefined;
-    let draggedId: string | undefined;
-    let dropTargetId: string | undefined;
-    let dropPosition: ElementMovePosition | undefined;
-    let seededExpansion = false;
-
-    const clearDropIndicators = () => {
-      list.querySelectorAll(".wm-dom-layers-item").forEach((el) => {
-        el.classList.remove("is-drop-before", "is-drop-after", "is-dragging");
-      });
-      dropTargetId = undefined;
-      dropPosition = undefined;
-    };
+    let tree: PanelTreeMountResult | undefined;
 
     const highlight = (elementId?: string) => {
       const canvas = editor.getCanvasContainer();
@@ -245,252 +138,58 @@ export namespace DomLayersListController {
       if (node instanceof HTMLElement) node.classList.add("wm-dom-layer-hover");
     };
 
-    const canReorder = () => !search.value.trim();
-
-    const applyDropIndicator = (
-      row: HTMLElement,
-      targetId: string,
-      position: ElementMovePosition,
-    ) => {
-      clearDropIndicators();
-      dropTargetId = targetId;
-      dropPosition = position;
-      row.classList.add(position === "before" ? "is-drop-before" : "is-drop-after");
-    };
-
-    const seedExpansion = (nodes: readonly LayerNode[]) => {
-      if (seededExpansion) return;
-      for (const node of nodes) {
-        if (node.children.length) expandedIds.add(node.id);
-      }
-      seededExpansion = true;
-    };
-
-    const ensureSelectionExpanded = (
-      nodes: readonly LayerNode[],
-      selectedId?: string,
-    ) => {
-      if (!selectedId) return;
-      const ancestors = collectAncestorIds(nodes, selectedId);
-      if (!ancestors) return;
-      for (const id of ancestors) expandedIds.add(id);
-    };
-
-    const bindRowInteractions = (
-      item: HTMLButtonElement,
-      node: LayerNode,
-      nodeById: Map<string, LayerNode>,
-      reorderEnabled: boolean,
-    ) => {
-      item.dataset.elementId = node.id;
-      item.title = `${formatTagLabel(node.tag)} · ${node.id}`;
-
-      item.addEventListener("click", () => {
-        editor.selectElement(node.id);
-      });
-      item.addEventListener("mouseenter", () => {
-        hoverId = node.id;
-        highlight(node.id);
-      });
-      item.addEventListener("mouseleave", () => {
-        if (hoverId === node.id) {
-          hoverId = undefined;
-          highlight(undefined);
-        }
-      });
-
-      if (!reorderEnabled) return;
-
-      item.draggable = true;
-      item.addEventListener("dragstart", (event) => {
-        if (!canReorder()) {
-          event.preventDefault();
-          return;
-        }
-        draggedId = node.id;
-        item.classList.add("is-dragging");
-        if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", node.id);
-        }
-      });
-
-      item.addEventListener("dragend", () => {
-        draggedId = undefined;
-        clearDropIndicators();
-      });
-
-      item.addEventListener("dragover", (event) => {
-        if (!draggedId || draggedId === node.id || !canReorder()) return;
-
-        const draggedNode = nodeById.get(draggedId);
-        if (!draggedNode || draggedNode.parentId !== node.parentId) return;
-
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-        const position = resolveRowDropPosition(item, event.clientY);
-        applyDropIndicator(item, node.id, position);
-      });
-
-      item.addEventListener("dragleave", (event) => {
-        if (!(event.currentTarget instanceof HTMLElement)) return;
-        const related = event.relatedTarget;
-        if (related instanceof Node && event.currentTarget.contains(related)) return;
-        if (dropTargetId === node.id) clearDropIndicators();
-      });
-
-      item.addEventListener("drop", (event) => {
-        event.preventDefault();
-        if (!draggedId || draggedId === node.id || !canReorder()) {
-          clearDropIndicators();
-          return;
-        }
-
-        const draggedNode = nodeById.get(draggedId);
-        if (!draggedNode || draggedNode.parentId !== node.parentId) {
-          clearDropIndicators();
-          return;
-        }
-
-        const position =
-          dropTargetId === node.id && dropPosition
-            ? dropPosition
-            : resolveRowDropPosition(item, event.clientY);
-
-        editor.moveElement(draggedId as ID, node.id as ID, position);
-        clearDropIndicators();
-        draggedId = undefined;
-      });
-    };
-
-    const renderNode = (
-      node: LayerNode,
-      nodeById: Map<string, LayerNode>,
-      selectedId: string | undefined,
-      reorderEnabled: boolean,
-      forceExpanded: boolean,
-    ): HTMLElement => {
-      const hasChildren = node.children.length > 0;
-      const isExpanded = forceExpanded || !hasChildren || expandedIds.has(node.id);
-
-      const wrap = doc.createElement("div");
-      wrap.className = "wm-dom-layers-node";
-      wrap.setAttribute("role", "none");
-
-      const row = doc.createElement("div");
-      row.className = "wm-dom-layers-row";
-      row.style.setProperty("--wm-layer-depth", String(node.depth));
-
-      const toggle = doc.createElement("button");
-      toggle.type = "button";
-      toggle.className = "wm-dom-layers-toggle";
-      toggle.innerHTML = CHEVRON_ICON;
-      toggle.setAttribute("aria-label", isExpanded ? "Katmanı daralt" : "Katmanı genişlet");
-
-      if (hasChildren) {
-        toggle.classList.toggle("is-expanded", isExpanded);
-        toggle.addEventListener("click", (event) => {
-          event.stopPropagation();
-          if (expandedIds.has(node.id)) expandedIds.delete(node.id);
-          else expandedIds.add(node.id);
-          render();
-        });
-      } else {
-        toggle.classList.add("is-spacer");
-        toggle.disabled = true;
-        toggle.tabIndex = -1;
-      }
-
-      const item = doc.createElement("button");
-      item.type = "button";
-      item.className = "wm-dom-layers-item";
-      if (node.id === selectedId) item.classList.add("is-selected");
-      item.setAttribute("role", "treeitem");
-      item.setAttribute("aria-selected", String(node.id === selectedId));
-      if (hasChildren) item.setAttribute("aria-expanded", String(isExpanded));
-
-      const icon = doc.createElement("span");
-      icon.className = "wm-dom-layers-icon";
-      icon.innerHTML = tagIcon(node.tag);
-
-      const label = doc.createElement("span");
-      label.className = "wm-dom-layers-label";
-      label.textContent = node.label;
-
-      item.append(icon, label);
-      bindRowInteractions(item, node, nodeById, reorderEnabled);
-
-      row.append(toggle, item);
-      wrap.appendChild(row);
-
-      if (hasChildren && isExpanded) {
-        const group = doc.createElement("div");
-        group.className = "wm-dom-layers-children";
-        group.setAttribute("role", "group");
-        for (const child of node.children) {
-          group.appendChild(
-            renderNode(child, nodeById, selectedId, reorderEnabled, forceExpanded),
-          );
-        }
-        wrap.appendChild(group);
-      }
-
-      return wrap;
-    };
-
-    const render = () => {
-      list.replaceChildren();
-      clearDropIndicators();
-      draggedId = undefined;
-
-      const query = search.value.trim().toLowerCase();
+    const resolveContent = (): readonly HTMLElementTypes[] => {
       const componentId = editor.getState().componentEditMode;
-      let content: readonly HTMLElementTypes[] = [];
       if (componentId) {
-        const component = editor.getProject().components?.find((c) => c.id === componentId);
-        content = component ? [component.element] : [];
-      } else {
-        const pageId = editor.getState().currentPage;
-        const page = pageId
-          ? editor.getProject().pages?.find((entry) => entry.id === pageId)
-          : undefined;
-        content = page?.content ?? [];
+        const component = editor
+          .getProject()
+          .components?.find((c) => c.id === componentId);
+        return component ? [component.element] : [];
       }
+      const pageId = editor.getState().currentPage;
+      const page = pageId
+        ? editor.getProject().pages?.find((entry) => entry.id === pageId)
+        : undefined;
+      return page?.content ?? [];
+    };
 
-      const fullTree = buildLayerTree(content);
-      seedExpansion(fullTree);
-
+    const refresh = () => {
+      const nodes = buildLayerTree(resolveContent());
       const selectedId = editor.getState().selectedElement;
-      ensureSelectionExpanded(fullTree, selectedId);
 
-      const visibleTree = query ? filterLayerTree(fullTree, query) : fullTree;
-      const nodeById = new Map(collectLayerNodes(fullTree).map((node) => [node.id, node]));
-      const reorderEnabled = canReorder();
-      const forceExpanded = Boolean(query);
-
-      if (!visibleTree.length) {
-        const empty = doc.createElement("p");
-        empty.className = "wm-dom-layers-empty";
-        empty.textContent = query ? "Eşleşen katman yok" : "Henüz katman yok";
-        list.appendChild(empty);
+      if (!tree) {
+        tree = PanelTreeController.mount({
+          container,
+          nodes,
+          selectedId,
+          searchPlaceholder: "Katman ara…",
+          emptyText: "Henüz katman yok",
+          emptyFilteredText: "Eşleşen katman yok",
+          expandAllByDefault: true,
+          draggable: true,
+          onSelect: (id) => editor.selectElement(id),
+          onHover: (id) => highlight(id),
+          canReorderPair: (source, target) =>
+            (source.data?.parentId ?? "") === (target.data?.parentId ?? ""),
+          onReorder: (sourceId, targetId, position) => {
+            if (position === "inside") return;
+            editor.moveElement(sourceId as ID, targetId as ID, position);
+          },
+        });
         return;
       }
 
-      for (const node of visibleTree) {
-        list.appendChild(
-          renderNode(node, nodeById, selectedId, reorderEnabled, forceExpanded),
-        );
-      }
+      tree.update({ nodes, selectedId });
     };
 
-    search.addEventListener("input", render);
-    render();
+    refresh();
 
     return {
-      refresh: render,
+      refresh,
       destroy() {
         highlight(undefined);
-        root.remove();
+        tree?.destroy();
+        tree = undefined;
       },
     };
   }

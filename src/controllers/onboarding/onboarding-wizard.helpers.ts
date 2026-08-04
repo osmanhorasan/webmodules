@@ -3,6 +3,7 @@
  * @module onboarding/helpers
  */
 import type { ProjectSchema } from "../../modules/project/index";
+import { slugifyPathSegment } from "../page/page-tree.helpers";
 
 const SESSION_DISMISS_KEY = "webmodules.onboarding.dismissed";
 const DONE_KEY = "webmodules.onboarding.done";
@@ -114,17 +115,5 @@ function getLocalStorage(): Storage | undefined {
 }
 
 export function slugifyOnboarding(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/ğ/g, "g")
-    .replace(/ü/g, "u")
-    .replace(/ş/g, "s")
-    .replace(/ı/g, "i")
-    .replace(/ö/g, "o")
-    .replace(/ç/g, "c")
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-/]/g, "");
+  return slugifyPathSegment(value);
 }

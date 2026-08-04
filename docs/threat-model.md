@@ -1,0 +1,40 @@
+# Threat model — @horasan/webmodules
+
+Bu belge editör motorunun güvenlik sınırlarını özetler. Host uygulamalar kendi tehdit modellerini buna göre genişletmelidir.
+
+## Güven sınırları
+
+| Bölge | Güven | Not |
+|-------|--------|-----|
+| Host process + trusted `activate` | Tam güven | `defineExtension` ile gelen `activate`/`deactivate` host’ta çalışır |
+| Worker sandbox (`pluginSource`) | Kısıtlı | Blob Worker + izin kapıları; `new Function` ile plugin kodu |
+| Canvas / proje içeriği | Kullanıcı içeriği | HTML sanitize + stil/script asset enjeksiyonu |
+| Simülatör iframe | İzole önizleme | `sandbox="allow-scripts allow-same-origin allow-forms"` — `contentDocument` için same-origin zorunlu |
+| Demo sunucu (`npm run serve`) | Geliştirme | CORS açık; üretimde `WM_API_KEY` kullanın |
+
+## Extension integrity
+
+- Yeni paketler **SHA-256** etiketi kullanır: `sha256:<hex>:<byteLength>`.
+- Eski `sha256-fnv1a:…` etiketleri yalnızca doğrulama geriye uyumu için okunur.
+- Manifest’te `integrity` varsa kurulumda varsayılan **zorunlu** (`requireIntegrity` false ile yumuşatılabilir).
+- Activate yolunda uyuşmazlık → toast + aktivasyon iptali.
+
+## Sandbox izinleri
+
+`permissions` boş plugin/bundle için open-world yetki **verilmez**. Açıkça istenmeli:
+
+- `panels`, `toolbar`, `hooks`, `blocks`
+
+Panel HTML’i script/iframe/object/embed ve `javascript:` URL’lerinden arındırılır (regex; DOMPurify kadar güçlü değildir).
+
+## Host sorumlulukları
+
+1. Yalnızca güvendiğiniz kaynaktan `.wmkit` / registry paketi kurun.
+2. Trusted plugin’leri kod incelemesi olmadan çalıştırmayın.
+3. Production persistence sunucusunu auth + HTTPS ile yayınlayın.
+4. Kullanıcı HTML import’unu kendi CSP politikanızla sınırlayın.
+
+## Bilinen sınırlar
+
+- Simülatör `allow-same-origin` + scripts: iframe içi dokümana erişim için gerekli; tam “null origin” izolasyonu değildir.
+- Proje script asset’leri önizlemede çalışabilir — bu bilinçli bir özelliktir, sandbox değildir.

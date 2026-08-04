@@ -9,6 +9,7 @@ import type { BlockDefinition, BlockLibrary } from "../../modules/block/index";
 import { BlockControllers } from "../block/block.controllers";
 import { EDITOR_PANEL_BODY_CLASS } from "./panel.shell";
 import { ensureWebmodulesStyles } from "../../styles/inject-styles";
+import { getMessages } from "../../i18n";
 
 export const BLOCKS_ROOT_CLASS = "wm-blocks-root" as const;
 export const BLOCKS_LIST_CLASS = "wm-blocks-list" as const;
@@ -75,10 +76,11 @@ function resolveBlockSource(
       extensionId: extId,
     };
   }
+  const t = getMessages().blocks;
   if (definition.sourceType === "component") {
-    return { key: "project", kind: "project", label: "Proje" };
+    return { key: "project", kind: "project", label: t.sourceProject };
   }
-  return { key: "builtin", kind: "builtin", label: "Varsayılan" };
+  return { key: "builtin", kind: "builtin", label: t.sourceBuiltin };
 }
 
 function matchesSourceFilter(
@@ -193,10 +195,9 @@ function renderLibrary(
   if (definitions.length === 0) {
     const empty = doc.createElement("p");
     empty.className = "wm-blocks-empty";
+    const t = getMessages().blocks;
     empty.textContent =
-      sourceFilter === "all"
-        ? "Henüz blok tanımlı değil."
-        : "Bu kaynakta blok yok.";
+      sourceFilter === "all" ? t.emptyAll : t.emptyFiltered;
     list.appendChild(empty);
     return;
   }
@@ -290,8 +291,9 @@ export namespace BlocksController {
 
     const sourceFilterSelect = doc.createElement("select");
     sourceFilterSelect.className = "wm-component-source-filter";
-    sourceFilterSelect.title = "Kaynak filtresi — Varsayılan, Proje veya eklenti";
-    sourceFilterSelect.setAttribute("aria-label", "Blok kaynağı");
+    const tBlocks = () => getMessages().blocks;
+    sourceFilterSelect.title = tBlocks().filterTitle;
+    sourceFilterSelect.setAttribute("aria-label", tBlocks().filterAria);
     toolbar.appendChild(sourceFilterSelect);
 
     const list = doc.createElement("div");
@@ -338,9 +340,10 @@ export namespace BlocksController {
         sourceFilterSelect.appendChild(opt);
       };
 
-      addOption("all", "Tümü");
-      if (hasBuiltin) addOption("builtin", "Varsayılan");
-      if (hasProject) addOption("project", "Proje");
+      const labels = tBlocks();
+      addOption("all", labels.filterAll);
+      if (hasBuiltin) addOption("builtin", labels.filterBuiltin);
+      if (hasProject) addOption("project", labels.filterProject);
       for (const ext of extensions) {
         if (!extIdsInLibrary.has(ext.id)) continue;
         addOption(`ext:${ext.id}`, ext.name);

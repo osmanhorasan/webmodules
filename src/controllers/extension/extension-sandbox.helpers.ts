@@ -78,6 +78,7 @@ function createCtx(manifest) {
       });
     },
     registerBlockFactory(def) {
+      requirePerm('blocks');
       self.postMessage({
         type: 'registerBlock',
         id: String(def.id),
@@ -130,7 +131,21 @@ function sanitizeSandboxHtml(html: string): string {
   return html
     .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script>/gi, "")
     .replace(/<\s*iframe[^>]*>[\s\S]*?<\s*\/\s*iframe>/gi, "")
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    .replace(/<\s*object[^>]*>[\s\S]*?<\s*\/\s*object>/gi, "")
+    .replace(/<\s*embed[^>]*>/gi, "")
+    .replace(/<\s*link[^>]*>/gi, "")
+    .replace(/<\s*meta[^>]*>/gi, "")
+    .replace(/<\s*base[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(
+      /\s(href|src|xlink:href|formaction|action)\s*=\s*("|')\s*javascript:[^"']*\2/gi,
+      ' $1="#"',
+    )
+    .replace(
+      /\s(href|src|xlink:href|formaction|action)\s*=\s*javascript:[^\s>]*/gi,
+      ' $1="#"',
+    )
+    .replace(/data:\s*text\/html/gi, "data:text/plain");
 }
 
 export function terminateSandbox(extensionId: string): void {
@@ -161,13 +176,14 @@ export async function activateSandboxedPlugin(
   terminateSandbox(pkg.manifest.id);
 
   const permissions = new Set((pkg.manifest.permissions ?? []).map(String));
+  // Boş permissions = minimum yetki yok (open-world yok). Yazar açıkça istemeli.
   if (
     (pkg.manifest.kind === "plugin" || pkg.manifest.kind === "bundle") &&
     !permissions.size
   ) {
-    permissions.add("panels");
-    permissions.add("toolbar");
-    permissions.add("hooks");
+    console.warn(
+      `[extension:${pkg.manifest.id}] permissions boş — panels/toolbar/hooks/blocks kayıtları reddedilir`,
+    );
   }
 
   const bucket: ActiveExtensionRuntime = {
@@ -240,6 +256,7 @@ export async function activateSandboxedPlugin(
             break;
           }
           case "registerBlock": {
+            assertPermission(permissions, "blocks");
             const block: ExtensionBlockFactoryContribution = {
               id: msg.id as ID,
               label: msg.label,

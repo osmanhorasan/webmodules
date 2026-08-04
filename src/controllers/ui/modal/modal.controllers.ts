@@ -333,6 +333,58 @@ export namespace ModalController {
       body.appendChild(wrapper);
     }
 
+    const fieldSync = options.fieldSync;
+    if (fieldSync) {
+      const touchedTargets = new Set<string>();
+      const sourceField = config.fields.find(
+        (field) => field.name === fieldSync.source,
+      );
+      const sourceControl = controls.get(fieldSync.source);
+
+      const readStringValues = (): Record<string, string> => {
+        const values: Record<string, string> = {};
+        for (const field of config.fields) {
+          const control = controls.get(field.name);
+          if (!control) continue;
+          values[field.name] = String(getFieldValue(field, control) ?? "");
+        }
+        return values;
+      };
+
+      const applySync = () => {
+        if (!sourceField || !sourceControl) return;
+        const sourceValue = String(
+          getFieldValue(sourceField, sourceControl) ?? "",
+        );
+        const all = readStringValues();
+        for (const [targetName, derive] of Object.entries(fieldSync.targets)) {
+          if (touchedTargets.has(targetName)) continue;
+          const targetField = config.fields.find(
+            (field) => field.name === targetName,
+          );
+          const targetControl = controls.get(targetName);
+          if (!targetField || !targetControl || targetField.readOnly) continue;
+          setFieldValue(targetField, targetControl, derive(sourceValue, all));
+        }
+      };
+
+      for (const [targetName] of Object.entries(fieldSync.targets)) {
+        const targetControl = controls.get(targetName);
+        if (!(targetControl instanceof HTMLElement)) continue;
+        const markTouched = () => {
+          touchedTargets.add(targetName);
+        };
+        targetControl.addEventListener("input", markTouched);
+        targetControl.addEventListener("change", markTouched);
+      }
+
+      sourceControl?.addEventListener("input", applySync);
+      sourceControl?.addEventListener("change", applySync);
+      if (fieldSync.applyOnOpen !== false) {
+        applySync();
+      }
+    }
+
     const footer = doc.createElement("div");
     footer.className = "wm-modal-footer";
 

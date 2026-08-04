@@ -7,10 +7,23 @@ export const messagesTr = {
     canvasTitle: "Sayfa boş",
     canvasDescription:
       "Sol panelden blok sürükleyin veya hızlı ekleme ile başlayın.",
+    canvasAddColumns: "2 Sütun ekle",
+    canvasAddHeading: "Başlık ekle",
     inspectorTitle: "Öğe seçilmedi",
     inspectorDescription:
       "Özellikleri düzenlemek için canvas'ta bir öğe seçin.",
     inspectorPageSettings: "Sayfa ayarları",
+  },
+  blocks: {
+    filterAll: "Tümü",
+    filterBuiltin: "Varsayılan",
+    filterProject: "Proje",
+    filterAria: "Blok kaynağı",
+    filterTitle: "Kaynak filtresi — Varsayılan, Proje veya eklenti",
+    emptyAll: "Henüz blok tanımlı değil.",
+    emptyFiltered: "Bu kaynakta blok yok.",
+    sourceBuiltin: "Varsayılan",
+    sourceProject: "Proje",
   },
   onboarding: {
     title: "Projeye hoş geldiniz",

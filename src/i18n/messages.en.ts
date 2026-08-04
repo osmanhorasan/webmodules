@@ -9,9 +9,22 @@ export const messagesEn: Messages = {
     canvasTitle: "Page is empty",
     canvasDescription:
       "Drag blocks from the left panel or use quick add to get started.",
+    canvasAddColumns: "Add 2 columns",
+    canvasAddHeading: "Add heading",
     inspectorTitle: "Nothing selected",
     inspectorDescription: "Select an element on the canvas to edit its properties.",
     inspectorPageSettings: "Page settings",
+  },
+  blocks: {
+    filterAll: "All",
+    filterBuiltin: "Built-in",
+    filterProject: "Project",
+    filterAria: "Block source",
+    filterTitle: "Source filter — Built-in, Project, or extension",
+    emptyAll: "No blocks defined yet.",
+    emptyFiltered: "No blocks for this source.",
+    sourceBuiltin: "Built-in",
+    sourceProject: "Project",
   },
   onboarding: {
     title: "Welcome to your project",
