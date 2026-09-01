@@ -52,10 +52,8 @@ import { HTMLElementBuilder } from "../html/html_element.controllers";
 import { PageBuilder, PageControllers } from "../page/page.controllers";
 import {
   movePageTreeNode,
-  collectFolderAncestorNames,
   findNodeParentFolderId,
   resolvePageTree,
-  slugifyPathSegment,
   toggleFolderCollapsed,
 } from "../page/page-tree.helpers";
 import type { PageTreeInsertPosition } from "../page/page-tree.helpers";
@@ -96,12 +94,10 @@ import {
   type PanelToolbarBuiltinAction,
   type PanelZone,
 } from "../../modules/panel/index";
-import { RouteControllers } from "../route/route.controllers";
 import {
   findRouteInTree,
   type RouteInsertPosition,
 } from "../route/route-tree.helpers";
-import { NavigationControllers } from "../navigation/navigation.controllers";
 import {
   findNavigationItem,
   type NavInsertPosition,
@@ -225,9 +221,6 @@ import {
   type LayoutListMountResult,
 } from "../panel/layout-list.controllers";
 import {
-  createLayoutFromTemplate,
-} from "../panel/layout-editor.controllers";
-import {
   RouteListController,
   type RouteListMountResult,
 } from "../panel/route-list.controllers";
@@ -235,7 +228,6 @@ import {
   removePageDependents,
   syncAllPagesDependents,
   syncPageDependents,
-  uniquifyPageRoutePath,
 } from "./page-sync.helpers";
 import {
   NavigationListController,
@@ -441,11 +433,38 @@ import {
   resolveThemeOrThrow,
 } from "./editor-theme-ops.helpers";
 import {
+  applyPanelContainersToLayout,
   clonePanelLayout,
   clonePanelState,
   rememberLeftPanelBeforeEdit,
   resolveLeftPanelRestore,
+  resolvePagePropertiesPanelId,
+  resolvePanelIdByType,
+  shouldMountZoneRail,
 } from "./editor-panel-ops.helpers";
+import {
+  canRemovePage,
+  derivePageRoute,
+  derivePageSlug,
+  parsePageIdentityForm,
+  parsePageToolbarEditForm,
+  resolveFolderPathPrefixes,
+} from "./editor-folder-path.helpers";
+import {
+  resolvePanelToolbarCommand,
+  type PanelToolbarCommand,
+} from "./editor-panel-toolbar.helpers";
+import {
+  buildLayoutFromCreateForm,
+  mergePagePropertyUpdates,
+  parseApiEndpointCreateForm,
+  parseAssetEditForm,
+  parseComponentCreateForm,
+  parseNavItemCreateForm,
+  parseNavigationCreateForm,
+  parseRouteCreateForm,
+  parseRouteEditForm,
+} from "./editor-chrome-forms.helpers";
 
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
@@ -5021,7 +5040,7 @@ export class Editor {
 
     this.autoMounted = [...shell.autoMounted];
     this.addedRootClass = this.rootContainer.classList.contains(EDITOR_ROOT_CLASS);
-    this.panelLayout = this.applyPanelContainersToLayout(shell.containers);
+    this.panelLayout = applyPanelContainersToLayout(this.panelLayout, shell.containers);
 
     const canvasPanel = this.panelLayout.panels.find(
       (panel) => panel.type === "canvas",
@@ -5046,7 +5065,7 @@ export class Editor {
     ) as HTMLElement | null;
     const panelIds = this.panelLayout.zones.left?.panels ?? [];
 
-    if (!leftZone || panelIds.length <= 1) {
+    if (!shouldMountZoneRail(leftZone, panelIds) || !leftZone) {
       return;
     }
 
@@ -5067,7 +5086,7 @@ export class Editor {
     ) as HTMLElement | null;
     const panelIds = this.panelLayout.zones.right?.panels ?? [];
 
-    if (!rightZone || panelIds.length <= 1) {
+    if (!shouldMountZoneRail(rightZone, panelIds) || !rightZone) {
       return;
     }
 
@@ -5079,17 +5098,6 @@ export class Editor {
       "right",
       panelIds[0],
     );
-  }
-
-  private applyPanelContainersToLayout(
-    containers: Readonly<Record<ID, HTMLElement>>,
-  ): EditorPanelLayout {
-    const panels = this.panelLayout.panels.map((panel) => ({
-      ...panel,
-      container: containers[panel.id] ?? panel.container,
-    }));
-
-    return { ...this.panelLayout, panels };
   }
 
   private mountPanelToolbars(): void {
@@ -5130,181 +5138,124 @@ export class Editor {
 
     this.options.ui.onToolbarAction?.({ panelId: panel.id, action });
 
-    if (panel.type === "layers") {
-      if (action === "folder") {
+    const command = resolvePanelToolbarCommand(panel.type, String(action));
+    if (command) {
+      this.runPanelToolbarCommand(command);
+    }
+  }
+
+  private runPanelToolbarCommand(command: PanelToolbarCommand): void {
+    switch (command) {
+      case "page-folder-add":
         this.handlePageFolderToolbarAdd(this.selectedPageFolderId);
         return;
-      }
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handlePageToolbarAdd(this.selectedPageFolderId);
-          break;
-        case "delete":
-          this.handlePageToolbarDelete();
-          break;
-        case "edit":
-          this.handlePageToolbarEdit();
-          break;
-        case "refresh":
-          this.syncPageList();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "theme") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.createTheme("Yeni Tema", "light");
-          break;
-        case "refresh":
-          this.themeMount?.refresh();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "properties" || panel.type === "inspector") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "edit":
-          this.handlePageToolbarEdit();
-          break;
-        case "refresh":
-          this.syncPagePropertiesFromToolbar();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "palette") {
-      if (action === "import-html") {
+      case "page-add":
+        this.handlePageToolbarAdd(this.selectedPageFolderId);
+        return;
+      case "page-delete":
+        this.handlePageToolbarDelete();
+        return;
+      case "page-edit":
+        this.handlePageToolbarEdit();
+        return;
+      case "page-refresh":
+        this.syncPageList();
+        return;
+      case "theme-add":
+        this.createTheme("Yeni Tema", "light");
+        return;
+      case "theme-refresh":
+        this.themeMount?.refresh();
+        return;
+      case "properties-edit":
+        this.handlePageToolbarEdit();
+        return;
+      case "properties-refresh":
+        this.syncPagePropertiesFromToolbar();
+        return;
+      case "palette-import-html":
+      case "components-import-html":
         this.handleImportHtmlAsComponent();
         return;
-      }
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleComponentToolbarAdd();
-          break;
-        case "refresh":
-          this.syncBlocksFromProject();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "assets") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.triggerAssetUpload();
-          break;
-        case "delete":
-          this.handleAssetToolbarDelete();
-          break;
-        case "edit":
-          this.handleAssetToolbarEdit();
-          break;
-        case "refresh":
-          this.assetsMount?.update();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "layouts") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleLayoutToolbarAdd();
-          break;
-        case "delete":
-          this.handleLayoutToolbarDelete();
-          break;
-        case "edit":
-          if (this.selectedLayoutId) this.enterLayoutEditMode(this.selectedLayoutId);
-          break;
-        case "refresh":
-          this.layoutsMount?.update();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "routes") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleRouteToolbarAdd();
-          break;
-        case "delete":
-          this.handleRouteToolbarDelete();
-          break;
-        case "edit":
-          this.handleRouteToolbarEdit();
-          break;
-        case "refresh":
-          this.routesMount?.update();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "navigations") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleNavigationToolbarAdd();
-          break;
-        case "delete":
-          this.handleNavigationToolbarDelete();
-          break;
-        case "edit":
-          this.handleNavItemToolbarEdit();
-          break;
-        case "refresh":
-          this.navigationsMount?.update();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "components") {
-      if (action === "import-html") {
-        this.handleImportHtmlAsComponent();
+      case "palette-add":
+      case "components-add":
+        this.handleComponentToolbarAdd();
         return;
-      }
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleComponentToolbarAdd();
-          break;
-        case "delete":
-          this.handleComponentToolbarDelete();
-          break;
-        case "edit":
-          if (this.selectedComponentId) this.openComponentEditor(this.selectedComponentId);
-          break;
-        case "refresh":
-          this.componentsMount?.update();
-          break;
-      }
-      return;
-    }
-
-    if (panel.type === "api") {
-      switch (action as PanelToolbarBuiltinAction) {
-        case "add":
-          this.handleApiToolbarAdd();
-          break;
-        case "edit":
-          this.handleApiToolbarEdit();
-          break;
-        case "delete":
-          if (this.state.inspectorContext?.type === "apiEndpoint" && this.state.inspectorContext.id) {
-            this.removeApiEndpoint(this.state.inspectorContext.id);
-            this.apiMount?.update();
-          }
-          break;
-        case "refresh":
+      case "palette-refresh":
+        this.syncBlocksFromProject();
+        return;
+      case "assets-add":
+        this.triggerAssetUpload();
+        return;
+      case "assets-delete":
+        this.handleAssetToolbarDelete();
+        return;
+      case "assets-edit":
+        this.handleAssetToolbarEdit();
+        return;
+      case "assets-refresh":
+        this.assetsMount?.update();
+        return;
+      case "layouts-add":
+        this.handleLayoutToolbarAdd();
+        return;
+      case "layouts-delete":
+        this.handleLayoutToolbarDelete();
+        return;
+      case "layouts-edit":
+        if (this.selectedLayoutId) this.enterLayoutEditMode(this.selectedLayoutId);
+        return;
+      case "layouts-refresh":
+        this.layoutsMount?.update();
+        return;
+      case "routes-add":
+        this.handleRouteToolbarAdd();
+        return;
+      case "routes-delete":
+        this.handleRouteToolbarDelete();
+        return;
+      case "routes-edit":
+        this.handleRouteToolbarEdit();
+        return;
+      case "routes-refresh":
+        this.routesMount?.update();
+        return;
+      case "navigations-add":
+        this.handleNavigationToolbarAdd();
+        return;
+      case "navigations-delete":
+        this.handleNavigationToolbarDelete();
+        return;
+      case "navigations-edit":
+        this.handleNavItemToolbarEdit();
+        return;
+      case "navigations-refresh":
+        this.navigationsMount?.update();
+        return;
+      case "components-delete":
+        this.handleComponentToolbarDelete();
+        return;
+      case "components-edit":
+        if (this.selectedComponentId) this.openComponentEditor(this.selectedComponentId);
+        return;
+      case "components-refresh":
+        this.componentsMount?.update();
+        return;
+      case "api-add":
+        this.handleApiToolbarAdd();
+        return;
+      case "api-edit":
+        this.handleApiToolbarEdit();
+        return;
+      case "api-delete":
+        if (this.state.inspectorContext?.type === "apiEndpoint" && this.state.inspectorContext.id) {
+          this.removeApiEndpoint(this.state.inspectorContext.id);
           this.apiMount?.update();
-          break;
-      }
-      return;
+        }
+        return;
+      case "api-refresh":
+        this.apiMount?.update();
+        return;
     }
   }
 
@@ -5319,44 +5270,12 @@ export class Editor {
     this.activeModalClose = handle.close;
   }
 
-  private slugify(value: string): string {
-    return slugifyPathSegment(value);
-  }
-
-  private resolveFolderPathPrefixes(folderId?: ID): {
-    slugPrefix: string;
-    routePrefix: string;
-  } {
-    if (!folderId) {
-      return { slugPrefix: "", routePrefix: "" };
-    }
-    const tree = resolvePageTree(this.project);
-    const segments = collectFolderAncestorNames(folderId, tree.folders).map(
-      (name) => slugifyPathSegment(name),
-    );
-    return {
-      slugPrefix: segments.join("-"),
-      routePrefix: segments.join("/"),
-    };
-  }
-
   private handlePageToolbarAdd(folderId?: ID): void {
     this.pageCreateTargetFolderId = folderId;
-    const { slugPrefix, routePrefix } = this.resolveFolderPathPrefixes(folderId);
-
-    const deriveSlug = (title: string): string => {
-      const trimmed = title.trim();
-      if (!trimmed) return slugPrefix ? `${slugPrefix}-` : "";
-      const leaf = slugifyPathSegment(trimmed);
-      return slugPrefix ? `${slugPrefix}-${leaf}` : leaf;
-    };
-
-    const deriveRoute = (title: string): string => {
-      const trimmed = title.trim();
-      if (!trimmed) return routePrefix ? `/${routePrefix}/` : "";
-      const leaf = slugifyPathSegment(trimmed);
-      return routePrefix ? `/${routePrefix}/${leaf}` : `/${leaf}`;
-    };
+    const { slugPrefix, routePrefix } = resolveFolderPathPrefixes(
+      this.project,
+      folderId,
+    );
 
     this.openEditorModal<{
       title: string;
@@ -5396,28 +5315,20 @@ export class Editor {
       },
       initialValues: {
         title: "",
-        name: deriveSlug(""),
-        route: deriveRoute(""),
+        name: derivePageSlug("", slugPrefix),
+        route: derivePageRoute("", routePrefix),
       },
       fieldSync: {
         source: "title",
         targets: {
-          name: (title) => deriveSlug(title),
-          route: (title) => deriveRoute(title),
+          name: (title) => derivePageSlug(title, slugPrefix),
+          route: (title) => derivePageRoute(title, routePrefix),
         },
       },
       onSubmit: ({ values }) => {
-        const title = String(values.title ?? "").trim();
-        const name =
-          String(values.name ?? "").trim() ||
-          deriveSlug(title).replace(/-$/, "") ||
-          this.slugify(title);
-        const desiredRoute =
-          String(values.route ?? "").trim() ||
-          deriveRoute(title) ||
-          `/${name || "page"}`;
-        const route = uniquifyPageRoutePath(
-          desiredRoute,
+        const { title, name, route } = parsePageIdentityForm(
+          values,
+          { slugPrefix, routePrefix },
           this.project.pages ?? [],
           this.project.routes ?? [],
         );
@@ -5439,7 +5350,10 @@ export class Editor {
 
   private handlePageFolderToolbarAdd(parentFolderId?: ID): void {
     this.pageFolderCreateTargetId = parentFolderId;
-    const { routePrefix } = this.resolveFolderPathPrefixes(parentFolderId);
+    const { routePrefix } = resolveFolderPathPrefixes(
+      this.project,
+      parentFolderId,
+    );
 
     this.openEditorModal<{ name: string }>({
       config: {
@@ -5475,22 +5389,10 @@ export class Editor {
       this.project.pageFolders ?? [],
       pageId,
     );
-    const { slugPrefix, routePrefix } =
-      this.resolveFolderPathPrefixes(parentFolderId);
-
-    const deriveSlug = (title: string): string => {
-      const trimmed = title.trim();
-      if (!trimmed) return slugPrefix ? `${slugPrefix}-` : "";
-      const leaf = slugifyPathSegment(trimmed);
-      return slugPrefix ? `${slugPrefix}-${leaf}` : leaf;
-    };
-
-    const deriveRoute = (title: string): string => {
-      const trimmed = title.trim();
-      if (!trimmed) return routePrefix ? `/${routePrefix}/` : "";
-      const leaf = slugifyPathSegment(trimmed);
-      return routePrefix ? `/${routePrefix}/${leaf}` : `/${leaf}`;
-    };
+    const { slugPrefix, routePrefix } = resolveFolderPathPrefixes(
+      this.project,
+      parentFolderId,
+    );
 
     this.openEditorModal<{
       title: string;
@@ -5507,26 +5409,18 @@ export class Editor {
         source: "title",
         applyOnOpen: false,
         targets: {
-          name: (title) => deriveSlug(title),
-          route: (title) => deriveRoute(title),
+          name: (title) => derivePageSlug(title, slugPrefix),
+          route: (title) => derivePageRoute(title, routePrefix),
         },
       },
       onSubmit: ({ values }) => {
-        const title = String(values.title ?? "").trim();
-        const name =
-          String(values.name ?? "").trim() ||
-          deriveSlug(title).replace(/-$/, "") ||
-          this.slugify(title);
-        const desiredRoute =
-          String(values.route ?? "").trim() ||
-          deriveRoute(title) ||
-          `/${name || "page"}`;
-        const route = uniquifyPageRoutePath(
-          desiredRoute,
+        const { title, name, route } = parsePageIdentityForm(
+          values,
+          { slugPrefix, routePrefix },
           this.project.pages ?? [],
           this.project.routes ?? [],
           pageId,
-        ) as Path;
+        );
 
         this.updatePage(pageId, { title, name, route });
         if (this.state.currentPage === pageId) {
@@ -5538,7 +5432,7 @@ export class Editor {
 
   private handlePageDeleteById(pageId: ID): void {
     const pages = this.project.pages ?? [];
-    if (pages.length <= 1) {
+    if (!canRemovePage(pages)) {
       console.warn("[Editor] Son sayfa silinemez");
       return;
     }
@@ -5601,7 +5495,7 @@ export class Editor {
     if (!current) return;
 
     const pages = this.project.pages ?? [];
-    if (pages.length <= 1) {
+    if (!canRemovePage(pages)) {
       console.warn("[Editor] Son sayfa silinemez");
       return;
     }
@@ -5647,11 +5541,7 @@ export class Editor {
         route: page.route,
       },
       onSubmit: ({ values }) => {
-        const title = String(values.title ?? "").trim();
-        const name = String(values.name ?? "").trim();
-        const route = String(values.route ?? "").trim() as Path;
-
-        this.updatePage(current, { title, name, route });
+        this.updatePage(current, parsePageToolbarEditForm(values));
       },
     });
   }
@@ -5686,32 +5576,7 @@ export class Editor {
   }
 
   private resolvePagePropertiesPanelId(): ID {
-    const propertiesPanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "properties",
-    );
-    if (propertiesPanel) {
-      return propertiesPanel.id;
-    }
-
-    const inspectorPanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "inspector",
-    );
-    return inspectorPanel?.id ?? "properties";
-  }
-
-  private mergePagePropertyUpdates(
-    page: Page,
-    updates: Partial<Page>,
-  ): Partial<Page> {
-    return {
-      ...updates,
-      ...(updates.meta
-        ? { meta: { ...page.meta, ...updates.meta } }
-        : {}),
-      ...(updates.seo
-        ? { seo: { ...page.seo, ...updates.seo } }
-        : {}),
-    };
+    return resolvePagePropertiesPanelId(this.panelLayout);
   }
 
   private handlePagePropertyChange(updates: Partial<Page>): void {
@@ -5719,7 +5584,7 @@ export class Editor {
     if (!current) return;
 
     const page = this.getPageOrThrow(current);
-    const merged = this.mergePagePropertyUpdates(page, updates);
+    const merged = mergePagePropertyUpdates(page, updates);
     this.updatePage(current, merged);
 
     if (updates.layout !== undefined) {
@@ -5728,8 +5593,7 @@ export class Editor {
   }
 
   private resolveThemePanelId(): ID {
-    const themePanel = this.panelLayout.panels.find((panel) => panel.type === "theme");
-    return themePanel?.id ?? "theme";
+    return resolvePanelIdByType(this.panelLayout, "theme", "theme");
   }
 
   private resolvePanelContainer(
@@ -5915,24 +5779,15 @@ export class Editor {
   }
 
   private resolveBlocksPanelId(): ID {
-    const palettePanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "palette",
-    );
-    return palettePanel?.id ?? "palette";
+    return resolvePanelIdByType(this.panelLayout, "palette", "palette");
   }
 
   private resolveComponentsPanelId(): ID {
-    const componentsPanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "components",
-    );
-    return componentsPanel?.id ?? "components";
+    return resolvePanelIdByType(this.panelLayout, "components", "components");
   }
 
   private resolveLayoutsPanelId(): ID {
-    const layoutsPanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "layouts",
-    );
-    return layoutsPanel?.id ?? "layouts";
+    return resolvePanelIdByType(this.panelLayout, "layouts", "layouts");
   }
 
   private getPaletteComponents(): Component[] {
@@ -6896,15 +6751,7 @@ export class Editor {
         description: asset.metadata?.description ?? "",
       },
       onSubmit: ({ values }) => {
-        this.updateAsset(asset.id, {
-          name: String(values.name ?? asset.name),
-          type: values.type as Asset["type"],
-          metadata: {
-            ...asset.metadata,
-            alt: String(values.alt ?? ""),
-            description: String(values.description ?? ""),
-          },
-        });
+        this.updateAsset(asset.id, parseAssetEditForm(values, asset));
         this.assetsMount?.update();
       },
     });
@@ -6918,18 +6765,7 @@ export class Editor {
       initialValues: { name: "", description: "", category: "layout", group: "", template: "blank" },
       onSubmit: ({ values }) => {
         const id = `layout-${Date.now()}` as ID;
-        const layout = createLayoutFromTemplate(
-          String(values.template ?? "blank"),
-          id,
-          String(values.name ?? "Yeni Layout"),
-        );
-        const enriched: Layout = {
-          ...layout,
-          description: values.description ? String(values.description) : layout.description,
-          category: (values.category as ElementCategory) ?? "layout",
-          group: resolveLayoutGroupChoice(values.group, existingGroups),
-        };
-        this.addLayout(enriched);
+        this.addLayout(buildLayoutFromCreateForm(values, id, existingGroups));
         this.layoutsMount?.update();
       },
     });
@@ -6955,18 +6791,7 @@ export class Editor {
       initialValues: { name: "", path: "/", pageId: "", layoutId: "", redirect: "", metaTitle: "" },
       onSubmit: ({ values }) => {
         const id = `route-${Date.now()}` as ID;
-        const route = RouteControllers.create(
-          id,
-          String(values.path ?? "/") as Path,
-          String(values.name ?? "Route"),
-          {
-            page: values.pageId ? (String(values.pageId) as ID) : undefined,
-            layout: values.layoutId ? (String(values.layoutId) as ID) : undefined,
-            redirect: values.redirect ? (String(values.redirect) as Path) : undefined,
-            meta: values.metaTitle ? { title: String(values.metaTitle) } : undefined,
-          },
-        );
-        this.addRoute(route);
+        this.addRoute(parseRouteCreateForm(values, id));
         this.routesMount?.update();
       },
     });
@@ -6987,14 +6812,7 @@ export class Editor {
         metaTitle: route.meta?.title ?? "",
       },
       onSubmit: ({ values }) => {
-        this.updateRoute(route.id, {
-          name: String(values.name ?? route.name),
-          path: String(values.path ?? route.path) as Path,
-          page: values.pageId ? (String(values.pageId) as ID) : undefined,
-          layout: values.layoutId ? (String(values.layoutId) as ID) : undefined,
-          redirect: values.redirect ? (String(values.redirect) as Path) : undefined,
-          meta: { ...route.meta, title: String(values.metaTitle ?? "") },
-        });
+        this.updateRoute(route.id, parseRouteEditForm(values, route));
         this.routesMount?.update();
       },
     });
@@ -7021,13 +6839,7 @@ export class Editor {
       initialValues: { name: "Ana Menü", type: "header" },
       onSubmit: ({ values }) => {
         const id = `nav-${Date.now()}` as ID;
-        const nav = NavigationControllers.create(
-          id,
-          String(values.name ?? "Menü"),
-          values.type as Navigation["type"],
-          [],
-        );
-        this.addNavigation(nav);
+        this.addNavigation(parseNavigationCreateForm(values, id));
         this.navigationsMount?.update();
       },
     });
@@ -7048,12 +6860,10 @@ export class Editor {
         const navs = this.project.navigations ?? [];
         const target = navs[0];
         if (!target) return;
-        const item = NavigationControllers.createItem(`nav-item-${Date.now()}` as ID, String(values.label ?? "Öğe"), {
-          route: values.route ? (String(values.route) as Path) : undefined,
-          url: values.url ? String(values.url) : undefined,
-          icon: values.icon ? String(values.icon) : undefined,
-          visible: Boolean(values.visible),
-        });
+        const item = parseNavItemCreateForm(
+          values,
+          `nav-item-${Date.now()}` as ID,
+        );
         this.updateNavigation(target.id, { items: [...target.items, item] });
         this.navigationsMount?.update();
       },
@@ -7084,15 +6894,7 @@ export class Editor {
       },
       onSubmit: ({ values }) => {
         const id = `comp-${Date.now()}` as ID;
-        const component = ComponentControllers.create(id, String(values.name ?? "Component"), {
-          tag: "div",
-          content: String(values.name ?? "Component"),
-          attributes: { class: "p-4 border rounded" },
-        }, {
-          category: values.category as Component["category"],
-          group: resolveComponentGroupChoice(values.group, existingGroups),
-        });
-        this.addComponent(component);
+        this.addComponent(parseComponentCreateForm(values, id, existingGroups));
         this.componentsMount?.update();
         this.syncBlocksFromProject();
       },
@@ -7241,20 +7043,13 @@ export class Editor {
       config: API_ENDPOINT_CREATE_MODAL,
       mountTarget: this.rootContainer,
       onSubmit: ({ values }) => {
-        const name = String(values.name ?? "").trim() || "Yeni Endpoint";
-        const path = String(values.path ?? "").trim() || "/";
-        const method = String(values.method ?? "GET").toUpperCase() as
-          | "GET"
-          | "POST"
-          | "PUT"
-          | "PATCH"
-          | "DELETE";
+        const parsed = parseApiEndpointCreateForm(values);
         const id = `api-${Date.now()}` as ID;
         addApiEndpoint(this, {
           id,
-          name,
-          method,
-          path: path.startsWith("/") ? path : `/${path}`,
+          name: parsed.name,
+          method: parsed.method,
+          path: parsed.path,
         });
         this.apiMount?.update();
       },
@@ -7289,19 +7084,8 @@ export class Editor {
         path: endpoint.path,
       },
       onSubmit: ({ values }) => {
-        const name = String(values.name ?? "").trim() || endpoint.name;
-        const path = String(values.path ?? "").trim() || endpoint.path;
-        const method = String(values.method ?? endpoint.method).toUpperCase() as
-          | "GET"
-          | "POST"
-          | "PUT"
-          | "PATCH"
-          | "DELETE";
-        this.updateApiEndpoint(endpointId, {
-          name,
-          method,
-          path: path.startsWith("/") ? path : `/${path}`,
-        });
+        const parsed = parseApiEndpointCreateForm(values, endpoint);
+        this.updateApiEndpoint(endpointId, parsed);
         this.apiMount?.update();
       },
     });
