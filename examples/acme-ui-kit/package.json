@@ -8,6 +8,6 @@
     "build:wmkit": "node ./scripts/build-wmkit.mjs"
   },
   "peerDependencies": {
-    "webmodules": "^2.0.0"
+    "@horasan/webmodules": "^3.0.0"
   }
 }

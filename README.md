@@ -1,15 +1,49 @@
 # @horasan/webmodules
 
+[![npm version](https://img.shields.io/npm/v/@horasan/webmodules)](https://www.npmjs.com/package/@horasan/webmodules)
+[![CI](https://github.com/osmanhorasan/webmodules/actions/workflows/ci.yml/badge.svg)](https://github.com/osmanhorasan/webmodules/actions/workflows/ci.yml)
+
 JSON/HTML tabanlı görsel web editörü motoru. React veya vanilla JS uygulamalarına gömülebilir.
 
-**npm:** `@horasan/webmodules` (scoped — registry adı çakışmasından kaçınmak için).
+**npm:** `@horasan/webmodules` · **React hooks:** `@horasan/webmodules-react`
 
-## Dokümanlar
+## Dokümantasyon
 
-- [Quickstart](docs/quickstart.md)
-- [Extensions authoring](docs/extensions-authoring.md)
-- [Threat model](docs/threat-model.md)
-- [Publish (npm)](docs/PUBLISH.md)
+| Konu | Bağlantı |
+|------|----------|
+| Hızlı başlangıç | [docs/quickstart.md](docs/quickstart.md) |
+| API özeti | [docs/api-reference.md](docs/api-reference.md) |
+| Vite entegrasyonu | [docs/integration-vite.md](docs/integration-vite.md) |
+| Next.js | [docs/integration-next.md](docs/integration-next.md) |
+| CommonJS | [docs/integration-cjs.md](docs/integration-cjs.md) |
+| Test stratejisi | [docs/testing.md](docs/testing.md) |
+| Sorun giderme | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Bundle boyutu | [docs/bundle-size.md](docs/bundle-size.md) |
+| Extensions | [docs/extensions-authoring.md](docs/extensions-authoring.md) |
+| Güvenlik | [docs/threat-model.md](docs/threat-model.md) · [SECURITY.md](SECURITY.md) |
+| Destek / semver | [SUPPORT.md](SUPPORT.md) |
+| npm yayın | [docs/PUBLISH.md](docs/PUBLISH.md) |
+| 3.0 geçiş | [docs/migration-3.0.md](docs/migration-3.0.md) |
+
+## Örnekler (Examples)
+
+| Örnek | Açıklama |
+|-------|----------|
+| [examples/vanilla-vite](examples/vanilla-vite) | Vite + TypeScript, minimal `Editor` mount |
+| [examples/react-vite](examples/react-vite) | React + `useEditor` hook |
+| [examples/acme-ui-kit](examples/acme-ui-kit) | Extension / UI kit paketi |
+
+```bash
+# Kök paketi derleyin
+npm install && npm run build
+
+# Vanilla örnek
+cd examples/vanilla-vite && npm install && npm run dev
+
+# React örnek (önce packages/webmodules-react build)
+cd packages/webmodules-react && npm run build
+cd ../../examples/react-vite && npm install && npm run dev
+```
 
 ## Kurulum
 
@@ -45,6 +79,26 @@ editor.destroy();
 ```
 
 ### React entegrasyonu
+
+Resmi hook paketi:
+
+```bash
+npm install @horasan/webmodules @horasan/webmodules-react
+```
+
+```tsx
+import { useRef, useMemo } from "react";
+import { useEditor } from "@horasan/webmodules-react";
+
+function EditorHost() {
+  const ref = useRef<HTMLDivElement>(null);
+  const options = useMemo(() => ({ project: { metadata: { name: "Demo", version: "1.0.0" }, pages: [] } }), []);
+  useEditor(ref, options);
+  return <div ref={ref} style={{ height: "100vh" }} />;
+}
+```
+
+Manuel mount:
 
 ```tsx
 useEffect(() => {

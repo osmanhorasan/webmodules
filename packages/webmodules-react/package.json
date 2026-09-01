@@ -1,0 +1,36 @@
+{
+  "name": "@horasan/webmodules-react",
+  "version": "3.0.0",
+  "description": "React hooks for @horasan/webmodules Editor",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@horasan/webmodules": "^3.0.0",
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@horasan/webmodules": "file:../..",
+    "@types/react": "^19.1.12",
+    "react": "^19.1.1",
+    "typescript": "^6.0.3"
+  }
+}

@@ -96,6 +96,11 @@ export interface EditorFeaturesOptions {
   readonly factory?: boolean;
   /** Boş / sayfasız projede ilk açılış sihirbazı (varsayılan: true) */
   readonly onboarding?: boolean;
+  /**
+   * Simülatör önizleme iframe'inde `allow-same-origin` kapatır (varsayılan: false).
+   * Bazı canlı önizleme özellikleri kısıtlanabilir — bkz. threat-model.
+   */
+  readonly strictPreviewIsolation?: boolean;
 }
 
 /** Yerleşik UI panelleri */
@@ -151,6 +156,7 @@ export interface ResolvedEditorFeatures {
   readonly validation: boolean;
   readonly factory: boolean;
   readonly onboarding: boolean;
+  readonly strictPreviewIsolation: boolean;
 }
 
 export interface ResolvedPagesPanel extends EditorPagesPanelOptions {

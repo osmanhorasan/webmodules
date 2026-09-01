@@ -185,15 +185,20 @@ export async function renderPageInSimulator(
   }
 }
 
-export function createSimulatorIframe(doc: Document): HTMLIFrameElement {
+import {
+  resolveSimulatorSandboxTokens,
+} from "./simulator-sandbox.helpers";
+
+export function createSimulatorIframe(
+  doc: Document,
+  options?: { readonly strictIsolation?: boolean },
+): HTMLIFrameElement {
   const iframe = doc.createElement("iframe");
   iframe.className = "wm-simulator-iframe";
   iframe.setAttribute("title", "Sayfa önizleme");
-  // allow-same-origin: contentDocument enjeksiyonu için gerekli (srcdoc yok).
-  // allow-popups kaldırıldı; form önizlemesi için allow-forms kaldı.
   iframe.setAttribute(
     "sandbox",
-    "allow-scripts allow-same-origin allow-forms",
+    resolveSimulatorSandboxTokens(Boolean(options?.strictIsolation)),
   );
   iframe.setAttribute("referrerpolicy", "no-referrer");
   iframe.setAttribute("loading", "eager");

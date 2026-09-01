@@ -7,39 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-09-02
+
 ### Added
 
-- Dual package output: ESM (`dist/esm`) + CommonJS (`dist/cjs`) with `exports.import` / `exports.require`; ESM relative imports get `.js` suffixes post-build
-- Editor extract helpers: layout / route / navigation / theme / panel ops (CRUD, navigate, nav HTML, left-panel restore)
-- Editor chrome helpers: panel toolbar command map, page folder path/slug forms, layout/route/nav/api modal parsers
-- Editor chrome mount helpers: panel container resolve, zone rails, palette/block library, TopBar shortcuts, list/inspector/theme/blocks mounts, canvas selection/reorder/resize/empty/drag-drop
-- Editor extract helpers: toolbar/modal CRUD, HTML import pipeline, TopBar host + panel sync catalog, layout/component edit workspace, asset upload/picker, onboarding gate, chrome mount field reset
-- Coverage include list now covers Faz 1–5 helper files (thresholds unchanged; soft gate)
-- Public barrel snapshot test (host contract: `Editor`, `PersistenceController`, `defineExtension`)
-- Editor safety-net tests: lifecycle, pages, history, element CRUD, localStorage save, headless `ui: false`
-- Editor extract helpers: history, collection, page CRUD, extension host, element ops, canvas select, chrome unmount
-- `EditorHost` type for helper surfaces without coupling to the concrete class
-- Onboarding wizard for empty projects; editor container singleton / StrictMode guards
-- Extension provenance in components list; Blocks palette grouped by source (Varsayılan / Proje / kit)
-- Disabled extensions hide owned UI from panels / palette; theme fallback
-- Preview iframe full-height page background
-- Product audit doc; scoped package name `@horasan/webmodules`
-- SHA-256 extension integrity; sandbox permission + HTML harden; threat-model docs
+- Playwright e2e host contract (`e2e/`, `npm run test:e2e`, CI job)
+- Consumer examples: `examples/vanilla-vite`, `examples/react-vite`
+- `@horasan/webmodules-react` — `useEditor`, `useEditorProject`
+- `features.strictPreviewIsolation` — opt-in simülatör sandbox sıkılaştırma
+- `simulator-sandbox.helpers` + unit tests
+- Dokümantasyon: api-reference, integration (Vite/Next/CJS), troubleshooting, testing, bundle-size, migration-3.0
+- `SECURITY.md`, `SUPPORT.md`, issue templates
+- Release workflow (`release.yml`), `prepublish:check`, `build:examples`
+- README badges ve dokümantasyon indeksi
 
 ### Changed
 
-- Editor 2.x facade freeze: `editor.controllers.ts` is still above the 2500–3500 band (~6500 lines) because public CRUD, render, and event wiring stay on the class; Faz 1–5 helpers hold toolbar/modals, TopBar/sync, edit canvas, assets, and onboarding/unmount. Optional 3.0 work (`useEditor`, simulator null-origin, API prune, full e2e) stays deferred until separately approved.
-- npm package name `webmodules` → `@horasan/webmodules` (avoid registry collision)
-- Docs and examples import `@horasan/webmodules` (including deep `dist/esm/controllers/*` paths)
-- CI runs `npm run smoke:package` after build
-- Threat model links HTML import allowlist (`html-sanitize.config.ts`); demo server marked development-only
-- CI workflow lives under `webmodules/.github` for the motor repo
-- Extension install soft integrity mismatch surfaces as blocking toast on activate when strict
+- Sürüm 3.0.0 — deep import yolları desteklenmez (yalnızca paket kökü)
+- Extension `engines.webmodules` hedefi ^3.0.0
+- `DEPRECATIONS.md` 3.0 yüzey notları
 
 ### Fixed
 
-- UTF-8 mojibake in `editor.controllers.ts` user-facing strings
-- Editor fileoverview claimed `Editor` was not barrel-exported
+- E2E panel toolbar: zone rail aktivasyonu ve persistence host bridge
 
 ## [2.0.0] - 2026-07-11
 

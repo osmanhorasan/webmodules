@@ -6,14 +6,19 @@
 npm install @horasan/webmodules
 ```
 
+React hook (önerilen):
+
+```bash
+npm install @horasan/webmodules-react
+```
+
 Yerel monorepo:
 
 ```bash
-cd webmodules && npm install && npm run build
-cd ../web && npm install && npm run dev
+npm install && npm run build
 ```
 
-## Minimal host (vanilla / React)
+## Minimal host (vanilla)
 
 ```ts
 import { Editor } from "@horasan/webmodules";
@@ -23,14 +28,34 @@ const editor = new Editor({ container: "#wm" });
 editor.destroy();
 ```
 
-React:
+Örnek: [examples/vanilla-vite](../examples/vanilla-vite).
+
+## React (`useEditor`)
 
 ```tsx
-useEffect(() => {
-  const editor = new Editor({ container: "#wm" });
-  return () => editor.destroy();
-}, []);
+import { useRef, useMemo } from "react";
+import { useEditor } from "@horasan/webmodules-react";
+
+export function EditorHost() {
+  const ref = useRef<HTMLDivElement>(null);
+  const options = useMemo(
+    () => ({
+      project: {
+        metadata: { name: "Demo", version: "1.0.0" },
+        pages: [],
+      },
+    }),
+    [],
+  );
+
+  useEditor(ref, options);
+  return <div ref={ref} className="h-screen w-full" />;
+}
 ```
+
+`options` değişince editör yeniden mount edilir — stabil referans için `useMemo` kullanın.
+
+Örnek: [examples/react-vite](../examples/react-vite).
 
 ## Sık seçenekler
 
@@ -38,7 +63,11 @@ useEffect(() => {
 new Editor({
   container: "#wm",
   locale: "en",
-  features: { onboarding: true, autoSave: false },
+  features: {
+    onboarding: true,
+    autoSave: false,
+    strictPreviewIsolation: false,
+  },
   // ui: false → headless (panel yok)
 });
 ```
@@ -48,7 +77,7 @@ new Editor({
 Varsayılan: `localStorage`. Opsiyonel HTTP:
 
 ```bash
-cd webmodules && npm run serve
+npm run serve
 # http://localhost:3920
 ```
 
@@ -58,18 +87,8 @@ cd webmodules && npm run serve
 - Güvenlik: [threat-model.md](./threat-model.md)
 - Örnek kit: `examples/acme-ui-kit`
 
-## React hook iskeleti (`useEditor`)
+## Sonraki adımlar
 
-```ts
-function useEditor(containerId: string) {
-  const ref = useRef<Editor>();
-  useEffect(() => {
-    ref.current = new Editor({ container: containerId });
-    return () => {
-      ref.current?.destroy();
-      ref.current = undefined;
-    };
-  }, [containerId]);
-  return ref;
-}
-```
+- [api-reference.md](./api-reference.md)
+- [integration-vite.md](./integration-vite.md) / [integration-next.md](./integration-next.md)
+- [testing.md](./testing.md)
