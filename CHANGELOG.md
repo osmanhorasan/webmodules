@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editor extract helpers: layout / route / navigation / theme / panel ops (CRUD, navigate, nav HTML, left-panel restore)
 - Editor chrome helpers: panel toolbar command map, page folder path/slug forms, layout/route/nav/api modal parsers
 - Editor chrome mount helpers: panel container resolve, zone rails, palette/block library, TopBar shortcuts, list/inspector/theme/blocks mounts, canvas selection/reorder/resize/empty/drag-drop
+- Editor overlay helpers: project settings shell, simulator preview, standalone preview HTML, runtime canvas CSS, validation
 - Public barrel snapshot test (host contract: `Editor`, `PersistenceController`, `defineExtension`)
 - Editor safety-net tests: lifecycle, pages, history, element CRUD, localStorage save, headless `ui: false`
 - Editor extract helpers: history, collection, page CRUD, extension host, element ops, canvas select, chrome unmount

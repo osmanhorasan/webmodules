@@ -43,7 +43,6 @@ import { EventEmitter } from "../event/event.controllers";
 import { FactoryRegistry } from "../factory/factory.controllers";
 import JsonConverter from "../common/bundle";
 import { HTMLElementTypes } from "../../modules/html/html_element.types";
-import { ProjectControllers } from "../project/project.controllers";
 import { ThemeLibraryController } from "../theme/theme-library.controllers";
 import { ThemeRuntimeController } from "../theme/theme-runtime.controllers";
 import { ComponentBuilder, ComponentControllers } from "../component/component.controllers";
@@ -138,7 +137,6 @@ import {
   evaluateCssImport,
   htmlSourceHasClassAttributes,
 } from "../stylesheet/tailwind-import.helpers";
-import { ScriptRuntimeController } from "../script/script-runtime.controllers";
 import { ElementStyleController } from "../html/element-style.controllers";
 import type { CanvasSelectionMountResult } from "../canvas/canvas-selection.controllers";
 import type { CanvasReorderMountResult } from "../canvas/canvas-reorder.controllers";
@@ -232,10 +230,6 @@ import {
   type CodeEditorMountResult,
 } from "../panel/code-editor.controllers";
 import { TopBarController, type TopBarMountResult } from "../panel/top-bar.controllers";
-import { ProjectSettingsController } from "../panel/project-settings.controllers";
-import { PersistenceSettingsController } from "../panel/persistence-settings.controllers";
-import { EditorUiSettingsController } from "../panel/editor-ui-settings.controllers";
-import { ValidationResultsController } from "../panel/validation-results.controllers";
 import type { ExtensionsPanelMountResult } from "../panel/extensions.controllers";
 import {
   OnboardingWizardController,
@@ -292,7 +286,6 @@ import {
   validateDatabaseConfig,
 } from "./project-persistence.helpers";
 import { downloadStaticSiteZip, countEmbeddedApiEndpoints } from "./static-site-export.helpers";
-import { createSimulatorHost } from "./editor-preview-host.helpers";
 import { prepareProjectForStaticExport } from "./editor-export.helpers";
 import {
   parseAndValidateImportedProject,
@@ -457,8 +450,31 @@ import {
   remountCanvasSelection,
   remountEditorKeyboard,
 } from "./editor-canvas-mount.helpers";
+import {
+  listProjectPagesMeta,
+  openEditorPreviewOverlay,
+  openProjectSettingsOverlay,
+} from "./editor-overlay.helpers";
+import {
+  buildLivePreviewDocument,
+  openHtmlBlobInNewTab,
+  sanitizeDownloadFileStem,
+  triggerBrowserDownload,
+} from "./editor-preview-html.helpers";
+import {
+  applyEditorPreviewDataBindings,
+  applyEditorRuntimeToDocument,
+  buildStylePanelCssCacheKey,
+  collectStylePanelCss,
+  resolveRuntimeCanvasPageContent,
+} from "./editor-runtime-canvas.helpers";
+import {
+  validateEditorComponent,
+  validateEditorElement,
+  validateEditorPage,
+  validateEditorProject,
+} from "./editor-validation.helpers";
 
-import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
 import { inferApiFieldPaths } from "../api/api-schema.helpers";
 import {
@@ -493,9 +509,6 @@ import { viewportToStyleEditPreset } from "../html/responsive-style.helpers";
 import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
 import type { StyleBindResolveContext } from "../html/style-bind-runtime.helpers";
 import { DomLayersListController } from "../panel/dom-layers-list.controllers";
-import {
-  SimulatorController,
-} from "../simulator/index";
 import { EditorClipboardController } from "./editor-clipboard.helpers";
 import { ToastController } from "../ui/toast.controllers";
 import { getMessages, loadStoredLocale, saveStoredLocale, type Locale } from "../../i18n";
@@ -3558,19 +3571,11 @@ export class Editor {
   }
 
   private downloadProjectJson(pretty = true): void {
-    const json = this.exportProjectJson(pretty);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    const safeName = (this.project.metadata.name || "proje")
-      .trim()
-      .replace(/[^\w\-]+/g, "-")
-      .replace(/-+/g, "-")
-      .replace(/^-|-$/g, "") || "proje";
-    anchor.href = url;
-    anchor.download = `${safeName}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    triggerBrowserDownload({
+      content: this.exportProjectJson(pretty),
+      filename: `${sanitizeDownloadFileStem(this.project.metadata.name)}.json`,
+      mimeType: "application/json",
+    });
   }
 
   private syncAfterHistoryChange(): void {
@@ -3637,37 +3642,20 @@ export class Editor {
 
     void (async () => {
       try {
-        let project = this.exportProject();
-        project = await ContentApiRuntimeController.resolveLivePreviewProject(
-          project,
-          this.getTheme(),
-        );
-        const page = project.pages?.find((entry) => entry.id === pageId);
-        if (!page) {
+        const result = await buildLivePreviewDocument({
+          project: this.exportProject(),
+          pageId,
+          theme: this.getTheme() ?? undefined,
+          themeCss: this.exportThemeCss(),
+        });
+        if (!result.ok) {
+          if (result.reason === "render-failed") {
+            console.warn("[Editor] Önizleme HTML üretilemedi");
+          }
           this.toastError(getMessages().toast.previewFailed);
           return;
         }
-
-        const renderResult = RenderControllers.renderPage(page);
-        if (renderResult.status !== "completed") {
-          console.warn("[Editor] Önizleme HTML üretilemedi", renderResult.errors);
-          this.toastError(getMessages().toast.previewFailed);
-          return;
-        }
-        const themeCss = this.exportThemeCss();
-        const runtimeCss = StylesheetRuntimeController.collectRuntimeCss(project, {
-          pageId,
-        });
-        const runtimeScripts = ScriptRuntimeController.buildPreviewScriptMarkup(project, {
-          pageId,
-          pageContent: page.content ?? [],
-        });
-        const combinedCss = [themeCss, runtimeCss].filter(Boolean).join("\n\n");
-        const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${page.title}</title><style>${combinedCss}</style>${runtimeScripts}</head><body>${renderResult.output}</body></html>`;
-        const blob = new Blob([html], { type: "text/html" });
-        const url = URL.createObjectURL(blob);
-        window.open(url, "_blank", "noopener,noreferrer");
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        openHtmlBlobInNewTab(result.html);
       } catch (error) {
         console.warn("[Editor] Önizleme açılamadı:", error);
         this.toastError(
@@ -3682,49 +3670,27 @@ export class Editor {
   private applyRuntimeStylesToCanvas(pageId?: ID, componentId?: ID): void {
     const doc = this.canvasContainer?.ownerDocument ?? document;
     const resolvedPageId = pageId ?? this.state.currentPage;
-    let pageContent: HTMLElementTypes[] | undefined;
-
     const activeComponentId = componentId ?? this.state.componentEditMode;
+    const pageContent = resolveRuntimeCanvasPageContent({
+      project: this.project,
+      pageId: resolvedPageId,
+      componentId: activeComponentId,
+      buildPageContent: (id) => {
+        try {
+          return this.buildCanvasContent(this.getPageOrThrow(id));
+        } catch {
+          return undefined;
+        }
+      },
+    });
 
-    if (activeComponentId) {
-      const component = this.project.components?.find(
-        (entry) => entry.id === activeComponentId,
-      );
-      pageContent = component ? [component.element] : undefined;
-    } else if (resolvedPageId) {
-      try {
-        const page = this.getPageOrThrow(resolvedPageId);
-        pageContent = this.buildCanvasContent(page);
-      } catch {
-        pageContent = undefined;
-      }
-    }
-
-    StylesheetRuntimeController.applyRuntimeStyles(doc, this.project, {
+    applyEditorRuntimeToDocument({
+      doc,
+      canvas: this.canvasContainer,
+      project: this.project,
       pageId: resolvedPageId,
       componentId: activeComponentId,
       pageContent,
-      useCanvasViewportQueries: true,
-      // Proje geneli CSS (picnic vb.) editör panellerini bozmasın
-      scopeToCanvas: true,
-    });
-    ScriptRuntimeController.applyRuntimeScripts(doc, this.project, {
-      pageId: resolvedPageId,
-      componentId: activeComponentId,
-      pageContent,
-    });
-    void (activeComponentId
-      ? ComponentDataRuntimeController.applyComponentEditCanvasBindings(
-          this.canvasContainer,
-          this.project,
-          activeComponentId,
-          { editorPreview: true },
-        )
-      : ComponentDataRuntimeController.applyComponentDataBindings(doc, this.project, {
-          editorPreview: true,
-        }));
-    void ContentApiRuntimeController.applyDataBindings(doc, this.project, {
-      editorPreview: true,
     });
   }
 
@@ -3736,12 +3702,12 @@ export class Editor {
   private stylePanelCssCache: { key: string; css: string } | undefined;
 
   collectStylesheetCssForStylePanel(_element?: HTMLElementTypes): string {
-    const key = [
-      this.stylePanelCssEpoch,
-      this.state.currentPage ?? "",
-      this.state.componentEditMode ?? "",
-      this.state.layoutEditMode ?? "",
-    ].join("|");
+    const key = buildStylePanelCssCacheKey({
+      epoch: this.stylePanelCssEpoch,
+      currentPage: this.state.currentPage,
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+    });
 
     if (this.stylePanelCssCache?.key === key) {
       return this.stylePanelCssCache.css;
@@ -3749,38 +3715,26 @@ export class Editor {
 
     const resolvedPageId = this.state.currentPage;
     const activeComponentId = this.state.componentEditMode;
-    let pageContent: HTMLElementTypes[] | undefined;
+    const pageContent = resolveRuntimeCanvasPageContent({
+      project: this.project,
+      pageId: resolvedPageId,
+      componentId: activeComponentId,
+      buildPageContent: (id) => {
+        try {
+          return this.buildCanvasContent(this.getPageOrThrow(id));
+        } catch {
+          return undefined;
+        }
+      },
+    });
 
-    if (activeComponentId) {
-      const component = this.project.components?.find(
-        (entry) => entry.id === activeComponentId,
-      );
-      pageContent = component ? [component.element] : undefined;
-    } else if (resolvedPageId) {
-      try {
-        const page = this.getPageOrThrow(resolvedPageId);
-        pageContent = this.buildCanvasContent(page);
-      } catch {
-        pageContent = undefined;
-      }
-    }
-
-    const chunks: string[] = [
-      StylesheetRuntimeController.collectRuntimeCss(this.project, {
-        pageId: resolvedPageId,
-        componentId: activeComponentId ?? undefined,
-        pageContent,
-      }),
-    ];
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = this.project.layouts?.find((l) => l.id === layoutEditId);
-      const layoutCss = (layout as { styles?: string } | undefined)?.styles?.trim();
-      if (layoutCss) chunks.push(layoutCss);
-    }
-
-    const css = chunks.filter(Boolean).join("\n\n");
+    const css = collectStylePanelCss({
+      project: this.project,
+      pageId: resolvedPageId,
+      componentId: activeComponentId,
+      layoutEditId: this.state.layoutEditMode,
+      pageContent,
+    });
     this.stylePanelCssCache = { key, css };
     return css;
   }
@@ -3792,27 +3746,19 @@ export class Editor {
 
   private async applyLivePreviewDataBindings(
     doc: Document,
-    pageId: ID,
+    _pageId: ID,
     scopeRoot?: HTMLElement,
     editorPreview = true,
     project: ProjectSchema = this.project,
   ): Promise<void> {
-    const bindingScope = { scopeRoot, editorPreview };
-    const componentEditId = this.state.componentEditMode;
-    if (componentEditId && this.canvasContainer) {
-      await ComponentDataRuntimeController.applyComponentEditCanvasBindings(
-        this.canvasContainer,
-        project,
-        componentEditId,
-      );
-    } else {
-      await ComponentDataRuntimeController.applyComponentDataBindings(
-        doc,
-        project,
-        bindingScope,
-      );
-    }
-    await ContentApiRuntimeController.applyDataBindings(doc, project, bindingScope);
+    await applyEditorPreviewDataBindings({
+      doc,
+      project,
+      canvasContainer: this.canvasContainer,
+      componentEditId: this.state.componentEditMode,
+      scopeRoot,
+      editorPreview,
+    });
   }
 
   // ============================================
@@ -4622,19 +4568,17 @@ export class Editor {
    */
   validateProject(): ValidationResult {
     if (!this.options.features.validation) {
-      return { valid: true, errors: [], warnings: [] };
+      return validateEditorProject(false, this.project);
     }
 
     this.emit('validation:started', { type: 'project' });
-    const result = ProjectControllers.validate(this.project);
-
+    const result = validateEditorProject(true, this.project);
     if (result.valid) {
       this.emit('validation:completed', { type: 'project', result });
       this.emit('project:validated', { result });
     } else {
       this.emit('validation:failed', { type: 'project', result });
     }
-
     return result;
   }
 
@@ -4642,78 +4586,33 @@ export class Editor {
    * Sayfayı validate eder
    */
   validatePage(pageId: ID): ValidationResult {
-    if (!this.options.features.validation) {
-      return { valid: true, errors: [], warnings: [] };
-    }
-
-    const page = this.project.pages?.find((p: { id: any; }) => p.id === pageId);
-    if (!page) {
-      return {
-        valid: false,
-        errors: [{ field: 'page', message: `Sayfa bulunamadı: ${pageId}`, code: 'NOT_FOUND' }],
-        warnings: [],
-      };
-    }
-
-    const errors: any[] = [];
-    if (!page.title) {
-      errors.push({ field: 'title', message: 'Sayfa başlığı gerekli', code: 'REQUIRED' });
-    }
-    if (!page.route) {
-      errors.push({ field: 'route', message: 'Sayfa route gerekli', code: 'REQUIRED' });
-    }
-
-    return { valid: errors.length === 0, errors, warnings: [] };
+    return validateEditorPage(
+      this.options.features.validation,
+      this.project.pages?.find((page) => page.id === pageId),
+      pageId,
+    );
   }
 
   /**
    * Component'i validate eder
    */
   validateComponent(componentId: ID): ValidationResult {
-    if (!this.options.features.validation) {
-      return { valid: true, errors: [], warnings: [] };
-    }
-
-    const component = this.project.components?.find((c: { id: any; }) => c.id === componentId);
-    if (!component) {
-      return {
-        valid: false,
-        errors: [{ field: 'component', message: `Component bulunamadı: ${componentId}`, code: 'NOT_FOUND' }],
-        warnings: [],
-      };
-    }
-
-    return ComponentControllers.validate(component);
+    return validateEditorComponent(
+      this.options.features.validation,
+      this.project.components?.find((entry) => entry.id === componentId),
+      componentId,
+    );
   }
 
   /**
    * Element'i validate eder
    */
   validateElement(element: HTMLElementTypes, rules?: ValidationRule[]): ValidationResult {
-    if (!this.options.features.validation) {
-      return { valid: true, errors: [], warnings: [] };
-    }
-
-    const errors: any[] = [];
-
-    if (!element.tag) {
-      errors.push({ field: 'tag', message: 'Element tag gerekli', code: 'REQUIRED' });
-    }
-
-    if (rules) {
-      for (const rule of rules) {
-        if (rule.type === 'required' && !element.content && (!element.children || element.children.length === 0)) {
-          errors.push({
-            field: 'content',
-            message: rule.message || 'İçerik gerekli',
-            code: 'REQUIRED',
-            rule,
-          });
-        }
-      }
-    }
-
-    return { valid: errors.length === 0, errors, warnings: [] };
+    return validateEditorElement(
+      this.options.features.validation,
+      element,
+      rules,
+    );
   }
 
   // ============================================
@@ -6011,153 +5910,47 @@ export class Editor {
   }
 
   private openProjectSettings(): void {
-    this.settingsOverlayClose?.();
-    const doc = this.rootContainer.ownerDocument;
-
-    const overlay = doc.createElement("div");
-    overlay.className = "wm-settings-overlay wm-theme-scope";
-
-    const dialog = doc.createElement("div");
-    dialog.className = "wm-settings-dialog";
-
-    const header = doc.createElement("div");
-    header.className = "wm-settings-header";
-    const title = doc.createElement("strong");
-    title.textContent = "Proje Ayarları";
-    const closeBtn = doc.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "wm-top-bar-btn";
-    closeBtn.textContent = "Kapat";
-
-    const body = doc.createElement("div");
-    body.className = "wm-settings-body";
-
-    let settings: ReturnType<typeof ProjectSettingsController.mount> | undefined;
-    let editorUiSettings:
-      | ReturnType<typeof EditorUiSettingsController.mount>
-      | undefined;
-    let persistenceSettings:
-      | ReturnType<typeof PersistenceSettingsController.mount>
-      | undefined;
-    let validationResults:
-      | ReturnType<typeof ValidationResultsController.mount>
-      | undefined;
-
-    const close = () => {
-      settings?.destroy();
-      editorUiSettings?.destroy();
-      persistenceSettings?.destroy();
-      validationResults?.destroy();
-      overlay.remove();
-      doc.removeEventListener("keydown", onKeyDown);
-      this.settingsOverlayClose = undefined;
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-
-    closeBtn.addEventListener("click", close);
-    overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) close();
-    });
-    dialog.addEventListener("click", (event) => event.stopPropagation());
-
-    header.append(title, closeBtn);
-    dialog.append(header, body);
-    overlay.appendChild(dialog);
-    this.rootContainer.appendChild(overlay);
-    doc.addEventListener("keydown", onKeyDown);
-    this.settingsOverlayClose = close;
-
-    const localeSection = doc.createElement("section");
-    localeSection.className = "wm-locale-settings";
-    const localeLabel = doc.createElement("label");
-    localeLabel.className = "wm-locale-settings-label";
-    localeLabel.htmlFor = "wm-locale-select";
-    localeLabel.textContent = getMessages().locale.label;
-    const localeSelect = doc.createElement("select");
-    localeSelect.id = "wm-locale-select";
-    localeSelect.className = "wm-locale-settings-select";
-    for (const value of ["tr", "en"] as const) {
-      const option = doc.createElement("option");
-      option.value = value;
-      option.textContent = getMessages().locale[value];
-      if (value === loadStoredLocale()) option.selected = true;
-      localeSelect.appendChild(option);
-    }
-    localeSelect.addEventListener("change", () => {
-      const next = localeSelect.value as Locale;
-      this.setLocale(next);
-      close();
-      this.openProjectSettings();
-    });
-    localeSection.append(localeLabel, localeSelect);
-    body.appendChild(localeSection);
-
-    settings = ProjectSettingsController.mount({
-      container: body,
+    this.settingsOverlayClose = openProjectSettingsOverlay({
+      root: this.rootContainer,
+      previousClose: this.settingsOverlayClose,
       editor: this,
-      onChange: () => {
+      onProjectChange: () => {
         this.topBarMount?.refresh();
         this.refreshCurrentPageCanvas();
       },
-    });
-
-    editorUiSettings = EditorUiSettingsController.mount({
-      container: body,
-      editor: this,
-      onChange: () => {
+      onUiChange: () => {
         this.topBarMount?.refresh();
       },
-    });
-
-    persistenceSettings = PersistenceSettingsController.mount({
-      container: body,
-      onChange: () => {
+      onPersistenceChange: () => {
         this.topBarMount?.refresh();
       },
-    });
-
-    validationResults = ValidationResultsController.mount({
-      container: body,
-      editor: this,
+      onLocaleChange: (locale) => this.setLocale(locale),
+      reopen: () => this.openProjectSettings(),
+      onClosed: () => {
+        this.settingsOverlayClose = undefined;
+      },
     });
   }
 
   private openPreviewOverlay(): void {
-    this.previewOverlayClose?.();
-    const pageId = this.state.currentPage;
-    if (!pageId) return;
-
-    const { host, clearPreviewProject } = createSimulatorHost({
-      exportProject: () => this.exportProject(),
-      getCanvasViewport: () => this.getCanvasViewport(),
-      setCanvasViewport: (preset) => this.setCanvasViewport(preset),
-      getPageCanvasContent: (id) => this.getPageCanvasContent(id),
-      applyLivePreviewDataBindings: (doc, id, container, editorPreview, project) =>
-        this.applyLivePreviewDataBindings(doc, id, container, editorPreview, project),
-      getTheme: () => this.getTheme() ?? undefined,
-      getThemes: () => this.getThemes(),
-      exportThemeCss: () => this.exportThemeCss(),
-      getCurrentPageId: () => this.state.currentPage ?? null,
-      getPagesMeta: () =>
-        (this.project.pages ?? []).map((page) => ({
-          id: page.id,
-          name: page.name ?? page.title ?? "Sayfa",
-          route: page.route,
-        })),
+    this.previewOverlayClose = openEditorPreviewOverlay({
+      root: this.rootContainer,
+      previousClose: this.previewOverlayClose,
+      pageId: this.state.currentPage,
+      bridge: {
+        exportProject: () => this.exportProject(),
+        getCanvasViewport: () => this.getCanvasViewport(),
+        setCanvasViewport: (preset) => this.setCanvasViewport(preset),
+        getPageCanvasContent: (id) => this.getPageCanvasContent(id),
+        applyLivePreviewDataBindings: (doc, id, container, editorPreview, project) =>
+          this.applyLivePreviewDataBindings(doc, id, container, editorPreview, project),
+        getTheme: () => this.getTheme() ?? undefined,
+        getThemes: () => this.getThemes(),
+        exportThemeCss: () => this.exportThemeCss(),
+        getCurrentPageId: () => this.state.currentPage ?? null,
+        getPagesMeta: () => listProjectPagesMeta(this.project),
+      },
     });
-
-    const handle = SimulatorController.open(
-      this.rootContainer,
-      host,
-      pageId,
-    );
-    this.previewOverlayClose = () => {
-      clearPreviewProject();
-      handle.close();
-    };
   }
 
   private mountAssets(): void {

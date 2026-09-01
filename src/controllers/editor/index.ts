@@ -25,3 +25,7 @@ export * from "./editor-chrome-forms.helpers";
 export * from "./editor-panel-mount.helpers";
 export * from "./editor-list-panel-mount.helpers";
 export * from "./editor-canvas-mount.helpers";
+export * from "./editor-overlay.helpers";
+export * from "./editor-preview-html.helpers";
+export * from "./editor-runtime-canvas.helpers";
+export * from "./editor-validation.helpers";
