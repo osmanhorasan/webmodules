@@ -43,6 +43,19 @@ export async function persistExportedProject(
   await persistProject(project, prefs);
 }
 
+export async function executeSaveProject(params: {
+  project: ProjectSchema;
+  validationEnabled: boolean;
+  download?: boolean;
+}): Promise<{ download: boolean }> {
+  await persistExportedProject(params.project, params.validationEnabled);
+  return { download: Boolean(params.download) };
+}
+
+export function formatPersistenceError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function parseAndValidateImportedProject(
   text: string,
   validationEnabled: boolean,

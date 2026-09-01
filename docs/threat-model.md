@@ -10,7 +10,7 @@ Bu belge editör motorunun güvenlik sınırlarını özetler. Host uygulamalar 
 | Worker sandbox (`pluginSource`) | Kısıtlı | Blob Worker + izin kapıları; `new Function` ile plugin kodu |
 | Canvas / proje içeriği | Kullanıcı içeriği | HTML sanitize + stil/script asset enjeksiyonu |
 | Simülatör iframe | İzole önizleme | `sandbox="allow-scripts allow-same-origin allow-forms"` — `contentDocument` için same-origin zorunlu |
-| Demo sunucu (`npm run serve`) | Geliştirme | CORS açık; üretimde `WM_API_KEY` kullanın |
+| Demo sunucu (`npm run serve`) | Geliştirme | CORS açık; **yalnızca geliştirme**. Üretimde `WM_API_KEY` + HTTPS / kendi API |
 
 ## Extension integrity
 
@@ -25,14 +25,14 @@ Bu belge editör motorunun güvenlik sınırlarını özetler. Host uygulamalar 
 
 - `panels`, `toolbar`, `hooks`, `blocks`
 
-Panel HTML’i script/iframe/object/embed ve `javascript:` URL’lerinden arındırılır (regex; DOMPurify kadar güçlü değildir).
+Panel HTML’i script/iframe/object/embed ve `javascript:` URL’lerinden arındırılır (regex; DOMPurify kadar güçlü değildir). HTML içe aktarım tag/attribute allowlist’i `src/controllers/html/html-sanitize.config.ts` içindedir (`DENIED_HTML_TAGS`, `ALLOWED_HTML_TAGS`).
 
 ## Host sorumlulukları
 
 1. Yalnızca güvendiğiniz kaynaktan `.wmkit` / registry paketi kurun.
 2. Trusted plugin’leri kod incelemesi olmadan çalıştırmayın.
 3. Production persistence sunucusunu auth + HTTPS ile yayınlayın.
-4. Kullanıcı HTML import’unu kendi CSP politikanızla sınırlayın.
+4. Kullanıcı HTML import’unu kendi CSP politikanızla sınırlayın. Tag/attribute allowlist: [`html-sanitize.config.ts`](../src/controllers/html/html-sanitize.config.ts).
 
 ## Bilinen sınırlar
 

@@ -6,7 +6,7 @@
  * `Editor` sınıfı proje, sayfa, bileşen, tema, route, navigation, drag-drop, history, auto-save, render ve event yönetimini tek API'de birleştirir.
  *
  * Nerede kullanılır?
- * - Harici tüketici uygulamalar (web editör UI) — paket index'inden henüz export edilmiyor
+ * - Harici tüketici uygulamalar (web editör UI) — `@horasan/webmodules` barrel'ından `Editor` olarak export edilir
  */
 import { Asset } from "../../modules/asset/asset.types";
 import { ID, Timestamp, Path, type Selector } from "../../modules/common/core.types";
@@ -52,17 +52,12 @@ import { RenderControllers } from "../render/render.controllers";
 import { HTMLElementBuilder } from "../html/html_element.controllers";
 import { PageBuilder, PageControllers } from "../page/page.controllers";
 import {
-  addFolderToTree,
-  addPageToTree,
   movePageTreeNode,
   collectFolderAncestorNames,
   findNodeParentFolderId,
-  removeFolderCascadeFromTree,
-  removeIdFromTree,
   resolvePageTree,
   slugifyPathSegment,
   toggleFolderCollapsed,
-  updateFolderInTree,
 } from "../page/page-tree.helpers";
 import type { PageTreeInsertPosition } from "../page/page-tree.helpers";
 import type {
@@ -349,6 +344,8 @@ import { prepareProjectForStaticExport } from "./editor-export.helpers";
 import {
   parseAndValidateImportedProject,
   persistExportedProject,
+  executeSaveProject,
+  formatPersistenceError,
 } from "./editor-persistence.helpers";
 import {
   claimEditorContainer,
@@ -367,10 +364,46 @@ import {
   resolveSelectionAfterRender,
 } from "./editor-selection-sync.helpers";
 import {
-  appendPageToProject,
+  applyAddPage,
+  applyAddPageFolder,
+  applyPatchPageRoute,
+  applyRemovePage,
+  applyRemovePageFolder,
+  applyUpdatePage,
+  applyUpdatePageFolder,
   createFolderId,
   createPageId,
 } from "./editor-project-ops.helpers";
+import {
+  canRedoHistory,
+  canUndoHistory,
+  cloneProjectSnapshot,
+  clearHistoryBuffer,
+  pushHistorySnapshot,
+  redoHistory,
+  resetHistory,
+  undoHistory,
+} from "./editor-history.helpers";
+import {
+  createExtensionInstallerHost,
+  refreshAfterExtensionContentChange,
+} from "./editor-extension-ops.helpers";
+import {
+  planInsertElementAt,
+  planPatchElement,
+  planRemoveElement,
+} from "./editor-element-ops.helpers";
+import {
+  resolveCanvasAfterProjectImport,
+  resolveSelectElement,
+  resolveSelectedElementModel,
+  shouldExitExclusiveEditBeforePageRender,
+} from "./editor-canvas-ops.helpers";
+import { unmountEditorChrome } from "./editor-chrome.helpers";
+import {
+  removeCollectionItem,
+  updateCollectionItem,
+} from "./editor-collection.helpers";
 
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
@@ -536,24 +569,7 @@ export class Editor {
     this.panelState = PanelControllers.createState(this.panelLayout);
     this.state = { isDirty: false, panels: this.panelState };
 
-    if (this.options.ui.enabled) {
-      this.mountTopBar();
-      this.mountLeftPanelRail();
-      this.mountRightPanelRail();
-      this.mountPanelToolbars();
-      this.mountPageList();
-      this.mountInspector();
-      this.mountThemePanel();
-      this.mountBlocks();
-      this.mountAssets();
-      this.mountLayouts();
-      this.mountRoutes();
-      this.mountNavigations();
-      this.mountComponents();
-      this.mountApiPanel();
-      this.mountExtensionsPanel();
-      this.bindPanelSyncEvents();
-    }
+    this.mountEditorChrome();
 
     this.mountCanvasEmptyState();
     this.mountEditorKeyboard();
@@ -788,16 +804,9 @@ export class Editor {
   /** Kurulu olmayan eklentilere ait yetim bileşen/layout/tema içeriğini temizler */
   purgeOrphanExtensions(): boolean {
     const { changed } = purgeOrphanExtensionsOnHost({
-      getProject: () => this.project,
-      commitProject: (next) => this.commitProject(next),
-      afterContentChanged: () => {
-        this.syncBlocksFromProject();
-        this.componentsMount?.update(this.project.components ?? []);
-        this.layoutsMount?.update();
-        this.assetsMount?.update();
-        this.themeMount?.refresh();
-        this.extensionsMount?.refresh();
-      },
+      ...this.extensionInstallerHost(
+        refreshAfterExtensionContentChange(this.extensionPanelRefreshHooks()),
+      ),
     });
     return changed;
   }
@@ -810,19 +819,12 @@ export class Editor {
       (e) => e.id === pkg.manifest.id,
     );
     const result = installExtensionIntoHost(
-      {
-        getProject: () => this.project,
-        commitProject: (next) => this.commitProject(next),
-        afterContentChanged: () => {
-          this.syncBlocksFromProject();
-          this.componentsMount?.update();
-          this.layoutsMount?.update();
-          this.assetsMount?.update();
-          this.themeMount?.refresh();
-          this.extensionsMount?.refresh();
-          this.applyTheme();
-        },
-      },
+      this.extensionInstallerHost(
+        refreshAfterExtensionContentChange({
+          ...this.extensionPanelRefreshHooks(),
+          applyTheme: () => this.applyTheme(),
+        }),
+      ),
       pkg,
       options,
     );
@@ -873,18 +875,9 @@ export class Editor {
       (this.project.components ?? []).map((c) => String(c.id)),
     );
     const result = uninstallExtensionFromHost(
-      {
-        getProject: () => this.project,
-        commitProject: (next) => this.commitProject(next),
-        afterContentChanged: () => {
-          this.syncBlocksFromProject();
-          this.componentsMount?.update();
-          this.layoutsMount?.update();
-          this.assetsMount?.update();
-          this.themeMount?.refresh();
-          this.extensionsMount?.refresh();
-        },
-      },
+      this.extensionInstallerHost(
+        refreshAfterExtensionContentChange(this.extensionPanelRefreshHooks()),
+      ),
       extensionId,
       options,
     );
@@ -910,10 +903,7 @@ export class Editor {
     enabled: boolean,
   ): { ok: boolean; errors: string[] } {
     const result = setExtensionEnabledOnHost(
-      {
-        getProject: () => this.project,
-        commitProject: (next) => this.commitProject(next),
-      },
+      this.extensionInstallerHost(),
       extensionId,
       enabled,
     );
@@ -1590,78 +1580,25 @@ export class Editor {
    * Canvas üzerinde element seçer veya seçimi kaldırır
    */
   selectElement(elementId: string | null): void {
-    if (!elementId) {
-      this.updateState({ selectedElement: undefined });
-      this.emit("element:selected", { elementId: null, element: null });
-      this.inspectorMount?.refresh();
-      return;
-    }
-
-    const componentId = this.state.componentEditMode;
-    if (componentId) {
-      const component = this.project.components?.find((entry) => entry.id === componentId);
-      if (!component) return;
-      const found = findElementInComponent(component, elementId);
-      if (!found) {
-        this.updateState({ selectedElement: undefined });
-        this.emit("element:selected", { elementId: null, element: null });
-        this.inspectorMount?.refresh();
-        return;
-      }
-
-      this.updateState({ selectedElement: elementId });
-      this.emit("element:selected", {
-        elementId,
-        element: found.element,
-        componentId,
-        source: "component",
-      });
-      this.inspectorMount?.refresh();
-      return;
-    }
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = getLayoutFromProject(this.project, layoutEditId);
-      const found = findElementInLayout(layout, elementId);
-      if (!found) {
-        this.updateState({ selectedElement: undefined });
-        this.emit("element:selected", { elementId: null, element: null });
-        this.inspectorMount?.refresh();
-        return;
-      }
-
-      this.updateState({ selectedElement: elementId });
-      this.emit("element:selected", {
-        elementId,
-        element: found.element,
-        layoutId: layoutEditId,
-        source: "layout",
-      });
-      this.inspectorMount?.refresh();
-      return;
-    }
-
-    const pageId = this.state.currentPage;
-    if (!pageId) return;
-
-    const page = this.getPageOrThrow(pageId);
-    const located = findEditableElement(this.project, page, elementId);
-    if (!located) {
-      this.updateState({ selectedElement: undefined });
-      this.emit("element:selected", { elementId: null, element: null });
-      this.inspectorMount?.refresh();
-      return;
-    }
-
-    this.updateState({ selectedElement: elementId });
-    this.emit("element:selected", {
+    const resolved = resolveSelectElement({
       elementId,
-      element: located.element,
-      pageId,
-      source: located.source,
-      layoutId: located.layoutId,
+      project: this.project,
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+      currentPage: this.state.currentPage,
     });
+
+    if (resolved.action === "noop") return;
+
+    if (resolved.action === "clear") {
+      this.updateState({ selectedElement: undefined });
+      this.emit("element:selected", { elementId: null, element: null });
+      this.inspectorMount?.refresh();
+      return;
+    }
+
+    this.updateState({ selectedElement: resolved.elementId });
+    this.emit("element:selected", resolved.payload);
     this.inspectorMount?.refresh();
   }
 
@@ -1669,27 +1606,13 @@ export class Editor {
    * Seçili elementin JSON modelini döndürür
    */
   getSelectedElement(): HTMLElementTypes | null {
-    const elementId = this.state.selectedElement;
-    if (!elementId) return null;
-
-    const componentId = this.state.componentEditMode;
-    if (componentId) {
-      const component = this.project.components?.find((entry) => entry.id === componentId);
-      if (!component) return null;
-      return findElementInComponent(component, elementId)?.element ?? null;
-    }
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = this.project.layouts?.find((entry) => entry.id === layoutEditId);
-      if (!layout) return null;
-      return findElementInLayout(layout, elementId)?.element ?? null;
-    }
-
-    if (!this.state.currentPage) return null;
-
-    const page = this.getPageOrThrow(this.state.currentPage);
-    return findEditableElement(this.project, page, elementId)?.element ?? null;
+    return resolveSelectedElementModel({
+      elementId: this.state.selectedElement,
+      project: this.project,
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+      currentPage: this.state.currentPage,
+    });
   }
 
   getComponentBindingContext(
@@ -2149,6 +2072,25 @@ export class Editor {
     this.customToolbarHandlers.get(panelId)?.delete(actionId);
   }
 
+  private extensionPanelRefreshHooks() {
+    return {
+      syncBlocks: () => this.syncBlocksFromProject(),
+      refreshComponents: () => this.componentsMount?.update(),
+      refreshLayouts: () => this.layoutsMount?.update(),
+      refreshAssets: () => this.assetsMount?.update(),
+      refreshTheme: () => this.themeMount?.refresh(),
+      refreshExtensions: () => this.extensionsMount?.refresh(),
+    };
+  }
+
+  private extensionInstallerHost(afterContentChanged?: () => void) {
+    return createExtensionInstallerHost(
+      () => this.project,
+      (next) => this.commitProject(next),
+      afterContentChanged,
+    );
+  }
+
   private extensionContributionHost() {
     return {
       registerPanelToolbarAction: (
@@ -2193,21 +2135,9 @@ export class Editor {
    * Sayfa ekler
    */
   addPage(page: Page, folderId?: ID): void {
-    const withPage = appendPageToProject(this.project, page);
     const targetFolder = folderId ?? this.pageCreateTargetFolderId;
-    const tree = resolvePageTree(withPage);
-    const nextTree = addPageToTree(
-      tree.treeOrder,
-      tree.folders,
-      page.id,
-      targetFolder,
-    );
     this.pageCreateTargetFolderId = undefined;
-    this.commitProject({
-      ...withPage,
-      pageTreeOrder: nextTree.treeOrder,
-      pageFolders: nextTree.folders,
-    });
+    this.commitProject(applyAddPage(this.project, page, targetFolder));
     this.emit('page:created', { page });
     this.afterPageDependentsChanged(page.id);
   }
@@ -2216,14 +2146,14 @@ export class Editor {
    * Sayfa günceller
    */
   updatePage(pageId: ID, updates: Partial<Page>): void {
-    const { items, updated } = this.updateCollection(this.project.pages, pageId, page => ({
-      ...page,
-      ...updates,
-      id: pageId,
-      updatedAt: this.now(),
-    }), `Sayfa bulunamadı: ${pageId}`);
+    const { project, updated } = applyUpdatePage(
+      this.project,
+      pageId,
+      updates,
+      this.now(),
+    );
 
-    this.commitProject({ ...this.project, pages: items });
+    this.commitProject(project);
     this.emit('page:updated', { page: updated });
 
     if (
@@ -2244,33 +2174,16 @@ export class Editor {
    * (yeniden sync tetiklemez).
    */
   patchPageRoute(pageId: ID, route: Path): void {
-    const pages = this.project.pages ?? [];
-    const current = pages.find((page) => page.id === pageId);
-    if (!current || current.route === route) return;
-
-    this.commitProject({
-      ...this.project,
-      pages: pages.map((page) =>
-        page.id === pageId
-          ? { ...page, route, updatedAt: this.now() }
-          : page,
-      ),
-    });
+    const next = applyPatchPageRoute(this.project, pageId, route, this.now());
+    if (!next) return;
+    this.commitProject(next);
   }
 
   /**
    * Sayfa siler
    */
   removePage(pageId: ID): void {
-    const { items } = this.removeFromCollection(this.project.pages, pageId, `Sayfa bulunamadı: ${pageId}`);
-    const tree = resolvePageTree(this.project);
-    const nextTree = removeIdFromTree(tree.treeOrder, tree.folders, pageId);
-    this.commitProject({
-      ...this.project,
-      pages: items,
-      pageTreeOrder: nextTree.treeOrder,
-      pageFolders: nextTree.folders,
-    });
+    this.commitProject(applyRemovePage(this.project, pageId));
     this.emit('page:deleted', { pageId });
     removePageDependents(this, pageId);
     this.routesMount?.update();
@@ -2278,54 +2191,26 @@ export class Editor {
   }
 
   addPageFolder(name: string, parentFolderId?: ID): void {
-    const folder: PageFolder = {
-      id: createFolderId(),
-      name,
-      childOrder: [],
-      collapsed: false,
-    };
-    const tree = resolvePageTree(this.project);
     const targetParent = parentFolderId ?? this.pageFolderCreateTargetId;
-    const nextTree = addFolderToTree(
-      tree.treeOrder,
-      tree.folders,
-      folder,
-      targetParent,
-    );
     this.pageFolderCreateTargetId = undefined;
-    this.commitProject({
-      ...this.project,
-      pageTreeOrder: nextTree.treeOrder,
-      pageFolders: nextTree.folders,
-    });
+    this.commitProject(
+      applyAddPageFolder(this.project, name, createFolderId(), targetParent),
+    );
     this.syncPageList();
   }
 
   updatePageFolder(folderId: ID, updates: Partial<PageFolder>): void {
-    const tree = resolvePageTree(this.project);
-    this.commitProject({
-      ...this.project,
-      pageFolders: updateFolderInTree(tree.folders, folderId, updates),
-    });
+    this.commitProject(applyUpdatePageFolder(this.project, folderId, updates));
     this.syncPageList();
   }
 
   removePageFolder(folderId: ID): void {
-    const tree = resolvePageTree(this.project);
-    const nextTree = removeFolderCascadeFromTree(
-      tree.treeOrder,
-      tree.folders,
-      folderId,
-    );
-    if (nextTree.removedFolderIds.length === 0) {
+    const result = applyRemovePageFolder(this.project, folderId);
+    if (!result) {
       return;
     }
 
-    const pages = this.project.pages ?? [];
-    const removePageSet = new Set(nextTree.removedPageIds);
-    const remainingPages = pages.filter((page) => !removePageSet.has(page.id));
-
-    if (remainingPages.length === 0 && pages.length > 0) {
+    if (result.blocked) {
       console.warn("[Editor] Son sayfaları da sileceği için klasör silinemez");
       this.toastError("Son sayfaları da sileceği için klasör silinemez");
       return;
@@ -2333,29 +2218,24 @@ export class Editor {
 
     const currentDeleted =
       Boolean(this.state.currentPage) &&
-      removePageSet.has(this.state.currentPage as ID);
+      result.removedPageIds.includes(this.state.currentPage as ID);
 
-    this.commitProject({
-      ...this.project,
-      pages: remainingPages,
-      pageTreeOrder: nextTree.treeOrder,
-      pageFolders: nextTree.folders,
-    });
+    this.commitProject(result.project);
 
     if (
       this.selectedPageFolderId &&
-      nextTree.removedFolderIds.includes(this.selectedPageFolderId)
+      result.removedFolderIds.includes(this.selectedPageFolderId)
     ) {
       this.selectedPageFolderId = undefined;
     }
 
-    for (const pageId of nextTree.removedPageIds) {
+    for (const pageId of result.removedPageIds) {
       this.emit("page:deleted", { pageId });
       removePageDependents(this, pageId);
     }
 
     if (currentDeleted) {
-      const next = remainingPages[0];
+      const next = result.project.pages?.[0];
       if (next) {
         this.renderPage(next.id);
       }
@@ -2414,7 +2294,7 @@ export class Editor {
    * Component günceller
    */
   updateComponent(componentId: ID, updates: Partial<Component>): void {
-    const { items, updated } = this.updateCollection(this.project.components, componentId, component => ({
+    const { items, updated } = updateCollectionItem(this.project.components, componentId, component => ({
       ...component,
       ...updates,
       id: componentId,
@@ -2429,7 +2309,7 @@ export class Editor {
    * Component siler
    */
   removeComponent(componentId: ID): void {
-    const { items } = this.removeFromCollection(this.project.components, componentId, `Component bulunamadı: ${componentId}`);
+    const { items } = removeCollectionItem(this.project.components, componentId, `Component bulunamadı: ${componentId}`);
     this.commitProject({ ...this.project, components: items });
     this.emit('component:deleted', { componentId });
   }
@@ -2438,10 +2318,14 @@ export class Editor {
    * Sayfayı render eder
    */
   renderPage(pageId: ID, target?: HTMLElement | string): HTMLElement | null {
-    if (this.state.componentEditMode) {
+    const exitModes = shouldExitExclusiveEditBeforePageRender({
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+    });
+    if (exitModes.exitComponent) {
       this.exitComponentEditMode();
     }
-    if (this.state.layoutEditMode) {
+    if (exitModes.exitLayout) {
       this.exitLayoutEditMode();
     }
 
@@ -2553,81 +2437,47 @@ export class Editor {
     element: HTMLElementTypes,
     pageId?: ID,
   ): void {
-    const componentId = this.state.componentEditMode;
-    if (componentId) {
-      const component = getComponentOrThrow(this.project, componentId);
-      const updatedRoot = this.insertElementIntoTree(
-        [component.element],
-        targetElementId,
-        element,
-      );
-
-      if (updatedRoot) {
-        this.commitComponentElement(componentId, updatedRoot[0]!, element);
-        return;
-      }
-
-      this.addElementToComponent(componentId, element);
-      return;
-    }
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = getLayoutFromProject(this.project, layoutEditId);
-      const updatedRoot = this.insertElementIntoTree(
-        [layout.structure],
-        targetElementId,
-        element,
-      );
-
-      if (updatedRoot) {
-        this.commitLayoutStructure(layoutEditId, updatedRoot[0]!, element);
-        return;
-      }
-
-      this.addElementToLayout(layoutEditId, element);
-      return;
-    }
-
-    const targetPageId = this.ensureCurrentPage(pageId);
-    const page = this.getPageOrThrow(targetPageId);
-
-    const updatedContent = this.insertElementIntoTree(
-      [...(page.content || [])],
+    const plan = planInsertElementAt({
+      project: this.project,
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+      currentPage: this.state.currentPage,
       targetElementId,
       element,
-    );
+      pageId,
+    });
 
-    if (updatedContent) {
-      this.commitPageContent(targetPageId, updatedContent, element);
-      return;
-    }
-
-    const layoutId = resolvePageLayoutId(page, this.project);
-    const layout = layoutId
-      ? this.project.layouts?.find((item) => item.id === layoutId)
-      : undefined;
-
-    if (layout && layoutId) {
-      if (isLayoutContentSlotTarget(layout, layoutId, targetElementId)) {
-        const nextContent = insertIntoPageContentSlot(page.content ?? [], element);
-        this.commitPageContent(targetPageId, nextContent, element);
+    switch (plan.kind) {
+      case "component":
+        this.commitComponentElement(plan.componentId, plan.root, plan.created);
         return;
-      }
-
-      const updatedStructure = this.insertElementIntoTree(
-        [layout.structure],
-        targetElementId,
-        element,
-      );
-
-      if (updatedStructure) {
-        this.commitLayoutStructure(layoutId, updatedStructure[0]!, element, targetPageId);
+      case "component-fallback":
+        this.addElementToComponent(plan.componentId, plan.element);
         return;
-      }
+      case "layout":
+        this.commitLayoutStructure(plan.layoutId, plan.structure, plan.created);
+        return;
+      case "layout-fallback":
+        this.addElementToLayout(plan.layoutId, plan.element);
+        return;
+      case "page":
+        this.commitPageContent(plan.pageId, plan.content, plan.created);
+        return;
+      case "page-slot":
+        this.commitPageContent(plan.pageId, plan.content, plan.created);
+        return;
+      case "layout-from-page":
+        this.commitLayoutStructure(
+          plan.layoutId,
+          plan.structure,
+          plan.created,
+          plan.pageId,
+        );
+        return;
+      case "append":
+        this.addElement(plan.element, plan.pageId);
+        return;
     }
-
-    this.addElement(element, targetPageId);
   }
 
   /**
@@ -2780,165 +2630,74 @@ export class Editor {
    * Element günceller (ağaç içinde data-wm-element-id ile)
    */
   updateElement(elementId: string, updates: Partial<HTMLElementTypes>, pageId?: ID): void {
-    const componentId = this.state.componentEditMode;
-    if (componentId) {
-      const component = getComponentOrThrow(this.project, componentId);
-      const updatedRoot = updateElementInTree(
-        [component.element],
-        elementId,
-        (current) => ElementSchemaController.mergeElementPatch(current, updates),
-      );
+    const plan = planPatchElement({
+      project: this.project,
+      elementId,
+      updates,
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+      currentPage: this.state.currentPage,
+      pageId,
+    });
 
-      if (!updatedRoot) {
-        throw new Error(`Element bulunamadı: ${elementId}`);
-      }
-
-      this.commitComponentElement(componentId, updatedRoot[0]!);
-
-      const found = findElementInComponent(
-        { ...component, element: updatedRoot[0]! },
-        elementId,
-      );
-      if (found) {
-        this.emit("element:updated", {
-          elementId,
-          element: found.element,
-          componentId,
-          source: "component",
-        });
-
-        if (this.state.selectedElement === elementId) {
-          this.emit("element:selected", {
+    let payload: Record<string, unknown> | undefined;
+    switch (plan.kind) {
+      case "component":
+        this.commitComponentElement(plan.componentId, plan.root);
+        if (plan.found) {
+          payload = {
             elementId,
-            element: found.element,
-            componentId,
+            element: plan.found,
+            componentId: plan.componentId,
             source: "component",
-          });
-          this.inspectorMount?.refresh();
+          };
         }
-      }
-
-      this.canvasSelectionMount?.refreshHighlight();
-      return;
-    }
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = getLayoutFromProject(this.project, layoutEditId);
-      const updatedStructure = updateElementInTree(
-        [layout.structure],
-        elementId,
-        (current) => ElementSchemaController.mergeElementPatch(current, updates),
-      );
-
-      if (!updatedStructure) {
-        throw new Error(`Element bulunamadı: ${elementId}`);
-      }
-
-      this.commitLayoutStructure(layoutEditId, updatedStructure[0]!);
-
-      const found = findElementInLayout(
-        { ...layout, structure: updatedStructure[0]! },
-        elementId,
-      );
-      if (found) {
-        this.emit("element:updated", {
-          elementId,
-          element: found.element,
-          layoutId: layoutEditId,
-          source: "layout",
-        });
-
-        if (this.state.selectedElement === elementId) {
-          this.emit("element:selected", {
+        break;
+      case "layout":
+        this.commitLayoutStructure(plan.layoutId, plan.structure);
+        if (plan.found) {
+          payload = {
             elementId,
-            element: found.element,
-            layoutId: layoutEditId,
+            element: plan.found,
+            layoutId: plan.layoutId,
             source: "layout",
-          });
-          this.inspectorMount?.refresh();
+          };
         }
-      }
-
-      this.canvasSelectionMount?.refreshHighlight();
-      return;
-    }
-
-    const targetPageId = this.ensureCurrentPage(pageId);
-    const page = this.getPageOrThrow(targetPageId);
-
-    const updatedContent = updateElementInTree(
-      [...(page.content || [])],
-      elementId,
-      (current) => ElementSchemaController.mergeElementPatch(current, updates),
-    );
-
-    if (updatedContent) {
-      this.commitPageContent(targetPageId, updatedContent);
-
-      const found = findElementInTree(updatedContent, elementId);
-      if (found) {
-        this.emit("element:updated", {
-          elementId,
-          element: found.element,
-          pageId: targetPageId,
-        });
-
-        if (this.state.selectedElement === elementId) {
-          this.emit("element:selected", {
+        break;
+      case "page":
+        this.commitPageContent(plan.pageId, plan.content);
+        if (plan.found) {
+          payload = {
             elementId,
-            element: found.element,
-            pageId: targetPageId,
-            source: "page",
-          });
-          this.inspectorMount?.refresh();
+            element: plan.found,
+            pageId: plan.pageId,
+          };
         }
-      }
-
-      this.canvasSelectionMount?.refreshHighlight();
-      return;
+        break;
+      case "layout-from-page":
+        this.updateLayout(plan.layoutId, { structure: plan.structure });
+        this.refreshCurrentPageCanvas();
+        if (plan.found) {
+          payload = {
+            elementId,
+            element: plan.found,
+            pageId: plan.pageId,
+            layoutId: plan.layoutId,
+            source: "layout",
+          };
+        }
+        break;
     }
 
-    const layoutId = resolvePageLayoutId(page, this.project);
-    const layout = layoutId
-      ? this.project.layouts?.find((item) => item.id === layoutId)
-      : undefined;
-
-    if (!layout) {
-      throw new Error(`Element bulunamadı: ${elementId}`);
-    }
-
-    const updatedStructure = updateElementInTree(
-      [layout.structure],
-      elementId,
-      (current) => ElementSchemaController.mergeElementPatch(current, updates),
-    );
-
-    if (!updatedStructure) {
-      throw new Error(`Element bulunamadı: ${elementId}`);
-    }
-
-    this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
-    this.refreshCurrentPageCanvas();
-
-    const found = findElementInTree(updatedStructure, elementId);
-    if (found) {
-      this.emit("element:updated", {
-        elementId,
-        element: found.element,
-        pageId: targetPageId,
-        layoutId,
-        source: "layout",
-      });
-
+    if (payload) {
+      this.emit("element:updated", payload);
       if (this.state.selectedElement === elementId) {
-        this.emit("element:selected", {
-          elementId,
-          element: found.element,
-          pageId: targetPageId,
-          layoutId,
-          source: "layout",
-        });
+        this.emit(
+          "element:selected",
+          plan.kind === "page"
+            ? { ...payload, source: "page" }
+            : payload,
+        );
         this.inspectorMount?.refresh();
       }
     }
@@ -2950,97 +2709,67 @@ export class Editor {
    * Element siler (nested dahil, data-wm-element-id ile)
    */
   removeElement(elementId: string, pageId?: ID): void {
-    const componentId = this.state.componentEditMode;
-    if (componentId) {
-      const component = getComponentOrThrow(this.project, componentId);
-      const updatedRoot = removeElementFromTree([component.element], elementId);
-      if (!updatedRoot?.length) {
-        return;
-      }
-
-      this.commitComponentElement(componentId, updatedRoot[0]!);
-      this.emit("element:deleted", { elementId, componentId });
-      if (this.state.selectedElement === elementId) {
-        this.selectElement(null);
-      } else {
-        this.inspectorMount?.refresh();
-      }
-      return;
-    }
-
-    const layoutEditId = this.state.layoutEditMode;
-    if (layoutEditId) {
-      const layout = getLayoutFromProject(this.project, layoutEditId);
-      if (elementId === this.layoutRootElementId(layoutEditId)) {
-        throw new Error("Layout kök öğesi silinemez");
-      }
-
-      const updatedStructure = removeElementFromTree([layout.structure], elementId);
-      if (!updatedStructure?.length) {
-        return;
-      }
-
-      this.commitLayoutStructure(layoutEditId, updatedStructure[0]!);
-      this.emit("element:deleted", {
-        elementId,
-        layoutId: layoutEditId,
-        source: "layout",
-      });
-      if (this.state.selectedElement === elementId) {
-        this.selectElement(null);
-      } else {
-        this.inspectorMount?.refresh();
-      }
-      return;
-    }
-
-    const targetPageId = this.ensureCurrentPage(pageId);
-    const page = this.getPageOrThrow(targetPageId);
-
-    if (elementId.includes(".children[") || elementId.startsWith("element[")) {
-      const result = this.removeElementByPath([...(page.content || [])], elementId);
-      if (result) {
-        this.commitPageContent(targetPageId, result);
-        this.emit("element:deleted", { elementId, pageId: targetPageId });
-        return;
+    if (!this.state.componentEditMode && !this.state.layoutEditMode) {
+      const targetPageId = this.ensureCurrentPage(pageId);
+      const page = this.getPageOrThrow(targetPageId);
+      if (elementId.includes(".children[") || elementId.startsWith("element[")) {
+        const result = this.removeElementByPath([...(page.content || [])], elementId);
+        if (result) {
+          this.commitPageContent(targetPageId, result);
+          this.emit("element:deleted", { elementId, pageId: targetPageId });
+          return;
+        }
       }
     }
 
-    const updatedContent = removeElementFromTree([...(page.content || [])], elementId);
-    if (updatedContent) {
-      this.commitPageContent(targetPageId, updatedContent);
-      this.emit("element:deleted", { elementId, pageId: targetPageId });
-      this.inspectorMount?.refresh();
-      return;
-    }
-
-    const layoutId = resolvePageLayoutId(page, this.project);
-    const layout = layoutId
-      ? this.project.layouts?.find((item) => item.id === layoutId)
-      : undefined;
-
-    if (!layout) {
-      throw new Error(`Element bulunamadı: ${elementId}`);
-    }
-
-    if (elementId === this.layoutRootElementId(layoutId!)) {
-      throw new Error("Layout kök öğesi silinemez");
-    }
-
-    const updatedStructure = removeElementFromTree([layout.structure], elementId);
-    if (!updatedStructure) {
-      throw new Error(`Element bulunamadı: ${elementId}`);
-    }
-
-    this.updateLayout(layoutId!, { structure: updatedStructure[0]! });
-    this.refreshCurrentPageCanvas();
-    this.emit("element:deleted", {
+    const plan = planRemoveElement({
+      project: this.project,
       elementId,
-      pageId: targetPageId,
-      layoutId,
-      source: "layout",
+      componentEditMode: this.state.componentEditMode,
+      layoutEditMode: this.state.layoutEditMode,
+      currentPage: this.state.currentPage,
+      pageId,
+      layoutRootElementId: (layoutId) => this.layoutRootElementId(layoutId),
     });
-    this.inspectorMount?.refresh();
+
+    switch (plan.kind) {
+      case "noop":
+        return;
+      case "component":
+        this.commitComponentElement(plan.componentId, plan.root);
+        this.emit("element:deleted", { elementId, componentId: plan.componentId });
+        break;
+      case "layout":
+        this.commitLayoutStructure(plan.layoutId, plan.structure);
+        this.emit("element:deleted", {
+          elementId,
+          layoutId: plan.layoutId,
+          source: "layout",
+        });
+        break;
+      case "page":
+        this.commitPageContent(plan.pageId, plan.content);
+        this.emit("element:deleted", { elementId, pageId: plan.pageId });
+        this.inspectorMount?.refresh();
+        return;
+      case "layout-from-page":
+        this.updateLayout(plan.layoutId, { structure: plan.structure });
+        this.refreshCurrentPageCanvas();
+        this.emit("element:deleted", {
+          elementId,
+          pageId: plan.pageId,
+          layoutId: plan.layoutId,
+          source: "layout",
+        });
+        this.inspectorMount?.refresh();
+        return;
+    }
+
+    if (this.state.selectedElement === elementId) {
+      this.selectElement(null);
+    } else {
+      this.inspectorMount?.refresh();
+    }
   }
 
   /**
@@ -3183,14 +2912,14 @@ export class Editor {
   }
 
   canUndo(): boolean {
-    return this.options.features.history && this.historyIndex > 0;
+    return canUndoHistory(this.options.features.history, this.historyIndex);
   }
 
   canRedo(): boolean {
-    return (
-      this.options.features.history &&
-      this.historyIndex < this.history.length - 1
-    );
+    return canRedoHistory(this.options.features.history, {
+      stack: this.history,
+      index: this.historyIndex,
+    });
   }
 
   async saveProject(options?: { download?: boolean }): Promise<void> {
@@ -3199,17 +2928,20 @@ export class Editor {
     this.lastSaveError = undefined;
 
     try {
-      await persistExportedProject(project, Boolean(this.options.features.validation));
+      const { download } = await executeSaveProject({
+        project,
+        validationEnabled: Boolean(this.options.features.validation),
+        download: options?.download,
+      });
       void config?.onSave?.(project);
-      if (options?.download) {
+      if (download) {
         config?.onExport?.(project);
         this.downloadProjectJson();
       }
       this.markSaved();
       ToastController.success(this.rootContainer.ownerDocument, getMessages().toast.saved);
     } catch (error) {
-      this.lastSaveError =
-        error instanceof Error ? error.message : String(error);
+      this.lastSaveError = formatPersistenceError(error);
       this.topBarMount?.refresh();
       throw error;
     }
@@ -3514,11 +3246,13 @@ export class Editor {
         Boolean(this.options.features.validation),
       );
       this.importProject(parsed);
-      const pages = this.project.pages ?? [];
-      const currentExists = pages.some((page) => page.id === this.state.currentPage);
-      if (!currentExists && pages.length > 0) {
-        this.renderPage(pages[0]!.id);
-      } else {
+      const afterImport = resolveCanvasAfterProjectImport(
+        this.project.pages ?? [],
+        this.state.currentPage,
+      );
+      if (afterImport.renderFirstPageId) {
+        this.renderPage(afterImport.renderFirstPageId);
+      } else if (afterImport.refreshCurrent) {
         this.refreshCurrentPageCanvas();
       }
       this.syncPageList();
@@ -3560,12 +3294,14 @@ export class Editor {
    * Undo işlemi
    */
   undo(): boolean {
-    if (!this.options.features.history || this.historyIndex <= 0) {
-      return false;
-    }
-
-    this.historyIndex--;
-    this.project = this.cloneProject(this.history[this.historyIndex]);
+    const result = undoHistory(
+      { stack: this.history, index: this.historyIndex },
+      this.options.features.history,
+    );
+    if (!result) return false;
+    this.history = result.buffer.stack;
+    this.historyIndex = result.buffer.index;
+    this.project = result.project;
     this.markDirty();
     this.emit('history:undo', { project: this.project });
     this.syncAfterHistoryChange();
@@ -3576,24 +3312,28 @@ export class Editor {
    * Redo işlemi
    */
   redo(): boolean {
-    if (!this.options.features.history || this.historyIndex >= this.history.length - 1) {
-      return false;
-    }
-
-    this.historyIndex++;
-    this.project = this.cloneProject(this.history[this.historyIndex]);
+    const result = redoHistory(
+      { stack: this.history, index: this.historyIndex },
+      this.options.features.history,
+    );
+    if (!result) return false;
+    this.history = result.buffer.stack;
+    this.historyIndex = result.buffer.index;
+    this.project = result.project;
     this.markDirty();
     this.emit('history:redo', { project: this.project });
     this.syncAfterHistoryChange();
     return true;
   }
 
+
   /**
    * Geçmişi temizler
    */
   clearHistory(): void {
-    this.history = [this.cloneProject(this.project)];
-    this.historyIndex = 0;
+    const reset = resetHistory(this.project);
+    this.history = reset.stack;
+    this.historyIndex = reset.index;
     this.emit('history:cleared', {});
   }
 
@@ -3601,19 +3341,13 @@ export class Editor {
    * Projeyi geçmişe kaydeder
    */
   private saveToHistory(): void {
-    if (!this.options.features.history) return;
-
-    if (this.historyIndex < this.history.length - 1) {
-      this.history = this.history.slice(0, this.historyIndex + 1);
-    }
-
-    this.history.push(this.cloneProject(this.project));
-    this.historyIndex = this.history.length - 1;
-
-    if (this.history.length > 100) {
-      this.history.shift();
-      this.historyIndex--;
-    }
+    const next = pushHistorySnapshot(
+      { stack: this.history, index: this.historyIndex },
+      this.project,
+      this.options.features.history,
+    );
+    this.history = next.stack;
+    this.historyIndex = next.index;
   }
 
   /**
@@ -3678,7 +3412,7 @@ export class Editor {
    * Layout günceller
    */
   updateLayout(layoutId: ID, updates: Partial<Layout>): void {
-    const { items, updated } = this.updateCollection(this.project.layouts, layoutId, layout => ({
+    const { items, updated } = updateCollectionItem(this.project.layouts, layoutId, layout => ({
       ...layout,
       ...updates,
       id: layoutId,
@@ -3693,7 +3427,7 @@ export class Editor {
    * Layout siler
    */
   removeLayout(layoutId: ID): void {
-    const { items } = this.removeFromCollection(this.project.layouts, layoutId, `Layout bulunamadı: ${layoutId}`);
+    const { items } = removeCollectionItem(this.project.layouts, layoutId, `Layout bulunamadı: ${layoutId}`);
     this.commitProject({ ...this.project, layouts: items });
     this.emit('layout:deleted', { layoutId });
   }
@@ -4424,7 +4158,7 @@ export class Editor {
    * Route günceller
    */
   updateRoute(routeId: ID, updates: Partial<Route>): void {
-    const { items, updated } = this.updateCollection(this.project.routes, routeId, route => ({
+    const { items, updated } = updateCollectionItem(this.project.routes, routeId, route => ({
       ...route,
       ...updates,
       id: routeId,
@@ -4438,7 +4172,7 @@ export class Editor {
    * Route siler
    */
   removeRoute(routeId: ID): void {
-    const { items } = this.removeFromCollection(this.project.routes, routeId, `Route bulunamadı: ${routeId}`);
+    const { items } = removeCollectionItem(this.project.routes, routeId, `Route bulunamadı: ${routeId}`);
     this.commitProject({ ...this.project, routes: items });
     this.emit('route:deleted', { routeId });
   }
@@ -4514,7 +4248,7 @@ export class Editor {
    * Navigation günceller
    */
   updateNavigation(navigationId: ID, updates: Partial<Navigation>): void {
-    const { items, updated } = this.updateCollection(this.project.navigations, navigationId, navigation => ({
+    const { items, updated } = updateCollectionItem(this.project.navigations, navigationId, navigation => ({
       ...navigation,
       ...updates,
       id: navigationId,
@@ -4562,7 +4296,7 @@ export class Editor {
    * Navigation siler
    */
   removeNavigation(navigationId: ID): void {
-    const { items } = this.removeFromCollection(this.project.navigations, navigationId, `Navigation bulunamadı: ${navigationId}`);
+    const { items } = removeCollectionItem(this.project.navigations, navigationId, `Navigation bulunamadı: ${navigationId}`);
     this.commitProject({ ...this.project, navigations: items });
     this.emit('navigation:deleted', { navigationId });
   }
@@ -4642,7 +4376,7 @@ export class Editor {
    * Asset günceller
    */
   updateAsset(assetId: ID, updates: Partial<Asset>): void {
-    const { items, updated } = this.updateCollection(this.project.assets, assetId, asset => ({
+    const { items, updated } = updateCollectionItem(this.project.assets, assetId, asset => ({
       ...asset,
       ...updates,
       id: assetId,
@@ -4657,7 +4391,7 @@ export class Editor {
    * Asset siler
    */
   removeAsset(assetId: ID): void {
-    const { items } = this.removeFromCollection(this.project.assets, assetId, `Asset bulunamadı: ${assetId}`);
+    const { items } = removeCollectionItem(this.project.assets, assetId, `Asset bulunamadı: ${assetId}`);
     const globalStyleIds = this.project.config?.globalStyleAssetIds?.filter((id) => id !== assetId);
     const globalScriptIds = this.project.config?.globalScriptAssetIds?.filter((id) => id !== assetId);
     const styleChanged =
@@ -5247,8 +4981,9 @@ export class Editor {
     releaseEditorContainer(this.rootContainer, this);
     this.stopAutoSave();
     this.eventEmitter.clear();
-    this.history = [];
-    this.historyIndex = -1;
+    const cleared = clearHistoryBuffer();
+    this.history = cleared.stack;
+    this.historyIndex = cleared.index;
     this.dropZones.clear();
     this.dragDropState = {
       isDragging: false,
@@ -5258,60 +4993,7 @@ export class Editor {
       dropZoneId: null,
       isValidDrop: false,
     };
-    this.pageListMount?.destroy();
-    this.pageListMount = undefined;
-    this.inspectorMount?.destroy();
-    this.inspectorMount = undefined;
-    this.themeMount?.destroy();
-    this.themeMount = undefined;
-    this.canvasSelectionMount?.cleanup();
-    this.canvasSelectionMount = undefined;
-    this.canvasReorderMount?.cleanup();
-    this.canvasReorderMount = undefined;
-    this.canvasResizeMount?.cleanup();
-    this.canvasResizeMount = undefined;
-    this.themeSystemCleanup?.();
-    this.themeSystemCleanup = undefined;
-    this.leftRailMount?.destroy();
-    this.leftRailMount = undefined;
-    this.rightRailMount?.destroy();
-    this.rightRailMount = undefined;
-    this.topBarMount?.destroy();
-    this.topBarMount = undefined;
-    if (this.topBarKeyDownHandler) {
-      this.rootContainer.ownerDocument.removeEventListener(
-        "keydown",
-        this.topBarKeyDownHandler,
-      );
-      this.topBarKeyDownHandler = undefined;
-    }
-    this.assetsMount?.destroy();
-    this.assetsMount = undefined;
-    this.layoutsMount?.destroy();
-    this.layoutsMount = undefined;
-    this.layoutEditorMount?.destroy();
-    this.layoutEditorMount = undefined;
-    this.routesMount?.destroy();
-    this.routesMount = undefined;
-    this.navigationsMount?.destroy();
-    this.navigationsMount = undefined;
-    this.componentsMount?.destroy();
-    this.componentsMount = undefined;
-    this.apiMount?.destroy();
-    this.apiMount = undefined;
-    this.extensionsMount?.destroy();
-    this.extensionsMount = undefined;
-    void deactivateAllExtensionRuntimes();
-    this.bootExtensionPackages.clear();
-    this.domLayersMount?.destroy();
-    this.domLayersMount = undefined;
-    this.canvasEmptyMount?.destroy();
-    this.canvasEmptyMount = undefined;
-    this.apiBindBadgesMount?.destroy();
-    this.apiBindBadgesMount = undefined;
-    this.keyboardMount?.destroy();
-    this.keyboardMount = undefined;
-    ToastController.destroy();
+    this.unmountEditorChrome();
     ElementStyleController.setClassStyleCssResolver(undefined);
     this.assetPickerClose?.();
     this.assetPickerClose = undefined;
@@ -5321,18 +5003,8 @@ export class Editor {
     this.onboardingWizardClose = undefined;
     this.previewOverlayClose?.();
     this.previewOverlayClose = undefined;
-    this.codeEditorMount?.destroy();
-    this.codeEditorMount = undefined;
-    this.canvasViewportMount?.destroy();
-    this.canvasViewportMount = undefined;
-    this.blocksMount?.destroy();
-    this.blocksMount = undefined;
     this.dragDropDomCleanup?.();
     this.dragDropDomCleanup = undefined;
-    for (const mount of this.toolbarMounts) {
-      mount.destroy();
-    }
-    this.toolbarMounts = [];
     this.customToolbarHandlers.clear();
     this.activeModalClose?.();
     this.activeModalClose = undefined;
@@ -5348,6 +5020,93 @@ export class Editor {
   // ============================================
   // Yardımcılar
   // ============================================
+
+  private mountEditorChrome(): void {
+    if (!this.options.ui.enabled) return;
+    this.mountTopBar();
+    this.mountLeftPanelRail();
+    this.mountRightPanelRail();
+    this.mountPanelToolbars();
+    this.mountPageList();
+    this.mountInspector();
+    this.mountThemePanel();
+    this.mountBlocks();
+    this.mountAssets();
+    this.mountLayouts();
+    this.mountRoutes();
+    this.mountNavigations();
+    this.mountComponents();
+    this.mountApiPanel();
+    this.mountExtensionsPanel();
+    this.bindPanelSyncEvents();
+  }
+
+  private unmountEditorChrome(): void {
+    unmountEditorChrome({
+      pageListMount: this.pageListMount,
+      inspectorMount: this.inspectorMount,
+      themeMount: this.themeMount,
+      canvasSelectionMount: this.canvasSelectionMount,
+      canvasReorderMount: this.canvasReorderMount,
+      canvasResizeMount: this.canvasResizeMount,
+      leftRailMount: this.leftRailMount,
+      rightRailMount: this.rightRailMount,
+      topBarMount: this.topBarMount,
+      assetsMount: this.assetsMount,
+      layoutsMount: this.layoutsMount,
+      layoutEditorMount: this.layoutEditorMount,
+      routesMount: this.routesMount,
+      navigationsMount: this.navigationsMount,
+      componentsMount: this.componentsMount,
+      apiMount: this.apiMount,
+      extensionsMount: this.extensionsMount,
+      domLayersMount: this.domLayersMount,
+      canvasEmptyMount: this.canvasEmptyMount,
+      apiBindBadgesMount: this.apiBindBadgesMount,
+      keyboardMount: this.keyboardMount,
+      codeEditorMount: this.codeEditorMount,
+      canvasViewportMount: this.canvasViewportMount,
+      blocksMount: this.blocksMount,
+      toolbarMounts: this.toolbarMounts,
+    });
+    this.pageListMount = undefined;
+    this.inspectorMount = undefined;
+    this.themeMount = undefined;
+    this.canvasSelectionMount = undefined;
+    this.canvasReorderMount = undefined;
+    this.canvasResizeMount = undefined;
+    this.themeSystemCleanup?.();
+    this.themeSystemCleanup = undefined;
+    this.leftRailMount = undefined;
+    this.rightRailMount = undefined;
+    this.topBarMount = undefined;
+    if (this.topBarKeyDownHandler) {
+      this.rootContainer.ownerDocument.removeEventListener(
+        "keydown",
+        this.topBarKeyDownHandler,
+      );
+      this.topBarKeyDownHandler = undefined;
+    }
+    this.assetsMount = undefined;
+    this.layoutsMount = undefined;
+    this.layoutEditorMount = undefined;
+    this.routesMount = undefined;
+    this.navigationsMount = undefined;
+    this.componentsMount = undefined;
+    this.apiMount = undefined;
+    this.extensionsMount = undefined;
+    void deactivateAllExtensionRuntimes();
+    this.bootExtensionPackages.clear();
+    this.domLayersMount = undefined;
+    this.canvasEmptyMount = undefined;
+    this.apiBindBadgesMount = undefined;
+    this.keyboardMount = undefined;
+    ToastController.destroy();
+    this.codeEditorMount = undefined;
+    this.canvasViewportMount = undefined;
+    this.blocksMount = undefined;
+    this.toolbarMounts = [];
+  }
 
   private mountPanelShell(): void {
     const shell = PanelShell.mount(
@@ -7686,7 +7445,7 @@ export class Editor {
   }
 
   private cloneProject(project: ProjectSchema): ProjectSchema {
-    return JSON.parse(JSON.stringify(project)) as ProjectSchema;
+    return cloneProjectSnapshot(project);
   }
 
   private applyContentSlotMove(
@@ -7862,39 +7621,6 @@ export class Editor {
     });
   }
 
-  private insertElementIntoTree(
-    content: HTMLElementTypes[],
-    targetElementId: ID,
-    element: HTMLElementTypes,
-  ): HTMLElementTypes[] | null {
-    let found = false;
-
-    const walk = (nodes: readonly HTMLElementTypes[]): HTMLElementTypes[] =>
-      nodes.map((node) => {
-        const nodeId = getElementId(node);
-
-        if (nodeId === targetElementId) {
-          found = true;
-          return {
-            ...node,
-            children: [...(node.children ?? []), element],
-          };
-        }
-
-        if (node.children?.length) {
-          return {
-            ...node,
-            children: walk(node.children),
-          };
-        }
-
-        return node;
-      });
-
-    const updated = walk(content);
-    return found ? updated : null;
-  }
-
   private findElementIndex(page: Page, elementId: string): { index: number; content: HTMLElementTypes[] } {
     const content = [...(page.content || [])];
     const index = content.findIndex((el, idx) => {
@@ -7907,39 +7633,6 @@ export class Editor {
     }
 
     return { index, content };
-  }
-
-  private updateCollection<T extends { id: ID }>(
-    collection: readonly T[] | undefined,
-    id: ID,
-    updater: (item: T) => T,
-    notFoundMessage: string,
-  ): { items: T[]; updated: T } {
-    const list = collection || [];
-    const index = list.findIndex(item => item.id === id);
-
-    if (index === -1) {
-      throw new Error(notFoundMessage);
-    }
-
-    const updated = updater(list[index]);
-    const items = [...list.slice(0, index), updated, ...list.slice(index + 1)];
-    return { items, updated };
-  }
-
-  private removeFromCollection<T extends { id: ID }>(
-    collection: readonly T[] | undefined,
-    id: ID,
-    notFoundMessage: string,
-  ): { items: T[] } {
-    const list = collection || [];
-    const exists = list.some(item => item.id === id);
-
-    if (!exists) {
-      throw new Error(notFoundMessage);
-    }
-
-    return { items: list.filter(item => item.id !== id) };
   }
 
   private renderErrorResult(errors: string[], startTime: number): RenderResult {

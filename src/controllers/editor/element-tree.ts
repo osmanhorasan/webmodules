@@ -208,6 +208,14 @@ function insertIntoParentChildren(
   return inserted ? updated : null;
 }
 
+export function insertElementInside(
+  content: HTMLElementTypes[],
+  targetElementId: string,
+  element: HTMLElementTypes,
+): HTMLElementTypes[] | null {
+  return insertElementRelative(content, targetElementId, element, "inside");
+}
+
 export function insertElementRelative(
   content: HTMLElementTypes[],
   targetElementId: string,

@@ -96,7 +96,7 @@ Kaldırılan deprecated export'lar için bkz. [DEPRECATIONS.md](DEPRECATIONS.md)
 npm kütüphanesi olarak **sunucu başlatmak zorunlu değildir**. Varsayılan kayıt yeri tarayıcı `localStorage`'dır; dosya indirme/içe aktarma da tamamen istemci tarafındadır.
 
 ```typescript
-import { Editor, PersistenceController } from "webmodules";
+import { Editor, PersistenceController } from "@horasan/webmodules";
 
 // Sunucu olmadan — localStorage
 await PersistenceController.saveLocal(project);
@@ -211,9 +211,9 @@ API: `editor.getThemeFamilies()`, `setActiveFamily()`, `createThemeFamily()`, `o
 Log, Factory ve Legacy şema dönüşümü ana barrel’dan çıkarılmıştır. İleri kullanım için:
 
 ```typescript
-import { LogControllers } from "webmodules/dist/controllers/log";
-import { FactoryRegistry } from "webmodules/dist/controllers/factory";
-import { LegacyControllers } from "webmodules/dist/controllers/legacy";
+import { LogControllers } from "@horasan/webmodules/dist/esm/controllers/log";
+import { FactoryRegistry } from "@horasan/webmodules/dist/esm/controllers/factory";
+import { LegacyControllers } from "@horasan/webmodules/dist/esm/controllers/legacy";
 ```
 
 `features.factory` varsayılanı `false`’tur; fabrika API’sini açmak için `features: { factory: true }` verin.

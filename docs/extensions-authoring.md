@@ -27,7 +27,7 @@ Top-bar **Dışa aktar → UI Kit (.wmkit)** de tüm proje içeriğiyle hızlı 
 ## B. `defineExtension` (npm / host)
 
 ```ts
-import { defineExtension, type ExtensionPackage } from "webmodules";
+import { defineExtension, type ExtensionPackage } from "@horasan/webmodules";
 
 export const acmeUiKit: ExtensionPackage = defineExtension({
   manifest: {

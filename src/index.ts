@@ -53,6 +53,7 @@ export * from "./controllers/render/index";
 export * from "./controllers/persistence/index";
 export * from "./modules/editor/persistence.types";
 export * from "./modules/editor/runtime-preferences.types";
+export type { EditorHost } from "./modules/editor/editor-host.types";
 export * from "./controllers/editor/index";
 export { buildDemoPageContent } from "./controllers/demo/demo-page-content.helpers";
 export {
@@ -79,8 +80,9 @@ export {
 } from "./styles/inject-styles";
 
 /**
+ * Host sözleşmesi: `Editor`, `PersistenceController`, `defineExtension`.
  * Gelişmiş / legacy API — ana barrel'dan çıkarıldı; derin import kullanın:
- * - `webmodules/dist/controllers/legacy`
- * - `webmodules/dist/controllers/log`
- * - `webmodules/dist/controllers/factory`
+ * - `@horasan/webmodules/dist/esm/controllers/legacy` (veya `dist/cjs/...`)
+ * - `@horasan/webmodules/dist/esm/controllers/log`
+ * - `@horasan/webmodules/dist/esm/controllers/factory`
  */

@@ -5,7 +5,7 @@
 ## Host’ta kullan
 
 ```ts
-import { Editor } from "webmodules";
+import { Editor } from "@horasan/webmodules";
 import { acmeUiKit } from "./examples/acme-ui-kit/src";
 
 new Editor({

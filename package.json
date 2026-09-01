@@ -5,13 +5,19 @@
   "publishConfig": {
     "access": "public"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "require": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./package.json": "./package.json"
   },
@@ -24,18 +30,20 @@
     "DEPRECATIONS.md"
   ],
   "sideEffects": [
-    "./dist/styles/**/*.js"
+    "./dist/esm/styles/**/*.js",
+    "./dist/cjs/styles/**/*.js"
   ],
   "scripts": {
-    "build": "node scripts/embed-css.mjs && tsc",
-    "dev": "node scripts/embed-css.mjs && tsc --watch",
+    "build": "node scripts/clean-dist.mjs && node scripts/embed-css.mjs && tsc -p tsconfig.esm.json && node scripts/fix-esm-extensions.mjs && tsc -p tsconfig.cjs.json && node scripts/write-dist-module-types.mjs",
+    "dev": "node scripts/embed-css.mjs && tsc -p tsconfig.esm.json --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "styles:extract": "node scripts/extract-css.mjs",
     "styles:embed": "node scripts/embed-css.mjs",
     "prepublishOnly": "npm run build",
-    "serve": "node server/server.mjs"
+    "serve": "node server/server.mjs",
+    "smoke:package": "node scripts/package-load-smoke.mjs"
   },
   "keywords": [
     "web-editor",

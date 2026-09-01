@@ -25,9 +25,7 @@ npm run serve
 | `GET` | `/extensions/:id/versions` | Sürüm listesi |
 | `POST` | `/extensions` | Yayınla `{ id, version, wmkitBase64, name?, kind?, … }` |
 
-CORS açıktır. Proje `server/data/projects/*.json`, eklentiler `server/data/extensions/` altına yazılır.
-
-Opsiyonel `WM_API_KEY` ortam değişkeni ayarlanırsa yazma isteklerinde `X-Api-Key` veya `Authorization: Bearer` gerekir.
+CORS açıktır — **yalnızca geliştirme**. Production’da bu sunucuyu olduğu gibi yayınlamayın; auth + HTTPS ile kendi API’nizi kullanın. Opsiyonel `WM_API_KEY` ortam değişkeni ayarlanırsa yazma isteklerinde `X-Api-Key` veya `Authorization: Bearer` gerekir.
 
 ## Editör ayarları
 

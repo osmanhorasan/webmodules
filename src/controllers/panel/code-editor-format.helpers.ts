@@ -2,7 +2,7 @@
  * @fileoverview Kod editörü HTML/JSON formatlama
  * @module panel/code-editor-format
  */
-import { html as beautifyHtml } from "js-beautify";
+import jsBeautify from "js-beautify";
 import type { CodeEditorFormat } from "../editor/code-editor.helpers";
 
 export type FormatCodeEditorResult =
@@ -34,7 +34,7 @@ function stripFormatRootWrapper(formatted: string): string {
 
 function tryBeautifyHtml(source: string): string | null {
   try {
-    return beautifyHtml(source, HTML_BEAUTIFY_OPTIONS);
+    return jsBeautify.html(source, HTML_BEAUTIFY_OPTIONS);
   } catch {
     return null;
   }
