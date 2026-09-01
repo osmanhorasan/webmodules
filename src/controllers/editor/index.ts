@@ -19,3 +19,6 @@ export * from "./editor-route-ops.helpers";
 export * from "./editor-navigation-ops.helpers";
 export * from "./editor-theme-ops.helpers";
 export * from "./editor-panel-ops.helpers";
+export * from "./editor-folder-path.helpers";
+export * from "./editor-panel-toolbar.helpers";
+export * from "./editor-chrome-forms.helpers";

@@ -6,6 +6,7 @@ import type { ID } from "../../modules/common/index";
 import type {
   EditorPanelLayout,
   EditorPanelState,
+  PanelType,
 } from "../../modules/panel/index";
 
 export function clonePanelLayout(
@@ -45,4 +46,38 @@ export function resolveLeftPanelRestore(
     return undefined;
   }
   return savedId;
+}
+
+export function applyPanelContainersToLayout(
+  layout: EditorPanelLayout,
+  containers: Readonly<Partial<Record<ID, HTMLElement>>>,
+): EditorPanelLayout {
+  const panels = layout.panels.map((panel) => ({
+    ...panel,
+    container: containers[panel.id] ?? panel.container,
+  }));
+  return { ...layout, panels };
+}
+
+export function resolvePanelIdByType(
+  layout: EditorPanelLayout,
+  type: PanelType,
+  fallback: ID,
+): ID {
+  return layout.panels.find((panel) => panel.type === type)?.id ?? fallback;
+}
+
+export function resolvePagePropertiesPanelId(layout: EditorPanelLayout): ID {
+  return (
+    layout.panels.find((panel) => panel.type === "properties")?.id ??
+    layout.panels.find((panel) => panel.type === "inspector")?.id ??
+    ("properties" as ID)
+  );
+}
+
+export function shouldMountZoneRail(
+  zoneEl: HTMLElement | null,
+  panelIds: readonly ID[],
+): boolean {
+  return Boolean(zoneEl && panelIds.length > 1);
 }
