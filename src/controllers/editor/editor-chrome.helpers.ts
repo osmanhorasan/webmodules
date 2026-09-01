@@ -40,6 +40,63 @@ export interface EditorChromeMounts {
   toolbarMounts?: readonly DestroyableMount[];
 }
 
+/** Unmount sonrası Editor alanlarını tek noktadan sıfırlar */
+export function clearedChromeMountFields(): {
+  pageListMount: undefined;
+  inspectorMount: undefined;
+  themeMount: undefined;
+  canvasSelectionMount: undefined;
+  canvasReorderMount: undefined;
+  canvasResizeMount: undefined;
+  leftRailMount: undefined;
+  rightRailMount: undefined;
+  topBarMount: undefined;
+  assetsMount: undefined;
+  layoutsMount: undefined;
+  layoutEditorMount: undefined;
+  routesMount: undefined;
+  navigationsMount: undefined;
+  componentsMount: undefined;
+  apiMount: undefined;
+  extensionsMount: undefined;
+  domLayersMount: undefined;
+  canvasEmptyMount: undefined;
+  apiBindBadgesMount: undefined;
+  keyboardMount: undefined;
+  codeEditorMount: undefined;
+  canvasViewportMount: undefined;
+  blocksMount: undefined;
+  toolbarMounts: [];
+} {
+  return {
+    pageListMount: undefined,
+    inspectorMount: undefined,
+    themeMount: undefined,
+    canvasSelectionMount: undefined,
+    canvasReorderMount: undefined,
+    canvasResizeMount: undefined,
+    leftRailMount: undefined,
+    rightRailMount: undefined,
+    topBarMount: undefined,
+    assetsMount: undefined,
+    layoutsMount: undefined,
+    layoutEditorMount: undefined,
+    routesMount: undefined,
+    navigationsMount: undefined,
+    componentsMount: undefined,
+    apiMount: undefined,
+    extensionsMount: undefined,
+    domLayersMount: undefined,
+    canvasEmptyMount: undefined,
+    apiBindBadgesMount: undefined,
+    keyboardMount: undefined,
+    codeEditorMount: undefined,
+    canvasViewportMount: undefined,
+    blocksMount: undefined,
+    toolbarMounts: [],
+  };
+}
+
 export function unmountEditorChrome(mounts: EditorChromeMounts): void {
   destroyMount(mounts.pageListMount);
   destroyMount(mounts.inspectorMount);

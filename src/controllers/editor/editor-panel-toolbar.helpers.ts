@@ -90,3 +90,13 @@ export function resolvePanelToolbarCommand(
 ): PanelToolbarCommand | undefined {
   return COMMANDS[`${panelType}:${action}`];
 }
+
+/** Toolbar komutunu host sarmalayıcılara dağıtır; Editor yalnızca bağlar. */
+export type PanelToolbarCommandHost = Record<PanelToolbarCommand, () => void>;
+
+export function dispatchPanelToolbarCommand(
+  command: PanelToolbarCommand,
+  host: PanelToolbarCommandHost,
+): void {
+  host[command]();
+}
