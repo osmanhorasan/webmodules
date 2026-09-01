@@ -9,7 +9,7 @@
  * - Harici tüketici uygulamalar (web editör UI) — `@horasan/webmodules` barrel'ından `Editor` olarak export edilir
  */
 import { Asset } from "../../modules/asset/asset.types";
-import { ID, Timestamp, Path, type Selector } from "../../modules/common/core.types";
+import { ID, Timestamp, Path } from "../../modules/common/core.types";
 import { Component } from "../../modules/component/component.types";
 import { normalizeComponentGroup } from "../../modules/component/component-category.registry";
 import {
@@ -107,14 +107,8 @@ import {
   PageListController,
   type PageListMountResult,
 } from "../panel/page-list.controllers";
-import {
-  InspectorController,
-  type InspectorMountResult,
-} from "../panel/inspector.controllers";
-import {
-  ThemePropertiesController,
-  type ThemePropertiesMountResult,
-} from "../panel/theme-properties.controllers";
+import type { InspectorMountResult } from "../panel/inspector.controllers";
+import type { ThemePropertiesMountResult } from "../panel/theme-properties.controllers";
 import {
   extractElementFromTree,
   appendChildOrReplaceRoot,
@@ -146,18 +140,12 @@ import {
 } from "../stylesheet/tailwind-import.helpers";
 import { ScriptRuntimeController } from "../script/script-runtime.controllers";
 import { ElementStyleController } from "../html/element-style.controllers";
-import {
-  CanvasSelectionController,
-  type CanvasSelectionMountResult,
-} from "../canvas/canvas-selection.controllers";
-import {
-  CanvasReorderController,
-  type CanvasReorderMountResult,
-} from "../canvas/canvas-reorder.controllers";
-import {
-  CanvasResizeController,
-  type CanvasResizeMountResult,
-} from "../canvas/canvas-resize.controllers";
+import type { CanvasSelectionMountResult } from "../canvas/canvas-selection.controllers";
+import type { CanvasReorderMountResult } from "../canvas/canvas-reorder.controllers";
+import type { CanvasResizeMountResult } from "../canvas/canvas-resize.controllers";
+import type { CanvasEmptyStateMountResult } from "../canvas/canvas-empty-state.controllers";
+import type { CanvasApiBindBadgesMountResult } from "../canvas/canvas-api-bind-badges.controllers";
+import type { EditorKeyboardMountResult } from "./editor-keyboard.controllers";
 import {
   CanvasViewportController,
   type CanvasViewportMountResult,
@@ -167,10 +155,6 @@ import {
   BlocksController,
   type BlocksMountResult,
 } from "../panel/blocks.controllers";
-import {
-  CANVAS_DROP_ZONE_ID,
-  DragDropDomBridge,
-} from "../dragdrop/dragdrop.dom";
 import {
   PanelToolbarController,
   type PanelToolbarMountResult,
@@ -200,12 +184,8 @@ import {
   API_ENDPOINT_EDIT_MODAL,
   THEME_FAMILY_CREATE_MODAL,
 } from "../ui/modal/index";
+import { buildDefaultPanelLayout } from "../panel/panel-layout.builder";
 import {
-  buildDefaultPanelLayout,
-  getLeftRailGroups,
-} from "../panel/panel-layout.builder";
-import {
-  AssetLibraryController,
   openAssetPickerOverlay,
   type AssetLibraryMountResult,
 } from "../panel/asset-library.controllers";
@@ -216,27 +196,15 @@ import {
   resolveAssetUrl,
   shouldPromptMediaAsset,
 } from "../asset/media-asset.helpers";
-import {
-  LayoutListController,
-  type LayoutListMountResult,
-} from "../panel/layout-list.controllers";
-import {
-  RouteListController,
-  type RouteListMountResult,
-} from "../panel/route-list.controllers";
+import type { LayoutListMountResult } from "../panel/layout-list.controllers";
+import type { RouteListMountResult } from "../panel/route-list.controllers";
 import {
   removePageDependents,
   syncAllPagesDependents,
   syncPageDependents,
 } from "./page-sync.helpers";
-import {
-  NavigationListController,
-  type NavigationListMountResult,
-} from "../panel/navigation-list.controllers";
-import {
-  ComponentListController,
-  type ComponentListMountResult,
-} from "../panel/component-list.controllers";
+import type { NavigationListMountResult } from "../panel/navigation-list.controllers";
+import type { ComponentListMountResult } from "../panel/component-list.controllers";
 import {
   findElementInComponent,
   getComponentOrThrow,
@@ -255,7 +223,6 @@ import {
   getLayoutFromProject,
 } from "../layout/layout-edit.helpers";
 import {
-  ApiEndpointsController,
   addApiEndpoint,
   ensureProjectApi,
   type ApiEndpointsMountResult,
@@ -269,10 +236,7 @@ import { ProjectSettingsController } from "../panel/project-settings.controllers
 import { PersistenceSettingsController } from "../panel/persistence-settings.controllers";
 import { EditorUiSettingsController } from "../panel/editor-ui-settings.controllers";
 import { ValidationResultsController } from "../panel/validation-results.controllers";
-import {
-  ExtensionsPanelController,
-  type ExtensionsPanelMountResult,
-} from "../panel/extensions.controllers";
+import type { ExtensionsPanelMountResult } from "../panel/extensions.controllers";
 import {
   OnboardingWizardController,
   projectNeedsOnboarding,
@@ -300,7 +264,6 @@ import {
   seedDemoUiKitRegistry,
   applyExtensionContributions,
   clearExtensionContributions,
-  listAllExtensionBlocks,
   activateSandboxedPlugin,
   terminateSandbox,
   verifyExtensionIntegrity,
@@ -320,7 +283,7 @@ import type {
   ExtensionUninstallOptions,
   InstalledExtension,
 } from "../../modules/extension/index";
-import { ZONE_RAIL_BTN_CLASS } from "../panel/panel-zone-rail.controllers";
+import { ZONE_RAIL_BTN_CLASS, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.controllers";
 import {
   loadPersistencePreferences,
   loadProjectFromDatabase,
@@ -440,7 +403,6 @@ import {
   resolveLeftPanelRestore,
   resolvePagePropertiesPanelId,
   resolvePanelIdByType,
-  shouldMountZoneRail,
 } from "./editor-panel-ops.helpers";
 import {
   canRemovePage,
@@ -465,6 +427,36 @@ import {
   parseRouteCreateForm,
   parseRouteEditForm,
 } from "./editor-chrome-forms.helpers";
+import {
+  applyTopBarShortcut,
+  buildEditorBlockLibrary,
+  collectPaletteComponents,
+  isEditorShortcutBlockedState,
+  mountZoneRailIfNeeded,
+  resolveCanvasPanelHost,
+  resolveTopBarShortcut,
+} from "./editor-panel-mount.helpers";
+import {
+  mountEditorApiPanel,
+  mountEditorAssetsPanel,
+  mountEditorBlocksPanel,
+  mountEditorComponentsPanel,
+  mountEditorExtensionsPanel,
+  mountEditorInspectorPanel,
+  mountEditorLayoutsPanel,
+  mountEditorNavigationsPanel,
+  mountEditorRoutesPanel,
+  mountEditorThemePanel,
+  resolvePagesPanelShell,
+} from "./editor-list-panel-mount.helpers";
+import {
+  mountCanvasDragDropBridge,
+  mountCanvasEmptyAndBadges,
+  remountCanvasReorder,
+  remountCanvasResize,
+  remountCanvasSelection,
+  remountEditorKeyboard,
+} from "./editor-canvas-mount.helpers";
 
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
@@ -492,14 +484,10 @@ import {
   projectNeedsAssetHydration,
 } from "./project-asset-blob-storage.helpers";
 import {
-  EDITOR_PANEL_BODY_CLASS,
   EDITOR_ROOT_CLASS,
   PanelShell,
   resolvePanelSelector,
 } from "../panel/panel.shell";
-import { PanelZoneRail, ZONE_RAIL_PANEL_CLASS } from "../panel/panel-zone-rail.controllers";
-import { CanvasEmptyStateController } from "../canvas/canvas-empty-state.controllers";
-import { CanvasApiBindBadgesController } from "../canvas/canvas-api-bind-badges.controllers";
 import type { StyleEditPreset } from "../html/responsive-style.helpers";
 import { viewportToStyleEditPreset } from "../html/responsive-style.helpers";
 import { applyEffectiveStylesToContainer } from "../html/responsive-style-canvas.helpers";
@@ -508,7 +496,6 @@ import { DomLayersListController } from "../panel/dom-layers-list.controllers";
 import {
   SimulatorController,
 } from "../simulator/index";
-import { EditorKeyboardController } from "./editor-keyboard.controllers";
 import { EditorClipboardController } from "./editor-clipboard.helpers";
 import { ToastController } from "../ui/toast.controllers";
 import { getMessages, loadStoredLocale, saveStoredLocale, type Locale } from "../../i18n";
@@ -590,9 +577,9 @@ export class Editor {
   private extensionsMount?: ExtensionsPanelMountResult;
   private bootExtensionPackages = new Map<string, ExtensionPackage>();
   private domLayersMount?: ReturnType<typeof DomLayersListController.mount>;
-  private canvasEmptyMount?: ReturnType<typeof CanvasEmptyStateController.mount>;
-  private apiBindBadgesMount?: ReturnType<typeof CanvasApiBindBadgesController.mount>;
-  private keyboardMount?: ReturnType<typeof EditorKeyboardController.mount>;
+  private canvasEmptyMount?: CanvasEmptyStateMountResult;
+  private apiBindBadgesMount?: CanvasApiBindBadgesMountResult;
+  private keyboardMount?: EditorKeyboardMountResult;
   private editorChromeDark = false;
   private selectedAssetId?: ID;
   private selectedRouteId?: ID;
@@ -3606,56 +3593,40 @@ export class Editor {
   }
 
   private isEditorShortcutBlocked(): boolean {
-    if (
-      this.settingsOverlayClose ||
-      this.previewOverlayClose ||
-      this.assetPickerClose
-    ) {
-      return true;
-    }
-    return Boolean(this.rootContainer.querySelector(".wm-modal-overlay"));
+    return isEditorShortcutBlockedState({
+      settingsOpen: Boolean(this.settingsOverlayClose),
+      previewOpen: Boolean(this.previewOverlayClose),
+      assetPickerOpen: Boolean(this.assetPickerClose),
+      hasModalOverlay: Boolean(
+        this.rootContainer.querySelector(".wm-modal-overlay"),
+      ),
+    });
   }
 
   private mountTopBarKeyboardShortcuts(): void {
     const doc = this.rootContainer.ownerDocument;
     this.topBarKeyDownHandler = (event: KeyboardEvent) => {
       if (this.isEditorShortcutBlocked()) return;
-      const mod = event.ctrlKey || event.metaKey;
-      if (!mod) return;
-
-      if (event.key === "s" || event.key === "S") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          this.exportProjectToFile();
-          return;
-        }
-        const config = this.options.ui.topBar;
-        void this.saveProject({
-          download: config?.saveDownloadsJson ?? false,
-        }).catch((error) => {
-          this.toastError(
-            getMessages().toast.saveFailedDetail(
-              this.errorMessage(error, getMessages().toast.saveFailed),
-            ),
-          );
-        });
-        return;
-      }
-
-      if (event.key === "z" || event.key === "Z") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          this.redo();
-        } else {
-          this.undo();
-        }
-        return;
-      }
-
-      if (event.key === "y" || event.key === "Y") {
-        event.preventDefault();
-        this.redo();
-      }
+      const command = resolveTopBarShortcut(event);
+      if (!command) return;
+      event.preventDefault();
+      applyTopBarShortcut(command, {
+        save: () => {
+          const config = this.options.ui.topBar;
+          void this.saveProject({
+            download: config?.saveDownloadsJson ?? false,
+          }).catch((error) => {
+            this.toastError(
+              getMessages().toast.saveFailedDetail(
+                this.errorMessage(error, getMessages().toast.saveFailed),
+              ),
+            );
+          });
+        },
+        exportFile: () => this.exportProjectToFile(),
+        undo: () => this.undo(),
+        redo: () => this.redo(),
+      });
     };
     doc.addEventListener("keydown", this.topBarKeyDownHandler);
   }
@@ -5042,13 +5013,7 @@ export class Editor {
     this.addedRootClass = this.rootContainer.classList.contains(EDITOR_ROOT_CLASS);
     this.panelLayout = applyPanelContainersToLayout(this.panelLayout, shell.containers);
 
-    const canvasPanel = this.panelLayout.panels.find(
-      (panel) => panel.type === "canvas",
-    );
-    if (!canvasPanel?.container || typeof canvasPanel.container === "string") {
-      throw new Error("Canvas panel container çözümlenemedi");
-    }
-    this.canvasPanelHost = canvasPanel.container;
+    this.canvasPanelHost = resolveCanvasPanelHost(this.panelLayout);
     this.canvasViewportMount = CanvasViewportController.wrap(this.canvasPanelHost);
     this.canvasContainer = this.canvasViewportMount.inner;
     this.codeEditorMount = CodeEditorController.mount({
@@ -5060,43 +5025,20 @@ export class Editor {
   }
 
   private mountLeftPanelRail(): void {
-    const leftZone = this.rootContainer.querySelector(
-      '[data-wm-zone="left"]',
-    ) as HTMLElement | null;
-    const panelIds = this.panelLayout.zones.left?.panels ?? [];
-
-    if (!shouldMountZoneRail(leftZone, panelIds) || !leftZone) {
-      return;
-    }
-
-    this.leftRailMount?.destroy();
-    this.leftRailMount = PanelZoneRail.mount(
-      leftZone,
-      panelIds,
-      this.panelLayout.panels,
+    this.leftRailMount = mountZoneRailIfNeeded(
+      this.rootContainer,
+      this.panelLayout,
       "left",
-      panelIds[0],
-      getLeftRailGroups(panelIds),
+      this.leftRailMount,
     );
   }
 
   private mountRightPanelRail(): void {
-    const rightZone = this.rootContainer.querySelector(
-      '[data-wm-zone="right"]',
-    ) as HTMLElement | null;
-    const panelIds = this.panelLayout.zones.right?.panels ?? [];
-
-    if (!shouldMountZoneRail(rightZone, panelIds) || !rightZone) {
-      return;
-    }
-
-    this.rightRailMount?.destroy();
-    this.rightRailMount = PanelZoneRail.mount(
-      rightZone,
-      panelIds,
-      this.panelLayout.panels,
+    this.rightRailMount = mountZoneRailIfNeeded(
+      this.rootContainer,
+      this.panelLayout,
       "right",
-      panelIds[0],
+      this.rightRailMount,
     );
   }
 
@@ -5609,27 +5551,14 @@ export class Editor {
   }
 
   private mountThemePanel(): void {
-    const config = this.options.ui.theme;
-    if (!config) {
-      return;
-    }
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? this.resolveThemePanelId() },
-      "theme",
-    );
-
-    if (!container) {
-      console.warn(
-        `[Editor] Tema paneli mount edilemedi. Panel: ${config.panelId ?? "theme"}`,
-      );
-      return;
-    }
-
-    this.themeMount = ThemePropertiesController.mount({
-      container,
+    this.themeMount = mountEditorThemePanel({
+      config: this.options.ui.theme,
+      fallbackPanelId: this.resolveThemePanelId(),
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
     });
+    if (!this.themeMount) return;
 
     this.on("theme:updated", () => {
       this.themeMount?.refresh();
@@ -5646,36 +5575,20 @@ export class Editor {
   }
 
   private mountInspector(): void {
-    const config = this.options.ui.properties;
-    if (!config) {
-      return;
-    }
-
-    const container = this.resolvePanelContainer(
-      {
-        ...config,
-        panelId: config.panelId ?? this.resolvePagePropertiesPanelId(),
-      },
-      "properties",
-    );
-
-    if (!container) {
-      console.warn(
-        `[Editor] Inspector mount edilemedi. Panel: ${config.panelId ?? "properties"}`,
-      );
-      return;
-    }
-
     const currentPage = this.state.currentPage
       ? this.getPageOrThrow(this.state.currentPage)
       : undefined;
 
-    this.inspectorMount = InspectorController.mount({
-      container,
+    this.inspectorMount = mountEditorInspectorPanel({
+      config: this.options.ui.properties,
+      fallbackPanelId: this.resolvePagePropertiesPanelId(),
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
       page: currentPage,
       onPageChange: (updates) => this.handlePagePropertyChange(updates),
     });
+    if (!this.inspectorMount) return;
 
     const syncInspectorPage = () => {
       const pageId = this.state.currentPage;
@@ -5706,8 +5619,8 @@ export class Editor {
   }
 
   private mountCanvasSelection(): void {
-    this.canvasSelectionMount?.cleanup();
-    this.canvasSelectionMount = CanvasSelectionController.mount({
+    this.canvasSelectionMount = remountCanvasSelection({
+      previous: this.canvasSelectionMount,
       canvas: this.canvasContainer,
       editor: this,
       isInteractionBlocked: () => this.isCanvasInteractionBlocked(),
@@ -5722,10 +5635,9 @@ export class Editor {
   }
 
   private mountCanvasReorder(): void {
-    if (!this.options.features.dragDrop) return;
-
-    this.canvasReorderMount?.cleanup();
-    this.canvasReorderMount = CanvasReorderController.mount({
+    this.canvasReorderMount = remountCanvasReorder({
+      enabled: this.options.features.dragDrop,
+      previous: this.canvasReorderMount,
       canvas: this.getCanvasDropRoot(),
       editor: this,
       isBlocked: () =>
@@ -5736,11 +5648,9 @@ export class Editor {
   }
 
   private mountCanvasResize(): void {
-    if (!this.canvasViewportMount) return;
-
-    this.canvasResizeMount?.cleanup();
-    this.canvasResizeMount = CanvasResizeController.mount({
-      canvas: this.canvasViewportMount.frame,
+    this.canvasResizeMount = remountCanvasResize({
+      previous: this.canvasResizeMount,
+      canvas: this.canvasViewportMount?.frame,
       editor: this,
       isBlocked: () => Boolean(this.canvasReorderMount?.isReordering()),
     });
@@ -5791,38 +5701,11 @@ export class Editor {
   }
 
   private getPaletteComponents(): Component[] {
-    const config = this.options.ui.blocks;
-    const byId = new Map<ID, Component>();
-
-    for (const component of config?.components ?? []) {
-      byId.set(component.id, component);
-    }
-
-    if (config?.includeProjectComponents !== false) {
-      for (const component of filterOutDisabledExtensionContent(
-        this.project.components,
-        this.project,
-      )) {
-        byId.set(component.id, component);
-      }
-    }
-
-    return [...byId.values()];
+    return collectPaletteComponents(this.project, this.options.ui.blocks);
   }
 
   private buildBlockLibrary(): BlockLibrary {
-    const config = this.options.ui.blocks;
-    const externalBlocks = (config?.blocks ?? []).map(BlockControllers.fromBlockInput);
-    const extensionBlocks = listAllExtensionBlocks().map(
-      BlockControllers.fromBlockInput,
-    );
-
-    return BlockControllers.buildLibrary(
-      this.getPaletteComponents(),
-      BlockControllers.getBuiltinDefinitions(),
-      config?.includeBuiltins !== false,
-      [...externalBlocks, ...extensionBlocks],
-    );
+    return buildEditorBlockLibrary(this.project, this.options.ui.blocks);
   }
 
   private createBlockInstance(blockId: ID, options?: BlockInsertOptions) {
@@ -5914,59 +5797,33 @@ export class Editor {
   }
 
   private mountDragDropBridge(): void {
-    if (!this.options.features.dragDrop) return;
-
-    this.registerDropZone({
-      id: CANVAS_DROP_ZONE_ID,
-      selector: '[data-wm-panel="canvas"]' as Selector,
-      allowMultiple: true,
-      allowNested: true,
-    });
-
-    this.dragDropDomCleanup?.();
-    this.dragDropDomCleanup = DragDropDomBridge.mount({
+    this.dragDropDomCleanup = mountCanvasDragDropBridge({
+      enabled: this.options.features.dragDrop,
+      previousCleanup: this.dragDropDomCleanup,
+      registerDropZone: (zone) => this.registerDropZone(zone),
       canvas: this.getCanvasDropRoot(),
-      dropZoneId: CANVAS_DROP_ZONE_ID,
-      allowNested: true,
-      handlers: {
-        onDrop: ({ targetElementId, position, draggedElementId }) => {
-          if (draggedElementId && targetElementId) {
-            this.moveElement(
-              draggedElementId,
-              targetElementId,
-              position ?? "inside",
-            );
-            return;
-          }
-
-          this.completeBlockDrop(targetElementId);
-        },
+      onDrop: ({ targetElementId, position, draggedElementId }) => {
+        if (draggedElementId && targetElementId) {
+          this.moveElement(
+            draggedElementId,
+            targetElementId,
+            position ?? "inside",
+          );
+          return;
+        }
+        this.completeBlockDrop(targetElementId);
       },
-    }).cleanup;
+    });
   }
 
   private mountBlocks(): void {
-    const config = this.options.ui.blocks;
-    if (!config) {
-      return;
-    }
-
+    if (!this.options.ui.blocks) return;
     this.blockLibrary = this.buildBlockLibrary();
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? this.resolveBlocksPanelId() },
-      "palette",
-    );
-
-    if (!container) {
-      console.warn(
-        `[Editor] Blocks paneli mount edilemedi. Panel: ${config.panelId ?? "palette"}`,
-      );
-      return;
-    }
-
-    this.blocksMount = BlocksController.mount({
-      container,
+    this.blocksMount = mountEditorBlocksPanel({
+      config: this.options.ui.blocks,
+      fallbackPanelId: this.resolveBlocksPanelId(),
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       library: this.blockLibrary,
       listExtensions: () => this.listExtensions(),
       onInsert: (blockId) => this.insertBlock(blockId),
@@ -5978,6 +5835,7 @@ export class Editor {
         }
       },
     });
+    if (!this.blocksMount) return;
 
     this.mountDragDropBridge();
 
@@ -5987,60 +5845,15 @@ export class Editor {
     this.on("component:deleted", syncBlocks);
   }
 
-  private mountPagesPanelShell(container: HTMLElement): {
-    pagesBody: HTMLElement;
-    layersBody: HTMLElement;
-  } {
-    const doc = container.ownerDocument;
-    const panelBody =
-      container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`) instanceof HTMLElement
-        ? (container.querySelector(`.${EDITOR_PANEL_BODY_CLASS}`) as HTMLElement)
-        : container.classList.contains(EDITOR_PANEL_BODY_CLASS)
-          ? container
-          : container;
-
-    const root = doc.createElement("div");
-    root.className = "wm-pages-panel-root";
-
-    const pagesSection = doc.createElement("section");
-    pagesSection.className = "wm-pages-panel-section is-pages";
-    const pagesBody = doc.createElement("div");
-    pagesBody.className = "wm-pages-panel-section-body";
-    pagesSection.appendChild(pagesBody);
-
-    const layersSection = doc.createElement("section");
-    layersSection.className = "wm-pages-panel-section is-layers";
-    const layersHeader = doc.createElement("div");
-    layersHeader.className = "wm-pages-panel-section-header";
-    const layersTitle = doc.createElement("h3");
-    layersTitle.className = "wm-pages-panel-section-title";
-    layersTitle.textContent = "Katmanlar";
-    layersHeader.appendChild(layersTitle);
-    const layersBody = doc.createElement("div");
-    layersBody.className = "wm-pages-panel-section-body";
-    layersSection.append(layersHeader, layersBody);
-
-    root.append(pagesSection, layersSection);
-    panelBody.appendChild(root);
-    return { pagesBody, layersBody };
-  }
-
   private mountPageList(): void {
-    const config = this.options.ui.pages;
-    if (!config) {
-      return;
-    }
+    const shell = resolvePagesPanelShell({
+      config: this.options.ui.pages,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
+    });
+    if (!shell) return;
 
-    const container = this.resolvePanelContainer(config, "layers");
-
-    if (!container) {
-      console.warn(
-        `[Editor] Sayfa listesi mount edilemedi. Panel: ${config.panelId ?? "layers"}`,
-      );
-      return;
-    }
-
-    const { pagesBody, layersBody } = this.mountPagesPanelShell(container);
+    const { pagesBody, layersBody } = shell;
     const tree = resolvePageTree(this.project);
     const pages = tree.pages;
 
@@ -6082,7 +5895,7 @@ export class Editor {
     this.on("page:updated", () => this.syncPageList());
 
     if (
-      config.autoRenderFirstPage &&
+      this.options.ui.pages?.autoRenderFirstPage &&
       pages.length > 0 &&
       !this.state.currentPage &&
       !this.databaseBootstrapPending
@@ -6348,20 +6161,11 @@ export class Editor {
   }
 
   private mountAssets(): void {
-    const config = this.options.ui.assets;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "assets" },
-      "assets",
-    );
-    if (!container) return;
-
-    this.assetsMount = AssetLibraryController.mount({
-      container,
+    this.assetsMount = mountEditorAssetsPanel({
+      config: this.options.ui.assets,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
-      gridColumns: config.gridColumns,
-      accept: config.accept,
       onSelect: (id) => {
         this.selectedAssetId = id;
         this.setInspectorContext({ type: "asset", id });
@@ -6370,17 +6174,10 @@ export class Editor {
   }
 
   private mountLayouts(): void {
-    const config = this.options.ui.layouts;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "layouts" },
-      "layouts",
-    );
-    if (!container) return;
-
-    this.layoutsMount = LayoutListController.mount({
-      container,
+    this.layoutsMount = mountEditorLayoutsPanel({
+      config: this.options.ui.layouts,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
       onSelect: (id) => {
         this.selectedLayoutId = id;
@@ -6390,17 +6187,10 @@ export class Editor {
   }
 
   private mountRoutes(): void {
-    const config = this.options.ui.routes;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "routes" },
-      "routes",
-    );
-    if (!container) return;
-
-    this.routesMount = RouteListController.mount({
-      container,
+    this.routesMount = mountEditorRoutesPanel({
+      config: this.options.ui.routes,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
       onSelect: (id) => {
         this.selectedRouteId = id;
@@ -6412,17 +6202,10 @@ export class Editor {
   }
 
   private mountNavigations(): void {
-    const config = this.options.ui.navigations;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "navigations" },
-      "navigations",
-    );
-    if (!container) return;
-
-    this.navigationsMount = NavigationListController.mount({
-      container,
+    this.navigationsMount = mountEditorNavigationsPanel({
+      config: this.options.ui.navigations,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
       onNavigationSelect: (id) => {
         this.selectedNavigationId = id;
@@ -6442,18 +6225,12 @@ export class Editor {
   }
 
   private mountComponents(): void {
-    const config = this.options.ui.components;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "components" },
-      "components",
-    );
-    if (!container) return;
-
+    if (!this.options.ui.components) return;
     this.purgeOrphanExtensions();
-    this.componentsMount = ComponentListController.mount({
-      container,
+    this.componentsMount = mountEditorComponentsPanel({
+      config: this.options.ui.components,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
       editor: this,
       onSelect: (id) => {
         this.selectedComponentId = id;
@@ -6473,46 +6250,23 @@ export class Editor {
   }
 
   private mountApiPanel(): void {
-    const config = this.options.ui.api;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "api" },
-      "api",
-    );
-    if (!container) return;
-
-    this.apiMount = ApiEndpointsController.mount({ container, editor: this });
+    this.apiMount = mountEditorApiPanel({
+      config: this.options.ui.api,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
+      editor: this,
+    });
   }
 
   private mountExtensionsPanel(): void {
-    const config = this.options.ui.extensions;
-    if (!config) return;
-
-    const container = this.resolvePanelContainer(
-      { ...config, panelId: config.panelId ?? "extensions" },
-      "extensions",
-    );
-    if (!container) {
-      console.warn("[Editor] Eklentiler paneli mount edilemedi.");
-      return;
-    }
-
+    if (!this.options.ui.extensions) return;
     this.purgeOrphanExtensions();
-    this.extensionsMount = ExtensionsPanelController.mount({
-      container,
-      editor: {
-        listExtensions: () => this.listExtensions(),
-        installExtension: (pkg, opts) => this.installExtension(pkg, opts),
-        uninstallExtension: (id, opts) => this.uninstallExtension(id, opts),
-        setExtensionEnabled: (id, enabled) =>
-          this.setExtensionEnabled(id, enabled),
-        exportUiKit: (opts) => this.exportUiKit(opts),
-        getProject: () => this.getProject(),
-        publishExtension: this.options.registryUrl
-          ? (pkg) => this.publishExtension(pkg)
-          : undefined,
-      },
+    this.extensionsMount = mountEditorExtensionsPanel({
+      config: this.options.ui.extensions,
+      resolveContainer: (config, fallback) =>
+        this.resolvePanelContainer(config, fallback),
+      editor: this,
+      canPublish: Boolean(this.options.registryUrl),
     });
   }
 
@@ -6632,13 +6386,21 @@ export class Editor {
   }
 
   private mountCanvasEmptyState(): void {
-    if (!this.canvasContainer) return;
-    this.canvasEmptyMount = CanvasEmptyStateController.mount(this.canvasContainer, this);
-    this.apiBindBadgesMount = CanvasApiBindBadgesController.mount(this.canvasPanelHost, this);
+    const mounted = mountCanvasEmptyAndBadges({
+      canvas: this.canvasContainer,
+      canvasHost: this.canvasPanelHost,
+      editor: this,
+    });
+    this.canvasEmptyMount = mounted?.empty;
+    this.apiBindBadgesMount = mounted?.badges;
   }
 
   private mountEditorKeyboard(): void {
-    this.keyboardMount = EditorKeyboardController.mount(this.rootContainer, this);
+    this.keyboardMount = remountEditorKeyboard({
+      previous: this.keyboardMount,
+      root: this.rootContainer,
+      editor: this,
+    });
   }
 
   private bindPanelSyncEvents(): void {
