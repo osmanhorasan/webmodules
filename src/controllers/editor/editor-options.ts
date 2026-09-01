@@ -213,6 +213,7 @@ function resolveFeatures(
     validation: features?.validation ?? true,
     factory: features?.factory ?? false,
     onboarding: features?.onboarding ?? true,
+    strictPreviewIsolation: features?.strictPreviewIsolation ?? false,
   };
 }
 

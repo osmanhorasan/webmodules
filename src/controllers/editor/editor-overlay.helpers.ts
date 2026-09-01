@@ -190,12 +190,15 @@ export function openEditorPreviewOverlay(params: {
   previousClose?: () => void;
   pageId: ID | undefined;
   bridge: PreviewHostEditorBridge;
+  strictPreviewIsolation?: boolean;
 }): (() => void) | undefined {
   params.previousClose?.();
   if (!params.pageId) return undefined;
 
   const { host, clearPreviewProject } = createSimulatorHost(params.bridge);
-  const handle = SimulatorController.open(params.root, host, params.pageId);
+  const handle = SimulatorController.open(params.root, host, params.pageId, {
+    strictIsolation: params.strictPreviewIsolation,
+  });
   return () => {
     clearPreviewProject();
     handle.close();

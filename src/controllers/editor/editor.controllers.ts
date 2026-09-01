@@ -5729,6 +5729,7 @@ export class Editor {
         getCurrentPageId: () => this.state.currentPage ?? null,
         getPagesMeta: () => listProjectPagesMeta(this.project),
       },
+      strictPreviewIsolation: this.options.features.strictPreviewIsolation,
     });
   }
 

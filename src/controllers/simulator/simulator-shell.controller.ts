@@ -61,7 +61,9 @@ export namespace SimulatorController {
     root: HTMLElement,
     host: SimulatorHost,
     initialPageId: ID,
+    options?: { readonly strictIsolation?: boolean },
   ): SimulatorCloseHandle {
+    const strictIsolation = Boolean(options?.strictIsolation);
     const doc = root.ownerDocument;
     const win = doc.defaultView ?? window;
     ensureWebmodulesStyles(doc);
@@ -161,7 +163,7 @@ export namespace SimulatorController {
       activeOrientation,
       getPageMeta(host, activePageId).url,
     );
-    let iframe = createSimulatorIframe(doc);
+    let iframe = createSimulatorIframe(doc, { strictIsolation });
     deviceMount.viewportSlot.appendChild(iframe);
     scaleShell.appendChild(deviceMount.root);
     stage.appendChild(scaleShell);
@@ -266,7 +268,7 @@ export namespace SimulatorController {
         activeOrientation,
         getPageMeta(host, activePageId).url,
       );
-      iframe = createSimulatorIframe(doc);
+      iframe = createSimulatorIframe(doc, { strictIsolation });
       deviceMount.viewportSlot.appendChild(iframe);
       scaleShell.appendChild(deviceMount.root);
     };

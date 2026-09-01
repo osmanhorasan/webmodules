@@ -28,6 +28,7 @@ export default defineConfig({
         "src/controllers/editor/editor-edit-canvas.helpers.ts",
         "src/controllers/editor/editor-asset-picker.helpers.ts",
         "src/controllers/editor/editor-onboarding-gate.helpers.ts",
+        "src/controllers/simulator/simulator-sandbox.helpers.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.smoke.test.ts", "**/index.ts"],
       thresholds: {

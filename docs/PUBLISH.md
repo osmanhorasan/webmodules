@@ -2,68 +2,63 @@
 
 ## Önkoşullar
 
-1. npm hesabında `@horasan` scope (veya kendi scope’unuz) yetkisi
-2. `CHANGELOG.md` güncel
-3. `npm test` + `npm run build` + `npm run smoke:package` yeşil
-4. Git tag: `v2.0.0`
+1. npm hesabında `@horasan` scope yetkisi
+2. `CHANGELOG.md` güncel, sürüm `package.json` ile uyumlu
+3. `npm run prepublish:check` yeşil (unit + build + smoke + e2e)
+4. Git tag: `v3.0.0` (örnek)
 
-## Adımlar
+## Yerel doğrulama
 
 ```bash
-cd webmodules
 npm ci
-npm test
-npm run build
-npm publish --access public
+npm run prepublish:check
 ```
 
-`package.json` → `"name": "@horasan/webmodules"`, `publishConfig.access: public`.
+## Manuel yayın
+
+```bash
+npm publish --access public --provenance
+```
+
+React paketi:
+
+```bash
+npm run build -w @horasan/webmodules-react
+npm publish -w @horasan/webmodules-react --access public --provenance
+```
+
+## GitHub Actions
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) — `workflow_dispatch`:
+
+- `NPM_TOKEN` secret (npm automation token)
+- `prepublish:check` sonrası her iki paket `--provenance` ile yayınlanır
 
 ## Çıktı biçimleri
 
-Paket hem ESM hem CommonJS üretir:
-
 | Alan | Yol |
 |------|-----|
-| `import` | `dist/esm/index.js` (`type: module`) |
+| `import` | `dist/esm/index.js` |
 | `require` | `dist/cjs/index.js` |
 | `types` | `dist/esm/index.d.ts` |
 
-Yerel doğrulama: `npm run build && npm run smoke:package`.
+Yalnızca paket kökü (`@horasan/webmodules`) desteklenir; deep import semver dışıdır.
 
-## Opsiyonel demo sunucu
+## Demo sunucu
 
-`files` içindeki `server/` **geliştirme / demo** persistence + registry API’sidir; production için tasarlanmamıştır. CORS açıktır. Üretimde kendi API’nizi kullanın; yazma koruması için `WM_API_KEY`.
+`server/` geliştirme persistence + registry API'sidir; üretimde kendi API'nizi kullanın.
 
 ## Tüketici
 
 ```bash
-npm install @horasan/webmodules
+npm install @horasan/webmodules @horasan/webmodules-react
 ```
 
 ```ts
 import { Editor } from "@horasan/webmodules";
-```
-
-CommonJS:
-
-```js
-const { Editor } = require("@horasan/webmodules");
+import { useEditor } from "@horasan/webmodules-react";
 ```
 
 ## GitHub Release
 
-Tag push sonrası Release notlarını `CHANGELOG.md` Unreleased / 2.0.0 bölümünden doldurun.
-
-## Starter şablonlar
-
-`STARTER_TEMPLATE_BLOCKS` varsayılan palete eklenmez. Opt-in:
-
-```ts
-import { Editor, STARTER_TEMPLATE_BLOCKS } from "@horasan/webmodules";
-
-new Editor({
-  container: "#wm",
-  ui: { blocks: { blocks: [...STARTER_TEMPLATE_BLOCKS] } },
-});
-```
+Tag push sonrası Release notlarını `CHANGELOG.md` ilgili sürüm bölümünden doldurun.
