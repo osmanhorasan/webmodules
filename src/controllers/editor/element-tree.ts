@@ -287,3 +287,34 @@ export function replaceElementInTree(
   const updated = walk(content);
   return found ? updated : null;
 }
+
+const APPENDABLE_TAGS = new Set([
+  "div",
+  "section",
+  "article",
+  "main",
+  "header",
+  "footer",
+  "nav",
+  "aside",
+  "form",
+]);
+
+/** Kök düğüm çocuk kabul edebiliyorsa true (layout/component ekleme). */
+export function canAppendChildToElement(root: HTMLElementTypes): boolean {
+  const tag = String(root.tag).toLowerCase();
+  return Boolean(root.children) || APPENDABLE_TAGS.has(tag);
+}
+
+export function appendChildOrReplaceRoot(
+  root: HTMLElementTypes,
+  element: HTMLElementTypes,
+): HTMLElementTypes {
+  if (canAppendChildToElement(root)) {
+    return {
+      ...root,
+      children: [...(root.children ?? []), element],
+    };
+  }
+  return element;
+}

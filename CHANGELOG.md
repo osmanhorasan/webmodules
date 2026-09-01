@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Dual package output: ESM (`dist/esm`) + CommonJS (`dist/cjs`) with `exports.import` / `exports.require`; ESM relative imports get `.js` suffixes post-build
+- Editor extract helpers: layout / route / navigation / theme / panel ops (CRUD, navigate, nav HTML, left-panel restore)
 - Public barrel snapshot test (host contract: `Editor`, `PersistenceController`, `defineExtension`)
 - Editor safety-net tests: lifecycle, pages, history, element CRUD, localStorage save, headless `ui: false`
 - Editor extract helpers: history, collection, page CRUD, extension host, element ops, canvas select, chrome unmount

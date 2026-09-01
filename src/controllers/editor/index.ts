@@ -14,3 +14,8 @@ export * from "./editor-extension-ops.helpers";
 export * from "./editor-element-ops.helpers";
 export * from "./editor-canvas-ops.helpers";
 export * from "./editor-chrome.helpers";
+export * from "./editor-layout-ops.helpers";
+export * from "./editor-route-ops.helpers";
+export * from "./editor-navigation-ops.helpers";
+export * from "./editor-theme-ops.helpers";
+export * from "./editor-panel-ops.helpers";
