@@ -44,7 +44,6 @@ import { FactoryRegistry } from "../factory/factory.controllers";
 import JsonConverter from "../common/bundle";
 import { HTMLElementTypes } from "../../modules/html/html_element.types";
 import { ProjectControllers } from "../project/project.controllers";
-import { ThemeControllers } from "../theme/theme.controllers";
 import { ThemeLibraryController } from "../theme/theme-library.controllers";
 import { ThemeRuntimeController } from "../theme/theme-runtime.controllers";
 import { ComponentBuilder, ComponentControllers } from "../component/component.controllers";
@@ -100,13 +99,11 @@ import {
 import { RouteControllers } from "../route/route.controllers";
 import {
   findRouteInTree,
-  moveRoute,
   type RouteInsertPosition,
 } from "../route/route-tree.helpers";
 import { NavigationControllers } from "../navigation/navigation.controllers";
 import {
   findNavigationItem,
-  moveNavigationItem,
   type NavInsertPosition,
 } from "../navigation/nav-tree.helpers";
 import { PanelControllers } from "../panel/panel.controllers";
@@ -124,6 +121,7 @@ import {
 } from "../panel/theme-properties.controllers";
 import {
   extractElementFromTree,
+  appendChildOrReplaceRoot,
   findElementInTree,
   getElementId,
   insertElementRelative,
@@ -404,6 +402,50 @@ import {
   removeCollectionItem,
   updateCollectionItem,
 } from "./editor-collection.helpers";
+import {
+  applyAddLayout,
+  applyRemoveLayout,
+  applyUpdateLayout,
+} from "./editor-layout-ops.helpers";
+import {
+  applyAddRoute,
+  applyRemoveRoute,
+  applyReorderRoute,
+  applyUpdateRoute,
+  createRouteLinkElement,
+  resolveNavigate,
+} from "./editor-route-ops.helpers";
+import {
+  applyAddNavigation,
+  applyRemoveNavigation,
+  applyReorderNavigationItem,
+  applyUpdateNavigation,
+  createNavigationElement,
+  createNavigationItemElement,
+  getNavigationFromProject,
+} from "./editor-navigation-ops.helpers";
+import {
+  applyAddTheme,
+  applyCreateThemeFamily,
+  applyCreateThemeFromPreset,
+  applyDuplicateTheme,
+  applyRemoveTheme,
+  applyRemoveThemeFamily,
+  applySetActiveFamily,
+  applySetActiveTheme,
+  applyUpdateActiveTheme,
+  cloneThemeSnapshot,
+  exportThemeCssFromProject,
+  listVisibleThemes,
+  resolveThemeFamilyRemovalTarget,
+  resolveThemeOrThrow,
+} from "./editor-theme-ops.helpers";
+import {
+  clonePanelLayout,
+  clonePanelState,
+  rememberLeftPanelBeforeEdit,
+  resolveLeftPanelRestore,
+} from "./editor-panel-ops.helpers";
 
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
 import { ComponentDataRuntimeController } from "../api/component-data-runtime.controllers";
@@ -1293,30 +1335,8 @@ export class Editor {
 
   private addElementToLayout(layoutId: ID, element: HTMLElementTypes): void {
     const layout = getLayoutFromProject(this.project, layoutId);
-    const root = layout.structure;
-    const tag = String(root.tag).toLowerCase();
-    const canAppendChild =
-      Boolean(root.children) ||
-      tag === "div" ||
-      tag === "section" ||
-      tag === "article" ||
-      tag === "main" ||
-      tag === "header" ||
-      tag === "footer" ||
-      tag === "nav" ||
-      tag === "aside" ||
-      tag === "form";
-
-    if (canAppendChild) {
-      const nextRoot: HTMLElementTypes = {
-        ...root,
-        children: [...(root.children ?? []), element],
-      };
-      this.commitLayoutStructure(layoutId, nextRoot, element);
-      return;
-    }
-
-    this.commitLayoutStructure(layoutId, element, element);
+    const nextRoot = appendChildOrReplaceRoot(layout.structure, element);
+    this.commitLayoutStructure(layoutId, nextRoot, element);
   }
 
   private syncSelectedElementAfterLayoutRender(layout: Layout): void {
@@ -3403,8 +3423,7 @@ export class Editor {
    * Layout ekler
    */
   addLayout(layout: Layout): void {
-    const layouts = [...(this.project.layouts || []), layout];
-    this.commitProject({ ...this.project, layouts });
+    this.commitProject(applyAddLayout(this.project, layout));
     this.emit('layout:created', { layout });
   }
 
@@ -3412,14 +3431,14 @@ export class Editor {
    * Layout günceller
    */
   updateLayout(layoutId: ID, updates: Partial<Layout>): void {
-    const { items, updated } = updateCollectionItem(this.project.layouts, layoutId, layout => ({
-      ...layout,
-      ...updates,
-      id: layoutId,
-      updatedAt: this.now(),
-    }), `Layout bulunamadı: ${layoutId}`);
+    const { project, updated } = applyUpdateLayout(
+      this.project,
+      layoutId,
+      updates,
+      this.now(),
+    );
 
-    this.commitProject({ ...this.project, layouts: items });
+    this.commitProject(project);
     this.emit('layout:updated', { layout: updated });
   }
 
@@ -3427,8 +3446,7 @@ export class Editor {
    * Layout siler
    */
   removeLayout(layoutId: ID): void {
-    const { items } = removeCollectionItem(this.project.layouts, layoutId, `Layout bulunamadı: ${layoutId}`);
-    this.commitProject({ ...this.project, layouts: items });
+    this.commitProject(applyRemoveLayout(this.project, layoutId));
     this.emit('layout:deleted', { layoutId });
   }
 
@@ -3436,7 +3454,7 @@ export class Editor {
    * Layout'u sayfaya uygular
    */
   applyLayout(layoutId: ID, pageId: ID): void {
-    this.getLayoutOrThrow(layoutId);
+    getLayoutFromProject(this.project, layoutId);
     this.updatePage(pageId, { layout: layoutId });
     this.emit('layout:applied', { layoutId, pageId });
   }
@@ -3509,30 +3527,8 @@ export class Editor {
 
   private addElementToComponent(componentId: ID, element: HTMLElementTypes): void {
     const component = getComponentOrThrow(this.project, componentId);
-    const root = component.element;
-    const tag = String(root.tag).toLowerCase();
-    const canAppendChild =
-      Boolean(root.children) ||
-      tag === "div" ||
-      tag === "section" ||
-      tag === "article" ||
-      tag === "main" ||
-      tag === "header" ||
-      tag === "footer" ||
-      tag === "nav" ||
-      tag === "aside" ||
-      tag === "form";
-
-    if (canAppendChild) {
-      const nextRoot: HTMLElementTypes = {
-        ...root,
-        children: [...(root.children ?? []), element],
-      };
-      this.commitComponentElement(componentId, nextRoot, element);
-      return;
-    }
-
-    this.commitComponentElement(componentId, element, element);
+    const nextRoot = appendChildOrReplaceRoot(component.element, element);
+    this.commitComponentElement(componentId, nextRoot, element);
   }
 
   private syncSelectedElementAfterComponentRender(component: Component): void {
@@ -3834,19 +3830,11 @@ export class Editor {
   // ============================================
 
   getPanelLayout(): Readonly<EditorPanelLayout> {
-    return {
-      ...this.panelLayout,
-      panels: [...this.panelLayout.panels],
-      zones: { ...this.panelLayout.zones },
-    };
+    return clonePanelLayout(this.panelLayout);
   }
 
   getPanelState(): Readonly<EditorPanelState> {
-    return {
-      ...this.panelState,
-      activePanelByZone: { ...this.panelState.activePanelByZone },
-      panels: { ...this.panelState.panels },
-    };
+    return clonePanelState(this.panelState);
   }
 
   getPanels(): readonly EditorPanel[] {
@@ -3932,19 +3920,22 @@ export class Editor {
   private prepareEditWorkspaceWithBlocksPanel(): void {
     const blocksPanelId = this.resolveBlocksPanelId();
     const currentLeft = this.state.panels?.activePanelByZone?.left;
-
-    if (currentLeft && currentLeft !== blocksPanelId) {
-      this.leftPanelBeforeEditMode = currentLeft;
+    const remembered = rememberLeftPanelBeforeEdit(currentLeft, blocksPanelId);
+    if (remembered) {
+      this.leftPanelBeforeEditMode = remembered;
     }
 
     this.activateLeftPanel(blocksPanelId);
   }
 
   private restoreLeftPanelAfterEdit(): void {
-    const restoreId = this.leftPanelBeforeEditMode;
+    const restoreId = resolveLeftPanelRestore(
+      this.leftPanelBeforeEditMode,
+      this.panelState.panels,
+    );
     this.leftPanelBeforeEditMode = undefined;
 
-    if (!restoreId || !this.panelState.panels[restoreId]) {
+    if (!restoreId) {
       return;
     }
 
@@ -3959,27 +3950,21 @@ export class Editor {
    * Tema kütüphanesini döndürür
    */
   getThemes(): readonly Theme[] {
-    return filterOutDisabledExtensionContent(
-      ThemeLibraryController.getThemes(this.project),
-      this.project,
-    );
+    return listVisibleThemes(this.project);
   }
 
   /**
    * Aktif proje temasını döndürür
    */
   getTheme(): Theme | null {
-    return JSON.parse(
-      JSON.stringify(ThemeLibraryController.getActiveTheme(this.project)),
-    ) as Theme;
+    return cloneThemeSnapshot(ThemeLibraryController.getActiveTheme(this.project));
   }
 
   /**
    * Aktif temayı değiştirir
    */
   setActiveTheme(themeId: ID): void {
-    const next = ThemeLibraryController.setActiveTheme(this.project, themeId);
-    this.commitProject(next);
+    this.commitProject(applySetActiveTheme(this.project, themeId));
     this.applyTheme(themeId);
     this.themeMount?.refresh();
   }
@@ -3989,18 +3974,14 @@ export class Editor {
   }
 
   setActiveFamily(familyId: ID, mode: Theme["mode"] = "light"): void {
-    const next = ThemeLibraryController.setActiveFamily(
-      this.project,
-      familyId,
-      mode ?? "light",
-    );
+    const next = applySetActiveFamily(this.project, familyId, mode);
     this.commitProject(next);
     this.applyTheme(ThemeLibraryController.getActiveThemeId(next));
     this.themeMount?.refresh();
   }
 
   createThemeFamily(name: string, primary: string): void {
-    const next = ThemeLibraryController.createFamily(this.project, { name, primary });
+    const next = applyCreateThemeFamily(this.project, name, primary);
     this.commitProject(next);
     const active = ThemeLibraryController.getActiveTheme(next);
     this.applyTheme(active.id);
@@ -4009,14 +3990,9 @@ export class Editor {
   }
 
   removeThemeFamily(familyId?: ID): void {
-    const active = ThemeLibraryController.getActiveTheme(this.project);
-    const target =
-      familyId ??
-      active.familyId ??
-      ThemeLibraryController.listFamilies(this.project)[0]?.id;
+    const target = resolveThemeFamilyRemovalTarget(this.project, familyId);
     if (!target) return;
-    const next = ThemeLibraryController.removeFamily(this.project, target);
-    this.commitProject(next);
+    this.commitProject(applyRemoveThemeFamily(this.project, target));
     this.applyTheme();
     this.emit("theme:deleted", { themeId: target });
     this.themeMount?.refresh();
@@ -4039,10 +4015,13 @@ export class Editor {
    * Theme ekler (kütüphaneye)
    */
   addTheme(theme: Theme, makeActive = false): void {
-    const normalized = ThemeControllers.refreshVariables(theme);
-    const next = ThemeLibraryController.addTheme(this.project, normalized, makeActive);
-    this.commitProject(next);
-    this.applyTheme(ThemeLibraryController.getActiveThemeId(next));
+    const { project, theme: normalized } = applyAddTheme(
+      this.project,
+      theme,
+      makeActive,
+    );
+    this.commitProject(project);
+    this.applyTheme(ThemeLibraryController.getActiveThemeId(project));
     this.emit("theme:created", { theme: normalized });
     this.themeMount?.refresh();
   }
@@ -4051,7 +4030,7 @@ export class Editor {
    * Preset'ten yeni tema oluşturur
    */
   createTheme(name?: string, preset: "light" | "dark" = "light"): void {
-    const next = ThemeLibraryController.createFromPreset(this.project, preset, name);
+    const next = applyCreateThemeFromPreset(this.project, preset, name);
     this.commitProject(next);
     const active = ThemeLibraryController.getActiveTheme(next);
     this.applyTheme(active.id);
@@ -4063,9 +4042,7 @@ export class Editor {
    * Temayı kopyalar
    */
   duplicateTheme(themeId?: ID): void {
-    const targetId =
-      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
-    const next = ThemeLibraryController.duplicateTheme(this.project, targetId);
+    const next = applyDuplicateTheme(this.project, themeId);
     this.commitProject(next);
     this.emit("theme:created", { theme: ThemeLibraryController.getActiveTheme(next) });
     this.themeMount?.refresh();
@@ -4075,10 +4052,8 @@ export class Editor {
    * Temayı siler
    */
   removeTheme(themeId?: ID): void {
-    const targetId =
-      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
-    const next = ThemeLibraryController.removeTheme(this.project, targetId);
-    this.commitProject(next);
+    const { project, themeId: targetId } = applyRemoveTheme(this.project, themeId);
+    this.commitProject(project);
     this.applyTheme();
     this.emit("theme:deleted", { themeId: targetId });
     this.themeMount?.refresh();
@@ -4088,14 +4063,13 @@ export class Editor {
    * Aktif temayı günceller
    */
   updateTheme(updates: Partial<Theme>): void {
-    const activeId = ThemeLibraryController.getActiveThemeId(this.project);
-    const next = ThemeLibraryController.updateThemeInLibrary(this.project, activeId, {
-      ...updates,
-      updatedAt: this.now(),
-    });
-    const updatedTheme = ThemeLibraryController.getActiveTheme(next);
+    const { project, theme: updatedTheme, themeId: activeId } = applyUpdateActiveTheme(
+      this.project,
+      updates,
+      this.now(),
+    );
 
-    this.commitProject(next);
+    this.commitProject(project);
     this.applyTheme(activeId);
     this.emit("theme:updated", { theme: updatedTheme });
     this.themeMount?.refresh();
@@ -4105,29 +4079,17 @@ export class Editor {
    * Tema CSS çıktısı üretir
    */
   exportThemeCss(themeId?: ID): string {
-    const targetId =
-      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
-    const theme = ThemeLibraryController.getThemes(this.project).find(
-      (item) => item.id === targetId,
-    );
-    if (!theme) {
-      throw new Error(`Theme bulunamadı: ${targetId}`);
-    }
-    return ThemeControllers.toCss(theme);
+    return exportThemeCssFromProject(this.project, themeId);
   }
 
   /**
    * Theme'i uygular
    */
   applyTheme(themeId?: ID): void {
-    const themes = ThemeLibraryController.getThemes(this.project);
-    const targetThemeId =
-      themeId ?? ThemeLibraryController.getActiveThemeId(this.project);
-    const theme = themes.find((item) => item.id === targetThemeId);
-
-    if (!theme) {
-      throw new Error(`Theme bulunamadı: ${targetThemeId}`);
-    }
+    const { theme, themeId: targetThemeId, themes } = resolveThemeOrThrow(
+      this.project,
+      themeId,
+    );
 
     const doc = this.rootContainer.ownerDocument;
     ThemeRuntimeController.applyThemeToTargets(
@@ -4149,8 +4111,7 @@ export class Editor {
    * Route ekler
    */
   addRoute(route: Route): void {
-    const routes = [...(this.project.routes || []), route];
-    this.commitProject({ ...this.project, routes });
+    this.commitProject(applyAddRoute(this.project, route));
     this.emit('route:created', { route });
   }
 
@@ -4158,13 +4119,8 @@ export class Editor {
    * Route günceller
    */
   updateRoute(routeId: ID, updates: Partial<Route>): void {
-    const { items, updated } = updateCollectionItem(this.project.routes, routeId, route => ({
-      ...route,
-      ...updates,
-      id: routeId,
-    }), `Route bulunamadı: ${routeId}`);
-
-    this.commitProject({ ...this.project, routes: items });
+    const { project, updated } = applyUpdateRoute(this.project, routeId, updates);
+    this.commitProject(project);
     this.emit('route:updated', { route: updated });
   }
 
@@ -4172,8 +4128,7 @@ export class Editor {
    * Route siler
    */
   removeRoute(routeId: ID): void {
-    const { items } = removeCollectionItem(this.project.routes, routeId, `Route bulunamadı: ${routeId}`);
-    this.commitProject({ ...this.project, routes: items });
+    this.commitProject(applyRemoveRoute(this.project, routeId));
     this.emit('route:deleted', { routeId });
   }
 
@@ -4182,13 +4137,12 @@ export class Editor {
     targetId: ID,
     position: RouteInsertPosition,
   ): void {
-    const routes = this.project.routes ?? [];
-    const next = moveRoute(routes, sourceId, targetId, position);
+    const next = applyReorderRoute(this.project, sourceId, targetId, position);
     if (!next) {
       return;
     }
 
-    this.commitProject({ ...this.project, routes: next });
+    this.commitProject(next);
     this.routesMount?.update();
   }
 
@@ -4198,36 +4152,24 @@ export class Editor {
       return;
     }
 
-    this.addElement(
-      {
-        tag: "a",
-        innerHTML: "",
-        attributes: {
-          href: route.path,
-          "data-route-id": route.id,
-          class: "route-link",
-        },
-        content: route.name,
-      } as HTMLElementTypes,
-      pageId,
-    );
+    this.addElement(createRouteLinkElement(route), pageId);
   }
 
   /**
    * Route'a göre sayfayı render eder
    */
   navigate(path: Path): void {
-    const route = this.project.routes?.find((r: { path: any; }) => r.path === path);
-    if (!route) {
+    const resolved = resolveNavigate(this.project.routes, path);
+    if (resolved.kind === "not-found") {
       throw new Error(`Route bulunamadı: ${path}`);
     }
 
-    if (route.page) {
-      this.renderPage(route.page);
-      this.emit('route:navigated', { route, path });
-      this.emit('route:changed', { route, path });
-    } else if (route.redirect) {
-      this.navigate(route.redirect);
+    if (resolved.kind === "page") {
+      this.renderPage(resolved.pageId);
+      this.emit('route:navigated', { route: resolved.route, path });
+      this.emit('route:changed', { route: resolved.route, path });
+    } else if (resolved.kind === "redirect") {
+      this.navigate(resolved.path);
     }
   }
 
@@ -4239,8 +4181,7 @@ export class Editor {
    * Navigation ekler
    */
   addNavigation(navigation: Navigation): void {
-    const navigations = [...(this.project.navigations || []), navigation];
-    this.commitProject({ ...this.project, navigations });
+    this.commitProject(applyAddNavigation(this.project, navigation));
     this.emit('navigation:created', { navigation });
   }
 
@@ -4248,13 +4189,12 @@ export class Editor {
    * Navigation günceller
    */
   updateNavigation(navigationId: ID, updates: Partial<Navigation>): void {
-    const { items, updated } = updateCollectionItem(this.project.navigations, navigationId, navigation => ({
-      ...navigation,
-      ...updates,
-      id: navigationId,
-    }), `Navigation bulunamadı: ${navigationId}`);
-
-    this.commitProject({ ...this.project, navigations: items });
+    const { project, updated } = applyUpdateNavigation(
+      this.project,
+      navigationId,
+      updates,
+    );
+    this.commitProject(project);
     this.emit('navigation:updated', { navigation: updated });
   }
 
@@ -4264,18 +4204,26 @@ export class Editor {
     targetId: ID,
     position: NavInsertPosition,
   ): void {
-    const navigation = this.getNavigationOrThrow(navigationId);
-    const items = moveNavigationItem(navigation.items, sourceId, targetId, position);
-    if (!items) {
+    const next = applyReorderNavigationItem(
+      this.project,
+      navigationId,
+      sourceId,
+      targetId,
+      position,
+    );
+    if (!next) {
       return;
     }
 
-    this.updateNavigation(navigationId, { items });
+    this.commitProject(next);
+    this.emit("navigation:updated", {
+      navigation: getNavigationFromProject(next, navigationId),
+    });
   }
 
   insertNavigationToPage(navigationId: ID, pageId?: ID): void {
-    const navigation = this.getNavigationOrThrow(navigationId);
-    this.addElement(this.createNavigationElement(navigation), pageId);
+    const navigation = getNavigationFromProject(this.project, navigationId);
+    this.addElement(createNavigationElement(navigation), pageId);
   }
 
   insertNavigationItemToPage(
@@ -4283,21 +4231,20 @@ export class Editor {
     itemId: ID,
     pageId?: ID,
   ): void {
-    const navigation = this.getNavigationOrThrow(navigationId);
+    const navigation = getNavigationFromProject(this.project, navigationId);
     const item = findNavigationItem(navigation.items, itemId);
     if (!item) {
       return;
     }
 
-    this.addElement(this.createNavigationItemElement(item), pageId);
+    this.addElement(createNavigationItemElement(item), pageId);
   }
 
   /**
    * Navigation siler
    */
   removeNavigation(navigationId: ID): void {
-    const { items } = removeCollectionItem(this.project.navigations, navigationId, `Navigation bulunamadı: ${navigationId}`);
-    this.commitProject({ ...this.project, navigations: items });
+    this.commitProject(applyRemoveNavigation(this.project, navigationId));
     this.emit('navigation:deleted', { navigationId });
   }
 
@@ -4305,58 +4252,15 @@ export class Editor {
    * Navigation'ı render eder
    */
   renderNavigation(navigationId: ID, target?: HTMLElement | string): HTMLElement | null {
-    const navigation = this.getNavigationOrThrow(navigationId);
+    const navigation = getNavigationFromProject(this.project, navigationId);
     const renderTarget = target
       ? this.resolveContainer(target)
       : this.canvasContainer;
-    const navElement = this.createNavigationElement(navigation);
+    const navElement = createNavigationElement(navigation);
     const rendered = JsonConverter.render(navElement, renderTarget);
 
     this.emit('navigation:rendered', { navigationId, navigation });
     return rendered as HTMLElement | null;
-  }
-
-  /**
-   * Navigation'ı HTMLElement'e dönüştürür
-   */
-  private createNavigationElement(navigation: Navigation): HTMLElementTypes {
-    const navTag = navigation.type === 'header' ? 'header'
-      : navigation.type === 'footer' ? 'footer'
-        : navigation.type === 'sidebar' ? 'aside'
-          : 'nav';
-
-    const items = navigation.items.map((item: any) => this.createNavigationItemElement(item));
-
-    return {
-      tag: navTag,
-      innerHTML: '',
-      attributes: {
-        id: `nav-${navigation.id}`,
-        class: `navigation navigation-${navigation.type}`,
-        'data-navigation-id': navigation.id,
-      },
-      children: items,
-    } as HTMLElementTypes;
-  }
-
-  /**
-   * Navigation item'ı HTMLElement'e dönüştürür
-   */
-  private createNavigationItemElement(item: any): HTMLElementTypes {
-    const link = item.route || item.url || '#';
-    const children = item.children ? item.children.map((child: any) => this.createNavigationItemElement(child)) : undefined;
-
-    return {
-      tag: 'a',
-      innerHTML: '',
-      attributes: {
-        href: link,
-        'data-item-id': item.id,
-        class: 'nav-item',
-      },
-      content: item.label,
-      children,
-    } as HTMLElementTypes;
   }
 
   // ============================================
@@ -7033,7 +6937,7 @@ export class Editor {
 
   private handleLayoutToolbarDelete(): void {
     if (!this.selectedLayoutId) return;
-    const layout = this.getLayoutOrThrow(this.selectedLayoutId);
+    const layout = getLayoutFromProject(this.project, this.selectedLayoutId);
     this.openEditorModal({
       config: LAYOUT_DELETE_MODAL,
       initialValues: { name: layout.name },
@@ -7588,22 +7492,6 @@ export class Editor {
       throw new Error(`Sayfa bulunamadı: ${pageId}`);
     }
     return page;
-  }
-
-  private getLayoutOrThrow(layoutId: ID): Layout {
-    const layout = this.project.layouts?.find((l: { id: any; }) => l.id === layoutId);
-    if (!layout) {
-      throw new Error(`Layout bulunamadı: ${layoutId}`);
-    }
-    return layout;
-  }
-
-  private getNavigationOrThrow(navigationId: ID): Navigation {
-    const navigation = this.project.navigations?.find((n: { id: any; }) => n.id === navigationId);
-    if (!navigation) {
-      throw new Error(`Navigation bulunamadı: ${navigationId}`);
-    }
-    return navigation;
   }
 
   private requireTheme(): Theme {

@@ -190,4 +190,47 @@ describe("Editor behavior safety net", () => {
     expect(editor.getContainer().querySelector("[data-wm-topbar]")).toBeNull();
     editor.destroy();
   });
+
+  it("adds layout, route, navigation and switches theme", () => {
+    const editor = new Editor({
+      container: host(),
+      project: pageProject(),
+      features: { onboarding: false },
+    });
+
+    editor.addLayout({
+      id: "lay-main" as ID,
+      name: "İskelet",
+      structure: { tag: "div", children: [] },
+      slots: { content: { required: true } },
+    });
+    expect(editor.exportProject().layouts?.map((l) => l.id)).toContain("lay-main");
+    editor.applyLayout("lay-main" as ID, "page-home" as ID);
+    expect(editor.exportProject().pages?.[0]?.layout).toBe("lay-main");
+
+    editor.addRoute({
+      id: "r-home" as ID,
+      path: "/" as Path,
+      name: "Home",
+      page: "page-home" as ID,
+    });
+    editor.navigate("/" as Path);
+    expect(editor.getState().currentPage).toBe("page-home");
+
+    editor.addNavigation({
+      id: "nav-1" as ID,
+      name: "Main",
+      type: "menu",
+      items: [{ id: "i-1" as ID, label: "Ana", url: "/" }],
+    });
+    expect(editor.exportProject().navigations?.some((n) => n.id === "nav-1")).toBe(true);
+
+    const themes = editor.getThemes();
+    const other = themes.find((t) => t.id !== editor.getTheme()?.id);
+    if (other) {
+      editor.setActiveTheme(other.id);
+      expect(editor.getTheme()?.id).toBe(other.id);
+    }
+    editor.destroy();
+  });
 });
