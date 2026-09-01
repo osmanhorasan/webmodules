@@ -22,6 +22,12 @@ export default defineConfig({
         "src/controllers/editor/editor-element-ops.helpers.ts",
         "src/controllers/editor/editor-canvas-ops.helpers.ts",
         "src/controllers/editor/editor-chrome.helpers.ts",
+        "src/controllers/editor/editor-toolbar-modals.helpers.ts",
+        "src/controllers/editor/editor-html-import.helpers.ts",
+        "src/controllers/editor/editor-topbar-sync.helpers.ts",
+        "src/controllers/editor/editor-edit-canvas.helpers.ts",
+        "src/controllers/editor/editor-asset-picker.helpers.ts",
+        "src/controllers/editor/editor-onboarding-gate.helpers.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.smoke.test.ts", "**/index.ts"],
       thresholds: {

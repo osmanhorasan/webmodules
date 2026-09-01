@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editor extract helpers: layout / route / navigation / theme / panel ops (CRUD, navigate, nav HTML, left-panel restore)
 - Editor chrome helpers: panel toolbar command map, page folder path/slug forms, layout/route/nav/api modal parsers
 - Editor chrome mount helpers: panel container resolve, zone rails, palette/block library, TopBar shortcuts, list/inspector/theme/blocks mounts, canvas selection/reorder/resize/empty/drag-drop
-- Editor overlay helpers: project settings shell, simulator preview, standalone preview HTML, runtime canvas CSS, validation
+- Editor extract helpers: toolbar/modal CRUD, HTML import pipeline, TopBar host + panel sync catalog, layout/component edit workspace, asset upload/picker, onboarding gate, chrome mount field reset
+- Coverage include list now covers Faz 1–5 helper files (thresholds unchanged; soft gate)
 - Public barrel snapshot test (host contract: `Editor`, `PersistenceController`, `defineExtension`)
 - Editor safety-net tests: lifecycle, pages, history, element CRUD, localStorage save, headless `ui: false`
 - Editor extract helpers: history, collection, page CRUD, extension host, element ops, canvas select, chrome unmount
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Editor 2.x facade freeze: `editor.controllers.ts` is still above the 2500–3500 band (~6500 lines) because public CRUD, render, and event wiring stay on the class; Faz 1–5 helpers hold toolbar/modals, TopBar/sync, edit canvas, assets, and onboarding/unmount. Optional 3.0 work (`useEditor`, simulator null-origin, API prune, full e2e) stays deferred until separately approved.
 - npm package name `webmodules` → `@horasan/webmodules` (avoid registry collision)
 - Docs and examples import `@horasan/webmodules` (including deep `dist/esm/controllers/*` paths)
 - CI runs `npm run smoke:package` after build
