@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Dual package output: ESM (`dist/esm`) + CommonJS (`dist/cjs`) with `exports.import` / `exports.require`; ESM relative imports get `.js` suffixes post-build
+- Public barrel snapshot test (host contract: `Editor`, `PersistenceController`, `defineExtension`)
+- Editor safety-net tests: lifecycle, pages, history, element CRUD, localStorage save, headless `ui: false`
+- Editor extract helpers: history, collection, page CRUD, extension host, element ops, canvas select, chrome unmount
+- `EditorHost` type for helper surfaces without coupling to the concrete class
 - Onboarding wizard for empty projects; editor container singleton / StrictMode guards
 - Extension provenance in components list; Blocks palette grouped by source (Varsayılan / Proje / kit)
 - Disabled extensions hide owned UI from panels / palette; theme fallback
@@ -19,12 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - npm package name `webmodules` → `@horasan/webmodules` (avoid registry collision)
+- Docs and examples import `@horasan/webmodules` (including deep `dist/esm/controllers/*` paths)
+- CI runs `npm run smoke:package` after build
+- Threat model links HTML import allowlist (`html-sanitize.config.ts`); demo server marked development-only
 - CI workflow lives under `webmodules/.github` for the motor repo
 - Extension install soft integrity mismatch surfaces as blocking toast on activate when strict
 
 ### Fixed
 
 - UTF-8 mojibake in `editor.controllers.ts` user-facing strings
+- Editor fileoverview claimed `Editor` was not barrel-exported
 
 ## [2.0.0] - 2026-07-11
 

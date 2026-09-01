@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import JsonConverter from "../common/bundle";
 import { ContentApiRuntimeController } from "../api/content-api-runtime.controllers";
@@ -9,6 +9,31 @@ import { BlockControllers } from "../block/block.controllers";
 import { createProductListTemplateBlock } from "../demo/starter-templates.helpers";
 import type { ID, Path } from "../../modules/common/index";
 import type { ProjectSchema } from "../../modules/project/index";
+
+const FAKESTORE_SAMPLE = [
+  {
+    id: 1,
+    title: "Fjallraven - Foldsack No. 1 Backpack, Fits 15 Laptops",
+    price: 109.95,
+    description: "Your perfect pack",
+    image: "https://example.com/fjallraven.jpg",
+  },
+];
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(JSON.stringify(FAKESTORE_SAMPLE), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 function buildDemoProject(): ProjectSchema {
   const productsEndpointId = "api-products" as ID;

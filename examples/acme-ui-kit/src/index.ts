@@ -7,7 +7,7 @@ import {
   defineExtension,
   HTMLElementControllers,
   type ID,
-} from "webmodules";
+} from "@horasan/webmodules";
 
 export const acmeUiKit = defineExtension({
   manifest: {
